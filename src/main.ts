@@ -171,6 +171,7 @@ function renderKnowledgePage(): string {
     ${renderReader()}`;
 }
 function renderModule(module: typeof modules[number]): string {
+  if (module.id === "assistant") return renderAssistantPage();
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / ${module.label.toUpperCase()}</p><h1>${module.title}</h1><p class="lead">${module.detail}</p></div><span class="module-icon large-icon">${module.icon}</span></div>
     <div class="module-status-banner"><span class="status-dot muted-dot"></span><span><strong>${module.status}</strong><small>This module is not fully implemented yet. The roadmap below describes planned capabilities.</small></span></div>
     <div class="section-heading"><div><p class="eyebrow">PLANNED CAPABILITIES</p><h2>What this module will include</h2></div></div>
@@ -227,11 +228,6 @@ async function buildKnowledgeContext(question: string): Promise<string> {
     const content = document.textContent.slice(0, 6500);
     return `[Source ${index + 1}: ${document.name}]\n${content || "(No extractable text in this document)"}`;
   }).join("\n\n---\n\n").slice(0, 18000);
-}
-function updateAssistantBubble(element: HTMLElement, value: string): void {
-  element.textContent = value;
-  const history = app!.querySelector<HTMLDivElement>("#chat-history");
-  if (history) history.scrollTop = history.scrollHeight;
 }
 async function submitChat(prompt: string): Promise<void> {
   const question = prompt.trim();
