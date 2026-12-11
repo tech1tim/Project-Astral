@@ -33,7 +33,7 @@ function readMetadata(db: Database): Record<string, string> {
 }
 export async function inspectMbtiles(file: File): Promise<{ metadata: Record<string, string>; format: string; tileCount: number }> {
   if (!file.name.toLowerCase().endsWith(".mbtiles")) throw new Error("Choose an .mbtiles file.");
-  if (file.size > 2 * 1024 * 1024 * 1024) throw new Error("MBTiles packages larger than 2 GB are not supported by this browser importer.");
+  if (file.size > 512 * 1024 * 1024) throw new Error("MBTiles packages larger than 512 MB are not supported by this browser importer.");
   const SQL = await loadSql();
   const db = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
   try {
