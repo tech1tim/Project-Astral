@@ -45,9 +45,12 @@ function normalizeSearchText(value: string): string {
 
 function makePlace(nameValue: unknown, latitudeValue: unknown, longitudeValue: unknown, categoryValue: unknown, detailsValue: unknown, idValue?: unknown): GeoPlace | null {
   const name = textValue(nameValue);
-  const latitude = Number(latitudeValue);
-  const longitude = Number(longitudeValue);
-  if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  const latitudeText = textValue(latitudeValue);
+  const longitudeText = textValue(longitudeValue);
+  if (!name || !latitudeText || !longitudeText) return null;
+  const latitude = Number(latitudeText);
+  const longitude = Number(longitudeText);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
   const id = textValue(idValue) || `${name.toLocaleLowerCase()}:${latitude.toFixed(5)}:${longitude.toFixed(5)}`;
   return {
     id: id.slice(0, 200),
