@@ -27,6 +27,36 @@ The foundation interface includes:
 
 The module pages currently describe the roadmap; they are not yet connected to offline content, map data or an AI runtime.
 
+## Offline Knowledge Engine (Stage 3)
+
+The Knowledge and Library sections now include a local document workflow:
+
+- Import TXT, Markdown, HTML, CSV, JSON and XML files.
+- Import text-based PDFs and extract their text using PDF.js for local search.
+- Store original files and extracted text in browser/desktop-webview IndexedDB.
+- Search imported document names and extracted text without a network request.
+- Open a reader preview, download the original file, and delete items from the local collection.
+- View the browser's estimated storage usage where the browser exposes that information.
+- Save a local Kiwix Serve address and open its web interface.
+
+### Using the local document library
+
+1. Open **Knowledge** or **Library**.
+2. Choose files or drag them into the import area.
+3. Search the imported text in the local search field.
+4. Select **Read** to inspect extracted text, or **Download original** to retrieve the stored file.
+5. Select **Delete** to remove a document from this Astral installation.
+
+Supported import formats are TXT, MD, Markdown, HTML, HTM, CSV, JSON, XML and PDF. The per-file import limit is 50 MB. PDF text extraction does not perform OCR; scanned/image-only PDFs may have no searchable text. EPUB, DOCX, ZIM archive parsing and OCR are not implemented in this milestone.
+
+### Kiwix and ZIM encyclopedias
+
+Astral does not currently parse ZIM archives itself. To use a ZIM encyclopedia, install and run **Kiwix Serve** locally with your ZIM file, then enter the Kiwix web address in the Knowledge page (the default is `http://127.0.0.1:8080/`). Astral opens the Kiwix reader in a separate tab/window; Kiwix handles ZIM browsing and search. The Kiwix service must be installed and running separately.
+
+### Local data and backups
+
+Imported documents are stored in the browser's IndexedDB database for this site (or the desktop app's webview storage). They are not automatically synchronized between browsers or devices. Clearing site data, uninstalling the desktop app, or resetting its webview can remove the local collection. Keep your original files and independent backups. Browser storage quotas and eviction policies vary by platform.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
