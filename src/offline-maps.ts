@@ -52,6 +52,7 @@ export async function inspectMbtiles(file: File): Promise<{ metadata: Record<str
 function makeMbtilesLayer(db: Database, format: string): L.GridLayer {
   const mime = format === "jpg" || format === "jpeg" ? "image/jpeg" : format === "webp" ? "image/webp" : "image/png";
   const layer = L.GridLayer.extend({
+    options: { tileSize: 256, maxZoom: 22, minZoom: 0, keepBuffer: 2 },
     createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
       const canvas = document.createElement("canvas");
       const size = this.getTileSize();
@@ -67,18 +68,20 @@ function makeMbtilesLayer(db: Database, format: string): L.GridLayer {
           if (row.tile_data) bytes = new Uint8Array(row.tile_data);
         }
         statement.free();
-        if (!bytes) { done(null, canvas); return canvas; }
-        const blob = new Blob([bytes], { type: mime });
+        if (!bytes) { done(); return canvas; }
+        const tileBuffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(tileBuffer).set(bytes);
+        const blob = new Blob([tileBuffer], { type: mime });
         void createImageBitmap(blob).then((bitmap) => {
           context.drawImage(bitmap, 0, 0, size.x, size.y);
           bitmap.close();
-          done(null, canvas);
+          done();
         }).catch((error: unknown) => done(error instanceof Error ? error : new Error("Could not decode map tile."), canvas));
       } catch (error) { done(error instanceof Error ? error : new Error("Could not read MBTiles tile."), canvas); }
       return canvas;
     }
   });
-  return new layer({ tileSize: 256, maxZoom: 22, minZoom: 0, keepBuffer: 2 });
+  return new layer();
 }
 export async function createOfflineMap(container: HTMLElement, initialCenter: [number, number] = [25.2048, 55.2708]): Promise<OfflineMapHandle> {
   const map = L.map(container, { center: initialCenter, zoom: 11, zoomControl: true, preferCanvas: true });
