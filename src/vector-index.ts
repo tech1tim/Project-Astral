@@ -144,8 +144,8 @@ export async function buildLocalVectorIndex(
       request.onsuccess = () => resolve(request.result as StoredVector[]);
       request.onerror = () => reject(request.error ?? new Error("Could not finalize semantic vectors."));
     });
+    for (const record of staged) if (record.model === model) commitStore.delete(record.id);
     for (const record of staged) {
-      if (record.model === model) commitStore.delete(record.id);
       if (record.model === stagingModel) {
         commitStore.put({ ...record, id: `${model}::${record.documentId}`, model });
         commitStore.delete(record.id);
