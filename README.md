@@ -15,6 +15,18 @@ Project Astral aims to bring a personal knowledge library, offline reference mat
 - Offer a browser experience and desktop builds from a shared codebase.
 - Keep the application modular, transparent and maintainable.
 
+## Current interface
+
+The foundation interface includes:
+- Workspace navigation for Knowledge, Library, Maps, Local AI and Tools.
+- Module overview pages that distinguish planned functionality from implemented features.
+- A module search field on the overview page (shortcut: `Ctrl+K` or `Cmd+K`).
+- Dark and light themes, with the selected theme stored locally in the browser.
+- Responsive layouts for desktop, tablet and mobile screens.
+- Basic accessibility support, including keyboard focus styles and a skip-to-content link.
+
+The module pages currently describe the roadmap; they are not yet connected to offline content, map data or an AI runtime.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
