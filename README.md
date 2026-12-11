@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.9.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (1.0.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -289,6 +289,27 @@ The native monitor requires the installed Tauri desktop application. The browser
 Process termination sends a termination request through the operating system and may cause loss of unsaved work. Some protected or system processes cannot be terminated by the current user. The process list is a point-in-time snapshot and does not provide a full task manager with process trees, service management, startup control or automatic optimisation.
 
 Temperature sensors may be absent or return no reading on some devices. Battery health and detailed power telemetry are not included. Disk health/SMART data, fan control, CPU frequency controls and automatic cleanup are not included. The monitor does not kill processes automatically or alter system settings.
+
+## Performance & Optimization Engine (Stage 12)
+
+Stage 12 introduces four **application-level** performance profiles in Settings:
+
+- **Balanced** — normal Astral interface behaviour.
+- **Performance** — prioritises responsiveness and suppresses nonessential transitions.
+- **Power Saver** — reduces animation and visual effects to reduce rendering work.
+- **Low Resource** — disables animations, filters and backdrop effects and uses a more compact module layout.
+
+The selected profile is stored locally as an Astral preference. It also adjusts local AI document retrieval: Low Resource uses one document with a smaller excerpt/context budget; Power Saver uses up to two documents with a medium context budget; Balanced and Performance retain the normal retrieval budget. The app does not change the operating system's power plan, CPU frequency, process priorities or other applications.
+
+### Safe temporary-resource cleanup
+
+Settings includes **Release temporary app resources**. After confirmation it releases transient in-memory reader state, graph results, geocoding results and current map-view objects. It does not delete imported documents, original attachments, saved maps, backups, AI chat history or settings. Some views reload their data when opened again.
+
+### Resource-aware recommendations and limitations
+
+When a native System Monitor snapshot is available, Astral suggests a profile using reported RAM capacity and logical CPU count. This is a simple hardware heuristic, not a benchmark or a measurement of current memory pressure. The app does not run hidden background polling or automatic cleanup. Existing document indexing, map rendering and local AI work still depend on the device and selected model.
+
+These profiles optimise Astral's own UI and retrieval workload; they are not a system-wide optimiser or a task manager. No files are removed automatically, and no process is terminated automatically.
 
 ## Technology
 
