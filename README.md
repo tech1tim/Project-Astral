@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.8.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (0.9.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -266,6 +266,29 @@ Stage 10 adds a **System Monitor** section to the primary navigation. It reports
 A normal web page cannot reliably inspect total system CPU utilisation, full physical RAM use, running process lists, hardware temperatures, fan speeds, battery health, or detailed disk health. Those values are deliberately not fabricated or inferred. Logical CPU core count and device-memory values are hardware hints, not live utilisation readings. JavaScript heap measurements cover the page's managed heap, not all Astral storage or system memory.
 
 Battery and connection APIs are not consistently available across browsers and operating systems. A failed Ollama probe can mean the service is stopped, unreachable, or blocked by browser CORS policy; it is not definitive proof that Ollama is absent. The monitor does not send telemetry to a remote service, terminate processes, alter power settings, or delete user data. This stage is browser/webview diagnostics, not a native process manager.
+
+## Native System Integration (Stage 11)
+
+Stage 11 adds a Rust-powered system monitor to the **Tauri desktop application**:
+
+- Live overall CPU usage and logical processor count.
+- Physical memory and swap usage.
+- Operating system, kernel, host name and system uptime.
+- Disk volumes with filesystem, capacity and available space.
+- Hardware temperature sensors when the operating system exposes them.
+- A process list (up to 40 entries, sorted by CPU and memory usage) with PID, CPU, resident memory and process status.
+- An explicit **End** action for a selected process, protected by a confirmation dialog. Astral refuses PID 0 and its own process ID.
+- Native telemetry is collected locally through the Rust `sysinfo` library and Tauri commands; the application does not send these metrics to an Astral server.
+
+### Desktop and browser behaviour
+
+The native monitor requires the installed Tauri desktop application. The browser build intentionally remains limited to browser-exposed diagnostics; it does not pretend to provide CPU load, process lists, physical RAM, temperatures or disk telemetry. Sensor and disk availability varies by operating system, permissions, hardware and virtualisation environment.
+
+### Stage 11 safety and limitations
+
+Process termination sends a termination request through the operating system and may cause loss of unsaved work. Some protected or system processes cannot be terminated by the current user. The process list is a point-in-time snapshot and does not provide a full task manager with process trees, service management, startup control or automatic optimisation.
+
+Temperature sensors may be absent or return no reading on some devices. Battery health and detailed power telemetry are not included. Disk health/SMART data, fan control, CPU frequency controls and automatic cleanup are not included. The monitor does not kill processes automatically or alter system settings.
 
 ## Technology
 
