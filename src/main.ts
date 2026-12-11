@@ -105,6 +105,101 @@ let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
 let geoResultMarker: L.Marker | null = null;
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+type SecurityProfile = { salt: string; verifier: string; idleMinutes: number };
+type SecurityAuditEntry = { timestamp: number; event: string; detail: string };
+const SECURITY_PROFILE_KEY = "astral-security-profile";
+const SECURITY_AUDIT_KEY = "astral-security-audit";
+function readSecurityProfile(): SecurityProfile | null {
+  try {
+    const value = localStorage.getItem(SECURITY_PROFILE_KEY);
+    if (!value) return null;
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object") return null;
+    const item = parsed as Partial<SecurityProfile>;
+    if (typeof item.salt !== "string" || typeof item.verifier !== "string" || typeof item.idleMinutes !== "number") return null;
+    return { salt: item.salt, verifier: item.verifier, idleMinutes: [1, 5, 15, 30].includes(item.idleMinutes) ? item.idleMinutes : 5 };
+  } catch { return null; }
+}
+let securityProfile: SecurityProfile | null = readSecurityProfile();
+let securityLocked = !!securityProfile;
+let securityIdleTimer = 0;
+let securityAudit: SecurityAuditEntry[] = readSecurityAudit();
+function readSecurityAudit(): SecurityAuditEntry[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(SECURITY_AUDIT_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((x): x is SecurityAuditEntry => !!x && typeof x.timestamp === "number" && typeof x.event === "string" && typeof x.detail === "string").slice(-100) : [];
+  } catch { return []; }
+}
+function recordSecurityEvent(event: string, detail: string): void {
+  securityAudit.push({ timestamp: Date.now(), event, detail });
+  securityAudit = securityAudit.slice(-100);
+  try { localStorage.setItem(SECURITY_AUDIT_KEY, JSON.stringify(securityAudit)); } catch { /* Audit history is best-effort local storage. */ }
+}
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+}
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+async function deriveSecurityVerifier(password: string, salt: Uint8Array): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 310000 }, material, 256);
+  return toBase64(new Uint8Array(bits));
+}
+async function configureSecurity(password: string, idleMinutes: number): Promise<void> {
+  if (password.length < 12) throw new Error("Use a password with at least 12 characters.");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  securityProfile = { salt: toBase64(salt), verifier: await deriveSecurityVerifier(password, salt), idleMinutes: [1, 5, 15, 30].includes(idleMinutes) ? idleMinutes : 5 };
+  localStorage.setItem(SECURITY_PROFILE_KEY, JSON.stringify(securityProfile));
+  securityLocked = false;
+  recordSecurityEvent("App lock enabled", "A local password and inactivity timeout were configured.");
+  resetSecurityIdleTimer();
+}
+async function unlockSecurity(password: string): Promise<boolean> {
+  if (!securityProfile) return true;
+  const candidate = await deriveSecurityVerifier(password, fromBase64(securityProfile.salt));
+  const a = new TextEncoder().encode(candidate);
+  const b = new TextEncoder().encode(securityProfile.verifier);
+  let mismatch = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) mismatch |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  if (mismatch !== 0) { recordSecurityEvent("Unlock failed", "An incorrect app-lock password was entered."); return false; }
+  securityLocked = false;
+  recordSecurityEvent("App unlocked", "The local app lock was successfully unlocked.");
+  resetSecurityIdleTimer();
+  return true;
+}
+function lockSecurity(reason = "Manual lock"): void {
+  if (!securityProfile || securityLocked) return;
+  securityLocked = true;
+  window.clearTimeout(securityIdleTimer);
+  recordSecurityEvent("App locked", reason);
+  render();
+}
+function resetSecurityIdleTimer(): void {
+  window.clearTimeout(securityIdleTimer);
+  if (!securityProfile || securityLocked) return;
+  securityIdleTimer = window.setTimeout(() => lockSecurity("Automatic inactivity timeout"), securityProfile.idleMinutes * 60 * 1000);
+}
+function renderSecurityLock(): void {
+  app!.innerHTML = '<main class="security-lock-screen"><form class="security-lock-card" id="security-unlock-form"><div class="security-lock-mark">A</div><p class="eyebrow">PROJECT ASTRAL · PRIVATE WORKSPACE</p><h1>Workspace locked</h1><p class="lead">Enter your app-lock password to continue.</p><label for="security-unlock-password">Password</label><input id="security-unlock-password" type="password" autocomplete="current-password" required autofocus /><p class="security-error" id="security-unlock-error" role="alert"></p><button class="primary-button" type="submit">Unlock Astral</button><small>Your password is checked locally. It is not sent to a server.</small></form></main>';
+  app!.querySelector<HTMLFormElement>("#security-unlock-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = app!.querySelector<HTMLInputElement>("#security-unlock-password");
+    const button = app!.querySelector<HTMLButtonElement>("#security-unlock-form button");
+    if (!input || !button) return;
+    button.disabled = true;
+    try {
+      const ok = await unlockSecurity(input.value);
+      if (ok) render();
+      else { const error = app!.querySelector<HTMLElement>("#security-unlock-error"); if (error) error.textContent = "Incorrect password. Try again."; input.value = ""; input.focus(); }
+    } catch { const error = app!.querySelector<HTMLElement>("#security-unlock-error"); if (error) error.textContent = "Secure password verification is unavailable in this browser context."; }
+    finally { button.disabled = false; }
+  });
+}
+
 function readPerformanceProfile(): PerformanceProfile {
   try {
     const value = localStorage.getItem("astral-performance-profile");
