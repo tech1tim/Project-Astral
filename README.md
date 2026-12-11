@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.1.0). Several modules shown in the interface are planned and are not yet implemented.
+> Project status: early development (0.3.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -107,6 +107,51 @@ When **Use my documents** is enabled, Astral ranks the local library by keyword 
 
 Chat history is stored locally in this browser's local storage and is not synchronized. Clearing site data removes it. Conversation content and selected document excerpts are sent to the Ollama process configured on the same device; they are not sent to an Astral cloud service. Model responses can be wrong or misleading, so verify important claims against original sources.
 
+## Offline Maps & Navigation (Stage 5)
+
+The Maps workspace now has an interactive map view and local map data support:
+
+- OpenStreetMap raster tiles are available as an online basemap, with visible OpenStreetMap attribution. Internet access is required for this layer.
+- Import standard SQLite `.mbtiles` packages and inspect their metadata and tile count before saving them.
+- Store MBTiles packages in a dedicated local IndexedDB database.
+- Render supported raster PNG, JPG/JPEG and WebP tiles directly from the local MBTiles database without requesting map tiles from a server.
+- Convert MBTiles' TMS tile-row numbering to the XYZ scheme used by Leaflet.
+- Read package bounds/center metadata and zoom to the package coverage.
+- Save named places and notes locally, display them as map markers, and set a saved place as a route destination.
+- Use browser/device geolocation (permission required) to center the map and populate the route start coordinates.
+- Connect to an optional OSRM-compatible routing server on loopback and draw a road route returned by its local routing dataset.
+
+### Import an offline map
+
+1. Obtain a raster MBTiles file from a source whose terms permit your intended use and offline storage.
+2. Open **Maps** and choose **Import MBTiles**.
+3. Astral validates the SQLite database, checks for the standard `metadata` and `tiles` tables, reads its format and tile count, then stores the original package locally.
+4. Select the package and choose **Load offline**. Pan and zoom inside the map's coverage area.
+5. Choose **Online OpenStreetMap** in the package selector and click **Load offline** to switch back to the online basemap.
+
+Astral supports raster MBTiles in PNG, JPG/JPEG or WebP formats. Vector PBF MBTiles and PMTiles are not supported because they require a vector style/rendering pipeline. The current importer limits each package to 2 GB; practical limits depend on available device memory because the SQLite database is opened in memory for rendering. Keep an independent backup of imported packages.
+
+### OpenStreetMap attribution and tile policy
+
+The online basemap uses the public OpenStreetMap tile service and displays the required attribution. The public tile service is best-effort and subject to its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Do not bulk-download tiles, prefetch large regions, or use the public tile endpoint as a map-download service. For offline use, import an MBTiles package obtained from a provider or workflow that permits offline use. OSM data is available under the [Open Database License](https://www.openstreetmap.org/copyright).
+
+### Saved places and device location
+
+Use **Save a place** to store a label, coordinates and an optional note. Clicking the map fills the coordinate fields and route destination. The **My location** action asks the browser for permission and, if granted, fills the route start. Location is read only after the user initiates the action; Astral does not continuously track location.
+
+### Local offline road routing
+
+MBTiles usually stores rendered map tiles, not a routable road graph. To calculate actual road routes without internet, install and configure an OSRM-compatible routing engine locally with a regional OpenStreetMap routing dataset. Enter its loopback address (default `http://127.0.0.1:5000`) and provide start/destination coordinates. Astral calls the local OSRM `/route/v1/driving` API and draws the returned GeoJSON route. Non-loopback routing servers are rejected by the web client. No routing graph is bundled or downloaded by Astral.
+
+### Stage 5 limitations
+
+- No built-in map-region downloader or geocoder is included.
+- No automatic address/place search is available offline; use coordinates and saved places.
+- Only raster MBTiles are supported; vector tiles need a future renderer.
+- Road routing requires a separately installed local OSRM-compatible server and its routing data.
+- The online OpenStreetMap layer needs an internet connection; the imported MBTiles layer works offline.
+- Browser IndexedDB quotas and memory limits vary. A 2 GB package may be too large for some devices.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
@@ -155,8 +200,10 @@ Desktop packaging depends on the operating system and its native build dependenc
 
 ```text
 src/                  Web application
-  main.ts             Application shell and navigation
+  main.ts             Application shell, module views and interactions
   style.css           Responsive interface
+  map-store.ts        Local MBTiles and saved-place storage
+  offline-maps.ts     Leaflet map, SQLite MBTiles and local routing
 src-tauri/            Tauri 2 desktop application
   src/                Rust entry point and runtime
   capabilities/       Desktop permission policy
