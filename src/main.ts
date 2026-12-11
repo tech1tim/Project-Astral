@@ -688,6 +688,41 @@ function bindAssistantEvents(): void {
     }
   });
 }
+async function handleCreateVault(): Promise<void> {
+  const password = app!.querySelector<HTMLInputElement>("#vault-password")?.value ?? "";
+  if (password.length < 12) { vaultMessage = "Choose a password with at least 12 characters."; render(); return; }
+  vaultBusy = true; vaultMessage = "Preparing encrypted backup…"; render();
+  try {
+    const result = await createEncryptedBackup(password, (progress) => {
+      vaultMessage = `${progress.stage}: ${progress.completed.toLocaleString()} / ${progress.total.toLocaleString()} records.`;
+      const status = app!.querySelector<HTMLElement>(".vault-status"); if (status) status.textContent = vaultMessage;
+    });
+    const url = URL.createObjectURL(result.blob);
+    const link = document.createElement("a"); link.href = url;
+    link.download = `project-astral-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.astralvault`;
+    document.body.append(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    vaultMessage = `Encrypted backup created. ${formatBackupSummary(result.summary)} Keep this file and password safe.`;
+  } catch (error) { vaultMessage = error instanceof Error ? error.message : "Could not create the backup."; }
+  finally { vaultBusy = false; render(); }
+}
+async function handleRestoreVault(file: File): Promise<void> {
+  const password = app!.querySelector<HTMLInputElement>("#vault-password")?.value ?? "";
+  if (password.length < 12) { vaultMessage = "Enter the backup password (at least 12 characters) before restoring."; render(); return; }
+  if (!window.confirm("Restore this backup into the current Astral workspace? Records with matching IDs will be replaced. Other existing records will be kept.")) return;
+  vaultBusy = true; vaultMessage = "Checking and decrypting backup…"; render();
+  try {
+    const summary = await restoreEncryptedBackup(file, password, (progress) => {
+      vaultMessage = `${progress.stage}: ${progress.completed.toLocaleString()} / ${progress.total.toLocaleString()} records.`;
+      const status = app!.querySelector<HTMLElement>(".vault-status"); if (status) status.textContent = vaultMessage;
+    });
+    vaultMessage = `Restore completed. ${formatBackupSummary(summary)} Reload Astral to refresh open views and in-memory caches.`;
+  } catch (error) { vaultMessage = error instanceof Error ? error.message : "Could not restore this backup."; }
+  finally { vaultBusy = false; render(); }
+}
+function formatBackupSummary(summary: BackupSummary): string {
+  return `${summary.documents} documents, ${summary.mapPackages} map packages, ${summary.savedPlaces} saved places, ${summary.gazetteerPlaces} gazetteer records and ${summary.vectors} vectors.`;
+}
 function renderSettings(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>Settings</h1><p class="lead">Adjust the appearance and basic behaviour of this Project Astral workspace.</p></div><span class="module-icon large-icon">⚙</span></div>
     <section class="settings-section"><div class="settings-section-heading"><h2>Appearance</h2><p>These preferences are stored locally in this browser.</p></div><div class="setting-row"><div><strong>Colour theme</strong><small>Choose the interface appearance.</small></div><div class="theme-options"><button class="theme-choice ${theme === 'dark' ? 'selected' : ''}" data-theme="dark" aria-pressed="${theme === 'dark'}">☾ Dark</button><button class="theme-choice ${theme === 'light' ? 'selected' : ''}" data-theme="light" aria-pressed="${theme === 'light'}">☼ Light</button></div></div></section>
