@@ -55,3 +55,22 @@ html[data-performance="low-resource"] .module-grid{gap:8px}
 html[data-performance="low-resource"] .module-card{padding:14px}
 @media(max-width:600px){.performance-profiles{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.performance-profile{transition:none}}
+
+/* Stage 13 — local security and privacy controls */
+.security-select{min-width:112px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-size:11px}
+.security-audit-heading{display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;font-size:11px}
+.security-audit-heading span,.security-audit-entry time{font-size:9px;color:var(--subtext)}
+.security-audit-list{display:grid;gap:8px;max-height:260px;overflow:auto}
+.security-audit-entry{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.security-audit-entry strong{font-size:10px}
+.security-audit-entry span{grid-column:1/-1;color:var(--subtext);font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.security-audit-entry time{grid-column:2;grid-row:1;text-align:right}
+.security-lock-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text)}
+.security-lock-card{width:min(420px,100%);display:flex;flex-direction:column;gap:13px;padding:32px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 18px 60px #0002}
+.security-lock-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:var(--accent);color:white;font-size:24px;font-weight:800}
+.security-lock-card h1{margin:0;font-size:26px}
+.security-lock-card .lead{margin:0;font-size:12px;color:var(--subtext)}
+.security-lock-card label{font-size:11px;font-weight:700}
+.security-lock-card input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.security-lock-card small{font-size:10px;line-height:1.5;color:var(--subtext)}
+.security-error{min-height:16px;margin:0;color:var(--danger,#c44);font-size:11px}
