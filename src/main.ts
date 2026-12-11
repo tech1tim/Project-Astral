@@ -63,6 +63,10 @@ function escapeHtml(value: string): string {
   const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return value.replace(/[&<>"']/g, (character) => entities[character] ?? character);
 }
+function createDocumentId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `astral-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
@@ -186,7 +190,7 @@ function render(): void {
     event.preventDefault();
     const next = element.dataset.section as Section | undefined;
     if (!next) return;
-    activeSection = next; searchQuery = ""; knowledgeQuery = ""; readerDocument = null; render();
+    activeSection = next; searchQuery = ""; knowledgeQuery = ""; if (readerObjectUrl) URL.revokeObjectURL(readerObjectUrl); readerObjectUrl = ""; readerDocument = null; render();
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (next === "knowledge" || next === "library") void refreshKnowledge();
   }));
@@ -249,7 +253,7 @@ async function importFiles(files: FileList | File[]): Promise<void> {
     try {
       const parsed = await parseKnowledgeFile(file);
       const record: KnowledgeDocument = {
-        id: crypto.randomUUID(), name: file.name, extension: parsed.extension,
+        id: createDocumentId(), name: file.name, extension: parsed.extension,
         mimeType: file.type || "application/octet-stream", size: file.size,
         importedAt: Date.now(), textContent: parsed.textContent, blob: file.slice(0, file.size, file.type || "application/octet-stream")
       };
