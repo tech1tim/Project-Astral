@@ -730,6 +730,7 @@ function renderSettings(): string {
     <section class="settings-section vault-section"><div class="settings-section-heading"><h2>Data Vault · Backup &amp; Restore</h2><p>Encrypted, portable backups for moving your Astral workspace between devices.</p></div>
       <div class="vault-includes"><strong>Included</strong><span>Documents and original files, reading progress, bookmarks, notes, tags, collections, MBTiles maps, saved places, offline gazetteer, semantic vectors, selected preferences and local AI chat history.</span></div>
       <label class="vault-password-label" for="vault-password">Backup password (minimum 12 characters)</label><input id="vault-password" class="vault-password" type="password" minlength="12" autocomplete="new-password" placeholder="Enter a strong backup password" />
+      <div class="vault-actions"><button class="primary-button" data-action="create-vault" ${vaultBusy ? "disabled" : ""}>${vaultBusy ? "Working…" : "Create encrypted backup"}</button><button class="secondary-button" data-action="choose-vault" ${vaultBusy ? "disabled" : ""}>Restore from backup</button><input id="vault-file" type="file" accept=".astralvault,application/vnd.project-astral.vault" hidden /></div>
       <p class="vault-status" role="status">${escapeHtml(vaultMessage)}</p>
       <p class="vault-warning">AES-256-GCM encryption with a password-derived key. Astral cannot recover a forgotten password. Restore merges records by ID: matching IDs are replaced; unrelated existing records are kept. Keep the backup file and password safe.</p>
     </section>`;
