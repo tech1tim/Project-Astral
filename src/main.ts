@@ -779,7 +779,20 @@ function renderSettings(): string {
       <div class="vault-actions"><button class="primary-button" data-action="create-vault" ${vaultBusy ? "disabled" : ""}>${vaultBusy ? "Working…" : "Create encrypted backup"}</button><button class="secondary-button" data-action="choose-vault" ${vaultBusy ? "disabled" : ""}>Restore from backup</button><input id="vault-file" type="file" accept=".astralvault,application/vnd.project-astral.vault" hidden /></div>
       <p class="vault-status" role="status">${escapeHtml(vaultMessage)}</p>
       <p class="vault-warning">AES-256-GCM encryption with a password-derived key. Astral cannot recover a forgotten password. Restore merges records by ID: matching IDs are replaced; unrelated existing records are kept. Keep the backup file and password safe.</p>
-    </section>`;
+    </section>
+    <section class="settings-section performance-section"><div class="settings-section-heading"><h2>Performance &amp; Optimization · Stage 12</h2><p>Choose how Astral balances responsiveness, visual effects and resource use. These profiles affect Astral only, not operating-system power settings.</p></div>
+      <div class="performance-profiles">
+        <button class="performance-profile ${performanceProfile === "balanced" ? "selected" : ""}" data-performance="balanced" aria-pressed="${performanceProfile === "balanced"}"><strong>Balanced</strong><span>Default interface behaviour for everyday use.</span></button>
+        <button class="performance-profile ${performanceProfile === "performance" ? "selected" : ""}" data-performance="performance" aria-pressed="${performanceProfile === "performance"}"><strong>Performance</strong><span>Prioritise responsiveness and reduce nonessential transitions.</span></button>
+        <button class="performance-profile ${performanceProfile === "power-saver" ? "selected" : ""}" data-performance="power-saver" aria-pressed="${performanceProfile === "power-saver"}"><strong>Power Saver</strong><span>Reduce animation and visual effects to limit rendering work.</span></button>
+        <button class="performance-profile ${performanceProfile === "low-resource" ? "selected" : ""}" data-performance="low-resource" aria-pressed="${performanceProfile === "low-resource"}"><strong>Low Resource</strong><span>Minimal visual effects and compact interface for older or memory-limited devices.</span></button>
+      </div>
+      <div class="status-line"><span>Suggested profile from last native scan</span><strong>${recommendedPerformanceProfile(nativeSnapshot).replace("-", " ")}</strong></div>
+      <p class="optimization-status" role="status">${escapeHtml(optimizationMessage)}</p>
+      <button class="secondary-button" data-action="release-temporary">Release temporary app resources</button>
+      <p class="monitor-note">This releases temporary in-memory reader, graph, geocoding and map-view state. It does not delete saved documents, backups, maps, chat history or settings. Profiles do not change OS power plans or terminate other applications.</p>
+    </section>
+`;
 }
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
