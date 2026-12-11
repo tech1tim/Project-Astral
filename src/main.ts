@@ -1,5 +1,6 @@
 import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
+import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
@@ -56,6 +57,8 @@ let systemSnapshot: SystemSnapshot | null = null;
 let systemBusy = false;
 let systemMessage = "Run a local diagnostics scan to inspect available resource information.";
 let ollamaProbe: ServiceProbe | null = null;
+let nativeSnapshot: NativeSystemSnapshot | null = null;
+let nativeMonitorError = "";
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
 let graphQuery = "";
@@ -743,36 +746,78 @@ function renderSettings(): string {
 }
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
+  const native = nativeSnapshot;
   const storagePct = snap && snap.storageUsed !== null && snap.storageQuota ? Math.min(100, snap.storageUsed / snap.storageQuota * 100) : null;
   const heapPct = snap && snap.jsHeapUsed !== null && snap.jsHeapLimit ? Math.min(100, snap.jsHeapUsed / snap.jsHeapLimit * 100) : null;
   const metric = (label: string, value: string, detail: string) =>
     '<article class="monitor-metric"><span>' + label + '</span><strong>' + value + '</strong><small>' + detail + '</small></article>';
-  let html = '<div class="page-heading"><div><p class="eyebrow">DEVICE &amp; APP HEALTH</p><h1>System Monitor</h1><p class="lead">Privacy-friendly diagnostics using information exposed by this browser or desktop webview.</p></div><span class="module-icon large-icon">▥</span></div>';
+  let html = '<div class="page-heading"><div><p class="eyebrow">DEVICE &amp; APP HEALTH</p><h1>System Monitor</h1><p class="lead">Native hardware telemetry in the desktop app; browser-safe diagnostics on the web.</p></div><span class="module-icon large-icon">▥</span></div>';
   html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
-  if (!snap) {
-    html += '<section class="settings-section monitor-empty"><p>Run diagnostics to read the information available on this device.</p></section>';
+  if (isNativeDesktop()) {
+    html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
+    if (native) {
+      html += '<div class="monitor-grid">';
+      html += metric('CPU load', native.cpu_usage_percent.toFixed(1) + '%', native.logical_processors + ' logical processors');
+      html += metric('Physical memory', formatBytes(native.used_memory_bytes) + ' / ' + formatBytes(native.total_memory_bytes), native.total_memory_bytes ? (native.used_memory_bytes / native.total_memory_bytes * 100).toFixed(1) + '% in use' : 'Memory details unavailable');
+      html += metric('Swap', formatBytes(native.used_swap_bytes) + ' / ' + formatBytes(native.total_swap_bytes), 'Virtual memory');
+      html += metric('Operating system', escapeHtml([native.os_name, native.os_version].filter(Boolean).join(' ') || native.platform), escapeHtml(native.kernel_version || 'Kernel version unavailable'));
+      html += metric('Computer', escapeHtml(native.host_name || 'Name unavailable'), 'Uptime: ' + Math.floor(native.uptime_seconds / 3600) + ' h ' + Math.floor((native.uptime_seconds % 3600) / 60) + ' min');
+      html += metric('Processes', String(native.processes.length), 'Top 40 sorted by CPU and memory use');
+      html += '</div>';
+      html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Hardware temperature sensors</h2><p>Only sensors exposed by the operating system are listed.</p></div>';
+      html += native.temperatures.length ? native.temperatures.map(t => '<div class="status-line"><span>' + escapeHtml(t.label) + '</span><strong>' + (t.celsius === null ? 'Reading unavailable' : t.celsius.toFixed(1) + ' °C') + '</strong></div>').join('') : '<p class="monitor-note">No temperature sensors were exposed. This is common on some laptops, virtual machines and restricted systems.</p>';
+      html += '</section><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Disk volumes</h2><p>Filesystem capacity reported by the operating system.</p></div>';
+      html += native.disks.length ? native.disks.map(d => {
+        const used = Math.max(0, d.total_bytes - d.available_bytes);
+        const pct = d.total_bytes ? Math.min(100, used / d.total_bytes * 100) : 0;
+        return '<article class="monitor-disk"><div><strong>' + escapeHtml(d.name || d.mount_point) + '</strong><span>' + escapeHtml(d.mount_point) + ' · ' + escapeHtml(d.file_system) + '</span></div><strong>' + formatBytes(used) + ' / ' + formatBytes(d.total_bytes) + '</strong><div class="monitor-track"><i style="width:' + pct.toFixed(1) + '%"></i></div><small>' + formatBytes(d.available_bytes) + ' available</small></article>';
+      }).join('') : '<p class="monitor-note">No disk volumes were reported by the operating system.</p>';
+      html += '</section><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Running processes</h2><p>Sorted by CPU activity; memory values are resident process memory. Terminating a process can cause unsaved work to be lost.</p></div>';
+      html += '<div class="monitor-process-list"><div class="monitor-process-head"><span>Process / PID</span><span>CPU</span><span>Memory</span><span>Action</span></div>';
+      html += native.processes.map(p => '<div class="monitor-process-row"><span><strong>' + escapeHtml(p.name || 'Unknown process') + '</strong><small>PID ' + p.pid + ' · ' + escapeHtml(p.status) + '</small></span><span>' + p.cpu_percent.toFixed(1) + '%</span><span>' + formatBytes(p.memory_bytes) + '</span><button class="danger-button" data-action="terminate-process" data-pid="' + p.pid + '" ' + (p.pid === 0 ? 'disabled' : '') + '>End</button></div>').join('');
+      html += '</div></section>';
+    } else if (nativeMonitorError) {
+      html += '<section class="monitor-limitations"><strong>Native monitor unavailable</strong><p>' + escapeHtml(nativeMonitorError) + '</p></section>';
+    } else {
+      html += '<section class="settings-section monitor-empty"><p>Run diagnostics to collect native hardware information.</p></section>';
+    }
   } else {
-    html += '<div class="monitor-grid">';
-    html += metric('Platform', escapeHtml(snap.platform), 'Browser-reported platform');
-    html += metric('Logical CPU cores', snap.logicalProcessors === null ? 'Not exposed' : String(snap.logicalProcessors), 'Core count only; CPU utilisation is not available to web pages');
-    html += metric('Device memory', snap.deviceMemoryGb === null ? 'Not exposed' : '≈ ' + snap.deviceMemoryGb + ' GB', 'Browser estimate, not a live RAM reading');
-    html += metric('Network', snap.online ? 'Online' : 'Offline', snap.effectiveConnection ? 'Connection type: ' + escapeHtml(snap.effectiveConnection) : 'Connection quality not exposed');
-    html += metric('Battery', snap.batteryLevel === null ? 'Not exposed' : Math.round(snap.batteryLevel * 100) + '%', snap.batteryCharging === null ? 'Battery API unavailable' : snap.batteryCharging ? 'Charging' : 'Not charging');
-    html += metric('Secure context', snap.secureContext ? 'Available' : 'Not secure', snap.secureContext ? 'Secure browser APIs can be used' : 'Some secure APIs may be restricted');
-    html += '</div><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Application resource usage</h2><p>Storage estimates are browser-wide for this site, not exact per-module totals.</p></div>';
-    html += '<div class="monitor-resource"><div><span>Site storage</span><strong>' + (snap.storageUsed === null ? 'Not exposed' : formatBytes(snap.storageUsed) + ' / ' + (snap.storageQuota === null ? 'unknown quota' : formatBytes(snap.storageQuota))) + '</strong></div>' + (storagePct === null ? '' : '<div class="monitor-track"><i style="width:' + storagePct.toFixed(1) + '%"></i></div>') + '</div>';
-    html += '<div class="monitor-resource"><div><span>JavaScript memory heap</span><strong>' + (snap.jsHeapUsed === null ? 'Not exposed by this browser' : formatBytes(snap.jsHeapUsed) + ' / ' + (snap.jsHeapLimit === null ? 'unknown limit' : formatBytes(snap.jsHeapLimit))) + '</strong></div>' + (heapPct === null ? '' : '<div class="monitor-track"><i style="width:' + heapPct.toFixed(1) + '%"></i></div>') + '<small>Usually available only in Chromium-based browsers; this is not total system RAM.</small></div>';
-    html += '<div class="status-line"><span>Persistent site storage</span><strong>' + (snap.storagePersisted === null ? 'Not exposed' : snap.storagePersisted ? 'Granted' : 'Not granted') + '</strong></div></section>';
-    html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Local services</h2><p>Optional services stay on this device.</p></div><div class="status-line"><span>Ollama · ' + escapeHtml(ollamaBaseUrl) + '</span><strong class="' + (ollamaProbe && ollamaProbe.reachable ? 'ready' : '') + '">' + (ollamaProbe ? escapeHtml(ollamaProbe.detail) : 'Not tested') + '</strong></div><button class="secondary-button" data-action="probe-ollama" ' + (systemBusy ? 'disabled' : '') + '>Test local Ollama connection</button><p class="monitor-note">Browser security and CORS settings can prevent a probe even when the service is running.</p></section>';
+    html += '<section class="monitor-native-banner"><strong>Browser mode</strong><span>Install the Tauri desktop build to access native CPU, RAM, disk, temperature and process telemetry.</span></section>';
+    if (!snap) html += '<section class="settings-section monitor-empty"><p>Run diagnostics to read the information available in this browser.</p></section>';
+    else {
+      html += '<div class="monitor-grid">';
+      html += metric('Platform', escapeHtml(snap.platform), 'Browser-reported platform');
+      html += metric('Logical CPU cores', snap.logicalProcessors === null ? 'Not exposed' : String(snap.logicalProcessors), 'Not a live CPU utilisation reading');
+      html += metric('Device memory', snap.deviceMemoryGb === null ? 'Not exposed' : '≈ ' + snap.deviceMemoryGb + ' GB', 'Browser estimate only');
+      html += metric('Network', snap.online ? 'Online' : 'Offline', snap.effectiveConnection ? 'Type: ' + escapeHtml(snap.effectiveConnection) : 'Connection quality not exposed');
+      html += metric('Battery', snap.batteryLevel === null ? 'Not exposed' : Math.round(snap.batteryLevel * 100) + '%', snap.batteryCharging === null ? 'Battery API unavailable' : snap.batteryCharging ? 'Charging' : 'Not charging');
+      html += metric('Secure context', snap.secureContext ? 'Available' : 'Not secure', 'Browser security context');
+      html += '</div><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Application resource usage</h2><p>Site-wide browser estimates.</p></div>';
+      html += '<div class="monitor-resource"><div><span>Site storage</span><strong>' + (snap.storageUsed === null ? 'Not exposed' : formatBytes(snap.storageUsed) + ' / ' + (snap.storageQuota === null ? 'unknown quota' : formatBytes(snap.storageQuota))) + '</strong></div>' + (storagePct === null ? '' : '<div class="monitor-track"><i style="width:' + storagePct.toFixed(1) + '%"></i></div>') + '</div>';
+      html += '<div class="monitor-resource"><div><span>JavaScript heap</span><strong>' + (snap.jsHeapUsed === null ? 'Not exposed' : formatBytes(snap.jsHeapUsed) + ' / ' + (snap.jsHeapLimit === null ? 'unknown limit' : formatBytes(snap.jsHeapLimit))) + '</strong></div>' + (heapPct === null ? '' : '<div class="monitor-track"><i style="width:' + heapPct.toFixed(1) + '%"></i></div>') + '</div>';
+      html += '<div class="status-line"><span>Persistent site storage</span><strong>' + (snap.storagePersisted === null ? 'Not exposed' : snap.storagePersisted ? 'Granted' : 'Not granted') + '</strong></div></section>';
+    }
   }
-  html += '<section class="monitor-limitations"><strong>Platform limitations</strong><p>Standard web pages cannot reliably read total CPU load, full system RAM, process lists, hardware temperatures or detailed disk health. These are shown as unavailable rather than guessed. Battery and memory estimates depend on browser support. This monitor does not terminate processes, change power settings or delete user files.</p></section>';
+  html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Local services</h2><p>Optional services stay on this device.</p></div><div class="status-line"><span>Ollama · ' + escapeHtml(ollamaBaseUrl) + '</span><strong class="' + (ollamaProbe && ollamaProbe.reachable ? 'ready' : '') + '">' + (ollamaProbe ? escapeHtml(ollamaProbe.detail) : 'Not tested') + '</strong></div><button class="secondary-button" data-action="probe-ollama" ' + (systemBusy ? 'disabled' : '') + '>Test local Ollama connection</button></section>';
+  html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
 }
 async function refreshSystemMonitor(): Promise<void> {
-  systemBusy = true; systemMessage = "Collecting browser and storage diagnostics…"; render();
-  try { systemSnapshot = await readSystemSnapshot(); systemMessage = "Diagnostics completed. Only browser-exposed values are shown."; }
-  catch (error) { systemMessage = error instanceof Error ? error.message : "Diagnostics could not be completed."; }
-  finally { systemBusy = false; render(); }
+  systemBusy = true; systemMessage = "Collecting local system diagnostics…"; render();
+  try {
+    systemSnapshot = await readSystemSnapshot();
+    if (isNativeDesktop()) {
+      nativeSnapshot = await getNativeSystemSnapshot();
+      nativeMonitorError = "";
+      systemMessage = "Native hardware and process diagnostics completed.";
+    } else {
+      nativeSnapshot = null;
+      systemMessage = "Browser diagnostics completed. Install the desktop app for native metrics.";
+    }
+  } catch (error) {
+    nativeMonitorError = error instanceof Error ? error.message : "Native diagnostics failed.";
+    systemMessage = nativeMonitorError;
+  } finally { systemBusy = false; render(); }
 }
 async function runOllamaProbe(): Promise<void> {
   systemBusy = true; systemMessage = "Checking the local Ollama API…"; render();
@@ -834,6 +879,19 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
   }
+    app!.querySelectorAll<HTMLButtonElement>('[data-action="terminate-process"]').forEach((button) => button.addEventListener("click", async () => {
+      const pid = Number(button.dataset.pid);
+      const process = nativeSnapshot?.processes.find((item) => item.pid === pid);
+      if (!process || !Number.isSafeInteger(pid)) return;
+      if (!window.confirm('End process "' + process.name + '" (PID ' + pid + ')? Unsaved work may be lost.')) return;
+      systemBusy = true; systemMessage = 'Requesting process termination…'; render();
+      try {
+        const ended = await terminateNativeProcess(pid);
+        systemMessage = ended ? 'Termination signal sent to PID ' + pid + '.' : 'The operating system did not terminate PID ' + pid + '.';
+      } catch (error) { systemMessage = error instanceof Error ? error.message : 'Could not terminate the process.'; }
+      await refreshSystemMonitor();
+    }));
+
   if (activeSection === "assistant") bindAssistantEvents();
   if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
