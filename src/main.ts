@@ -624,11 +624,14 @@ async function connectOllama(): Promise<void> {
 async function buildKnowledgeContext(question: string): Promise<string> {
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
-  let ranked = searchKnowledgeGraph(documents, question, 4);
+  const documentLimit = performanceProfile === "low-resource" ? 1 : performanceProfile === "power-saver" ? 2 : 4;
+  const excerptLimit = performanceProfile === "low-resource" ? 1800 : performanceProfile === "power-saver" ? 3200 : 5500;
+  const contextLimit = performanceProfile === "low-resource" ? 2600 : performanceProfile === "power-saver" ? 7000 : 18000;
+  let ranked = searchKnowledgeGraph(documents, question, documentLimit);
   vectorCount = await getLocalVectorCount(embeddingModel).catch(() => vectorCount);
   if (vectorCount) {
     try {
-      const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, 4);
+      const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, documentLimit);
       const byId = new Map(documents.map((document) => [document.id, document]));
       const semanticDocs = semantic.map((item) => byId.get(item.documentId)).filter((document): document is KnowledgeDocument => !!document);
       if (semanticDocs.length) ranked = semanticDocs.map((document) => ({
@@ -643,9 +646,9 @@ async function buildKnowledgeContext(question: string): Promise<string> {
   return ranked.map((result, index) => {
     const document = result.document;
     const metadata = [document.collection, ...(document.tags ?? [])].filter(Boolean).join(", ");
-    const content = document.textContent.slice(0, 5_500);
+    const content = document.textContent.slice(0, excerptLimit);
     return `[Source ${index + 1}: ${document.name}${metadata ? ` | Topics: ${metadata}` : ""} | matched: ${result.matchedTerms.join(", ") || "semantic similarity"} | relevance: ${result.score.toFixed(3)}]\n${content || "(No extractable text in this document)"}`;
-  }).join("\n\n---\n\n").slice(0, 18_000);
+  }).join("\n\n---\n\n").slice(0, contextLimit);
 }
 async function submitChat(prompt: string): Promise<void> {
   const question = prompt.trim();
