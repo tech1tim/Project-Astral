@@ -1035,6 +1035,23 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-action="release-temporary"]')?.addEventListener("click", () => {
     if (window.confirm("Release temporary Astral view resources? Saved files and user data will not be deleted.")) releaseTemporaryResources();
   });
+  app!.querySelector<HTMLButtonElement>('[data-action="enable-security-lock"]')?.addEventListener("click", async () => {
+    const password = app!.querySelector<HTMLInputElement>("#security-new-password")?.value ?? "";
+    const confirmPassword = app!.querySelector<HTMLInputElement>("#security-confirm-password")?.value ?? "";
+    const timeout = Number(app!.querySelector<HTMLSelectElement>("#security-new-timeout")?.value ?? 5);
+    if (password !== confirmPassword) { window.alert("The passwords do not match."); return; }
+    try { await configureSecurity(password, timeout); render(); }
+    catch (error) { window.alert(error instanceof Error ? error.message : "Could not enable app lock. Use a secure browser context."); }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="save-security-timeout"]')?.addEventListener("click", () => {
+    const timeout = Number(app!.querySelector<HTMLSelectElement>("#security-idle-time")?.value ?? 5);
+    if (securityProfile && [1, 5, 15, 30].includes(timeout)) {
+      securityProfile.idleMinutes = timeout;
+      try { localStorage.setItem(SECURITY_PROFILE_KEY, JSON.stringify(securityProfile)); recordSecurityEvent("Lock timeout changed", "Automatic lock timeout set to " + timeout + " minutes."); resetSecurityIdleTimer(); render(); }
+      catch { window.alert("Could not save the security timeout in local storage."); }
+    }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="lock-now"]')?.addEventListener("click", () => lockSecurity("Manual lock from Settings"));
   app!.querySelector<HTMLButtonElement>('[data-action="create-vault"]')?.addEventListener("click", () => void handleCreateVault());
   app!.querySelector<HTMLButtonElement>('[data-action="choose-vault"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
   app!.querySelector<HTMLInputElement>("#vault-file")?.addEventListener("change", (event) => { const file = (event.currentTarget as HTMLInputElement).files?.[0]; if (file) void handleRestoreVault(file); });
