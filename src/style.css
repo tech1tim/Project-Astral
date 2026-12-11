@@ -37,3 +37,21 @@
 
 /* Stage 11 — native system integration */
 .monitor-native-banner{display:flex;flex-direction:column;gap:5px;margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:9px;background:var(--panel)}.monitor-native-banner strong{font-size:11px}.monitor-native-banner span{font-size:10px;line-height:1.5;color:var(--subtext)}.monitor-disk{display:grid;grid-template-columns:1fr auto;gap:8px 14px;padding:14px 0;border-bottom:1px solid var(--line)}.monitor-disk>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}.monitor-disk>div:first-child strong{font-size:11px;overflow-wrap:anywhere}.monitor-disk>div:first-child span,.monitor-disk small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}.monitor-disk>strong{font-size:10px;text-align:right}.monitor-disk .monitor-track{grid-column:1/-1}.monitor-process-list{width:100%;overflow-x:auto}.monitor-process-head,.monitor-process-row{display:grid;grid-template-columns:minmax(140px,1fr) 64px 90px 58px;gap:10px;align-items:center;min-width:390px;padding:10px 8px;border-bottom:1px solid var(--line);font-size:10px}.monitor-process-head{color:var(--muted);font-size:9px;font-weight:700}.monitor-process-row>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}.monitor-process-row>span:first-child strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.monitor-process-row small{font-size:9px;color:var(--muted)}.danger-button{border:1px solid color-mix(in srgb,#d64d4d 45%,var(--line));border-radius:7px;background:transparent;color:#d66b6b;padding:6px 8px;font:inherit;font-size:9px;cursor:pointer}.danger-button:hover{background:color-mix(in srgb,#d64d4d 12%,transparent)}.danger-button:disabled{opacity:.4;cursor:not-allowed}
+
+/* Stage 12 — application-level performance profiles */
+.performance-profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}
+.performance-profile{display:flex;flex-direction:column;gap:7px;min-height:88px;padding:14px;text-align:left;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);cursor:pointer;font:inherit;transition:border-color .15s,background .15s}
+.performance-profile strong{font-size:11px;text-transform:capitalize}
+.performance-profile span{font-size:10px;line-height:1.5;color:var(--subtext)}
+.performance-profile.selected{border-color:var(--accent);background:var(--panel2);box-shadow:inset 0 0 0 1px var(--accent)}
+.performance-profile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.performance-section>.secondary-button{margin-top:12px}
+.optimization-status{font-size:10px;line-height:1.6;color:var(--subtext);margin:12px 0}
+html[data-performance="performance"] *,html[data-performance="power-saver"] *,html[data-performance="low-resource"] *{scroll-behavior:auto!important}
+html[data-performance="performance"] *,html[data-performance="power-saver"] *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+html[data-performance="power-saver"] .panel,html[data-performance="power-saver"] .module-card,html[data-performance="low-resource"] .panel,html[data-performance="low-resource"] .module-card{box-shadow:none!important;backdrop-filter:none!important}
+html[data-performance="low-resource"] *,html[data-performance="low-resource"] *::before,html[data-performance="low-resource"] *::after{animation:none!important;transition:none!important;filter:none!important;backdrop-filter:none!important}
+html[data-performance="low-resource"] .module-grid{gap:8px}
+html[data-performance="low-resource"] .module-card{padding:14px}
+@media(max-width:600px){.performance-profiles{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.performance-profile{transition:none}}
