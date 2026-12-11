@@ -256,6 +256,7 @@ async function importMbtiles(file: File): Promise<void> {
     const select = app!.querySelector<HTMLSelectElement>("#map-package-select");
     if (select) select.value = id;
     if (mapHandle) await mapHandle.setPackage(item);
+    setMapAttribution(inspected.metadata.attribution || "Offline map imported. Check the map provider's attribution requirements.");
     setMapStatus(`Imported ${file.name}: ${inspected.tileCount.toLocaleString()} ${inspected.format.toUpperCase()} raster tiles.`);
   } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not import MBTiles."); }
   finally { mapBusy = false; const button = app!.querySelector<HTMLButtonElement>('[data-action="load-map-package"]'); if (button) button.disabled = false; }
