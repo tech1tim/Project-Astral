@@ -711,11 +711,66 @@ function bindKnowledgeEvents(): void {
   app!.querySelector<HTMLDivElement>(".reader-backdrop")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeReader();
   });
+  app!.querySelector<HTMLInputElement>("#reader-progress")?.addEventListener("input", (event) => {
+    const value = Math.max(0, Math.min(100, Number((event.currentTarget as HTMLInputElement).value) || 0));
+    const output = app!.querySelector<HTMLElement>("#reader-progress-value");
+    if (output) output.textContent = `${value}%`;
+    const bookmarkButton = app!.querySelector<HTMLButtonElement>('[data-action="add-bookmark"]');
+    if (bookmarkButton) bookmarkButton.textContent = `＋ Bookmark at ${value}%`;
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="save-library-metadata"]')?.addEventListener("click", () => void saveLibraryMetadata());
+  app!.querySelector<HTMLButtonElement>('[data-action="add-bookmark"]')?.addEventListener("click", () => void saveLibraryMetadata(true));
+  app!.querySelectorAll<HTMLElement>("[data-remove-bookmark]").forEach((element) => element.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const index = Number((event.currentTarget as HTMLElement).dataset.removeBookmark);
+    if (readerDocument) {
+      readerDocument.bookmarks = (readerDocument.bookmarks ?? []).filter((_, itemIndex) => itemIndex !== index);
+      void saveLibraryMetadata();
+    }
+  }));
+  app!.querySelectorAll<HTMLButtonElement>("[data-bookmark-progress]").forEach((button) => button.addEventListener("click", () => {
+    const value = Number(button.dataset.bookmarkProgress);
+    const slider = app!.querySelector<HTMLInputElement>("#reader-progress");
+    if (slider && Number.isFinite(value)) {
+      slider.value = String(value);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }));
   bindDocumentButtons();
 }
 function bindDocumentButtons(): void {
   app!.querySelectorAll<HTMLButtonElement>("[data-open-document]").forEach((button) => button.addEventListener("click", () => void openReader(button.dataset.openDocument ?? "")));
   app!.querySelectorAll<HTMLButtonElement>("[data-delete-document]").forEach((button) => button.addEventListener("click", () => void removeDocument(button.dataset.deleteDocument ?? "")));
+}
+async function saveLibraryMetadata(addBookmark = false): Promise<void> {
+  if (!readerDocument) return;
+  try {
+    const progress = Number(app!.querySelector<HTMLInputElement>("#reader-progress")?.value ?? readerDocument.progress ?? 0);
+    const collection = app!.querySelector<HTMLInputElement>("#reader-collection")?.value.trim() ?? "";
+    const tags = (app!.querySelector<HTMLInputElement>("#reader-tags")?.value ?? "").split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20);
+    const notes = (app!.querySelector<HTMLTextAreaElement>("#reader-notes")?.value ?? "").split("\n").map((note) => note.trim()).filter(Boolean).slice(0, 100);
+    const bookmarks = [...new Set((readerDocument.bookmarks ?? []).filter((mark) => Number.isFinite(mark) && mark >= 0 && mark <= 100))];
+    if (addBookmark && !bookmarks.includes(progress)) bookmarks.push(progress);
+    readerDocument = {
+      ...readerDocument,
+      progress: Math.max(0, Math.min(100, progress)),
+      collection: collection.slice(0, 60),
+      tags: tags.map((tag) => tag.slice(0, 40)),
+      notes: notes.map((note) => note.slice(0, 1000)),
+      bookmarks: bookmarks.sort((a, b) => a - b)
+    };
+    await saveKnowledgeDocument(readerDocument);
+    knowledgeDocuments = await searchKnowledgeDocuments(knowledgeQuery);
+    const message = app!.querySelector<HTMLDivElement>("#import-message");
+    if (message) {
+      message.className = "import-message success";
+      message.textContent = addBookmark ? "Bookmark saved on this device." : "Library details saved on this device.";
+    }
+    render();
+  } catch (error) {
+    setKnowledgeMessage(error instanceof Error ? error.message : "Could not save library details.", "error");
+    render();
+  }
 }
 async function openReader(id: string): Promise<void> {
   try {
