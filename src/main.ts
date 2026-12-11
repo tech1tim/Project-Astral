@@ -1120,6 +1120,11 @@ async function updateStorageLine(): Promise<void> {
     line.innerHTML = "<span>Local browser storage</span><span>Usage information unavailable</span>";
   }
 }
+async function calculateFileSha256(file: File): Promise<string> {
+  if (!crypto.subtle) throw new Error("SHA-256 verification requires a secure browser context.");
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 async function importFiles(files: FileList | File[]): Promise<void> {
   const selected = Array.from(files);
   if (!selected.length) return;
@@ -1128,6 +1133,8 @@ async function importFiles(files: FileList | File[]): Promise<void> {
   const failures: string[] = [];
   for (const file of selected) {
     try {
+      const digest = await calculateFileSha256(file);
+      recordSecurityEvent("File integrity digest calculated", file.name + " · SHA-256 " + digest);
       const parsed = await parseKnowledgeFile(file);
       const record: KnowledgeDocument = {
         id: createDocumentId(), name: file.name, extension: parsed.extension,
@@ -1295,5 +1302,11 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
-void refreshMapData().then(() => { if (activeSection === "maps") render(); });
+document.addEventListener("pointerdown", resetSecurityIdleTimer, { passive: true });
+document.addEventListener("keydown", resetSecurityIdleTimer);
+document.addEventListener("input", resetSecurityIdleTimer);
+document.addEventListener("touchstart", resetSecurityIdleTimer, { passive: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resetSecurityIdleTimer(); });
+void refreshMapData().then(() => { if (activeSection === "maps") resetSecurityIdleTimer();
+render(); });
 render();
