@@ -103,7 +103,7 @@ export async function searchKnowledgeDocuments(query: string): Promise<Knowledge
   if (!normalized) return documents;
   const terms = normalized.split(/\s+/).filter(Boolean);
   return documents.filter((document) => {
-    const haystack = `${document.name}\n${document.textContent}`.toLocaleLowerCase();
+    const haystack = [document.name, document.textContent, document.collection ?? "", ...(document.tags ?? [])].join("\n").toLocaleLowerCase();
     return terms.every((term) => haystack.includes(term));
   });
 }
