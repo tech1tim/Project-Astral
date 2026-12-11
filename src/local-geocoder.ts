@@ -18,7 +18,10 @@ let placeCache: GeoPlace[] | null = null;
 function openDatabase(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
   databasePromise = new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB is unavailable in this environment.")); return; }
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is unavailable in this environment."));
+      return;
+    }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -37,7 +40,7 @@ function textValue(value: unknown): string {
 }
 
 function normalizeSearchText(value: string): string {
-  return value.toLocaleLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").trim();
+  return value.toLocaleLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 
 function makePlace(nameValue: unknown, latitudeValue: unknown, longitudeValue: unknown, categoryValue: unknown, detailsValue: unknown, idValue?: unknown): GeoPlace | null {
@@ -46,11 +49,18 @@ function makePlace(nameValue: unknown, latitudeValue: unknown, longitudeValue: u
   const longitude = Number(longitudeValue);
   if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
   const id = textValue(idValue) || `${name.toLocaleLowerCase()}:${latitude.toFixed(5)}:${longitude.toFixed(5)}`;
-  return { id, name: name.slice(0, 180), latitude, longitude, category: textValue(categoryValue).slice(0, 80), details: textValue(detailsValue).slice(0, 300) };
+  return {
+    id: id.slice(0, 200),
+    name: name.slice(0, 180),
+    latitude,
+    longitude,
+    category: textValue(categoryValue).slice(0, 80),
+    details: textValue(detailsValue).slice(0, 500)
+  };
 }
 
 function parseGeoJson(value: unknown): GeoPlace[] {
-  const root = value as { type?: unknown; features?: unknown; geometry?: unknown; properties?: unknown; coordinates?: unknown };
+  const root = value as { type?: unknown; features?: unknown };
   const features = root?.type === "FeatureCollection" && Array.isArray(root.features)
     ? root.features
     : root?.type === "Feature" ? [root] : Array.isArray(value) ? value : [];
@@ -58,9 +68,15 @@ function parseGeoJson(value: unknown): GeoPlace[] {
   for (const raw of features) {
     if (!raw || typeof raw !== "object") continue;
     const item = raw as Record<string, unknown>;
-    const properties = item.properties && typeof item.properties === "object" ? item.properties as Record<string, unknown> : item;
-    const geometry = item.geometry && typeof item.geometry === "object" ? item.geometry as Record<string, unknown> : null;
-    const coordinates = geometry?.type === "Point" && Array.isArray(geometry.coordinates) ? geometry.coordinates : null;
+    const properties = item.properties && typeof item.properties === "object"
+      ? item.properties as Record<string, unknown>
+      : item;
+    const geometry = item.geometry && typeof item.geometry === "object"
+      ? item.geometry as Record<string, unknown>
+      : null;
+    const coordinates = geometry?.type === "Point" && Array.isArray(geometry.coordinates)
+      ? geometry.coordinates
+      : null;
     const latitude = coordinates ? coordinates[1] : properties.latitude ?? properties.lat;
     const longitude = coordinates ? coordinates[0] : properties.longitude ?? properties.lon ?? properties.lng;
     const name = properties.name ?? properties["name:en"] ?? properties.display_name ?? properties.title;
@@ -73,26 +89,41 @@ function parseGeoJson(value: unknown): GeoPlace[] {
   return output;
 }
 
-function parseCsvLine(line: string): string[] {
-  const fields: string[] = [];
+function parseCsv(content: string): GeoPlace[] {
+  const rows: string[][] = [];
+  const input = content.replace(/^\uFEFF/, "");
+  let row: string[] = [];
   let field = "";
   let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (char === '"') {
-      if (quoted && line[i + 1] === '"') { field += '"'; i += 1; }
-      else quoted = !quoted;
-    } else if (char === "," && !quoted) { fields.push(field.trim()); field = ""; }
-    else field += char;
-  }
-  fields.push(field.trim());
-  return fields;
-}
 
-function parseCsv(content: string): GeoPlace[] {
-  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim()).slice(0, MAX_RECORDS + 1);
-  if (lines.length < 2) throw new Error("The CSV file must contain a header row and at least one data row.");
-  const headers = parseCsvLine(lines[0]).map((header) => header.toLocaleLowerCase().replace(/[\s-]+/g, "_"));
+  for (let index = 0; index < input.length; index += 1) {
+    const character = input[index];
+    if (character === '"') {
+      if (quoted && input[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else quoted = !quoted;
+    } else if (character === "," && !quoted) {
+      row.push(field.trim());
+      field = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && input[index + 1] === "\n") index += 1;
+      row.push(field.trim());
+      if (row.some((cell) => cell.length)) rows.push(row);
+      row = [];
+      field = "";
+      if (rows.length > MAX_RECORDS + 1) break;
+    } else {
+      field += character;
+    }
+  }
+
+  if (quoted) throw new Error("The CSV file contains an unclosed quoted field.");
+  row.push(field.trim());
+  if (row.some((cell) => cell.length) && rows.length <= MAX_RECORDS + 1) rows.push(row);
+  if (rows.length < 2) throw new Error("The CSV file must contain a header row and at least one data row.");
+
+  const headers = rows[0].map((header) => header.toLocaleLowerCase().replace(/[\s-]+/g, "_"));
   const find = (...names: string[]) => headers.findIndex((header) => names.includes(header));
   const nameIndex = find("name", "display_name", "title", "label");
   const latIndex = find("latitude", "lat");
@@ -100,11 +131,20 @@ function parseCsv(content: string): GeoPlace[] {
   const categoryIndex = find("category", "type", "amenity", "place");
   const detailsIndex = find("details", "description", "address", "city");
   const idIndex = find("id", "osm_id", "identifier");
-  if (nameIndex < 0 || latIndex < 0 || lonIndex < 0) throw new Error("CSV needs name, latitude and longitude columns (lat/lon are also accepted).");
+  if (nameIndex < 0 || latIndex < 0 || lonIndex < 0) {
+    throw new Error("CSV needs name, latitude and longitude columns (lat/lon are also accepted).");
+  }
+
   const output: GeoPlace[] = [];
-  for (const line of lines.slice(1)) {
-    const fields = parseCsvLine(line);
-    const place = makePlace(fields[nameIndex], fields[latIndex], fields[lonIndex], categoryIndex < 0 ? "" : fields[categoryIndex], detailsIndex < 0 ? "" : fields[detailsIndex], idIndex < 0 ? undefined : fields[idIndex]);
+  for (const cells of rows.slice(1, MAX_RECORDS + 1)) {
+    const place = makePlace(
+      cells[nameIndex],
+      cells[latIndex],
+      cells[lonIndex],
+      categoryIndex < 0 ? "" : cells[categoryIndex],
+      detailsIndex < 0 ? "" : cells[detailsIndex],
+      idIndex < 0 ? undefined : cells[idIndex]
+    );
     if (place) output.push(place);
   }
   return output;
@@ -113,17 +153,27 @@ function parseCsv(content: string): GeoPlace[] {
 export async function importGeoDataset(file: File): Promise<number> {
   if (file.size > MAX_FILE_SIZE) throw new Error("Gazetteer files are limited to 50 MB.");
   const extension = file.name.toLocaleLowerCase().split(".").pop();
-  if (extension !== "csv" && extension !== "json" && extension !== "geojson") throw new Error("Choose a CSV, JSON or GeoJSON file.");
+  if (extension !== "csv" && extension !== "json" && extension !== "geojson") {
+    throw new Error("Choose a CSV, JSON or GeoJSON file.");
+  }
+
   const content = await file.text();
   let places: GeoPlace[];
-  if (extension === "csv") places = parseCsv(content);
-  else {
+  if (extension === "csv") {
+    places = parseCsv(content);
+  } else {
     let parsed: unknown;
-    try { parsed = JSON.parse(content); } catch { throw new Error("The JSON/GeoJSON file is not valid JSON."); }
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw new Error("The JSON/GeoJSON file is not valid JSON.");
+    }
     places = parseGeoJson(parsed);
   }
+
   if (!places.length) throw new Error("No valid named point records were found. GeoJSON must contain Point features, or use CSV name/latitude/longitude columns.");
   if (places.length > MAX_RECORDS) throw new Error(`A gazetteer may contain at most ${MAX_RECORDS.toLocaleString()} records.`);
+
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
@@ -154,23 +204,31 @@ export async function getGeoPlaceCount(): Promise<number> {
 }
 
 export async function searchLocalPlaces(query: string, limit = 20): Promise<GeoPlace[]> {
-  const terms = query.toLocaleLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 1);
+  const normalizedQuery = normalizeSearchText(query);
+  const terms = normalizedQuery.split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 1);
   if (!terms.length) return [];
+
   const places = await loadPlaces();
   return places.map((place) => {
-    const name = place.name.toLocaleLowerCase();
-    const category = place.category.toLocaleLowerCase();
-    const details = place.details.toLocaleLowerCase();
-    const haystack = `${name} ${category} ${details}`;
+    const name = normalizeSearchText(place.name);
+    const category = normalizeSearchText(place.category);
+    const details = normalizeSearchText(place.details);
     let score = 0;
+
     for (const term of terms) {
-      if (name === term) score += 20;
-      else if (name.startsWith(term)) score += 10;
-      else if (name.includes(term)) score += 6;
-      else if (category.includes(term)) score += 3;
-      else if (details.includes(term)) score += 2;
-      else if (haystack.includes(term)) score += 1;
+      if (name === term) score += 24;
+      else if (name.startsWith(term)) score += 12;
+      else if (name.includes(term)) score += 8;
+      else if (category.includes(term)) score += 4;
+      else if (details.includes(term)) score += 3;
+      else return { place, score: 0 };
     }
+
+    if (name === normalizedQuery) score += 30;
+    else if (name.startsWith(normalizedQuery)) score += 12;
     return { place, score };
-  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.place.name.localeCompare(b.place.name)).slice(0, Math.max(1, Math.min(limit, 50))).map((item) => item.place);
+  }).filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.place.name.localeCompare(b.place.name))
+    .slice(0, Math.max(1, Math.min(limit, 50)))
+    .map((item) => item.place);
 }
