@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.5.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (0.7.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -213,6 +213,34 @@ Stage 8 adds an on-device knowledge graph and two retrieval paths:
 
 The topic graph is inferred from text frequency, tags and collection metadata; it does not prove real-world relationships. TF-IDF search is lexical ranking, not semantic understanding. Semantic retrieval requires the user to install Ollama and separately pull a compatible embedding model (for example `ollama pull nomic-embed-text`), enable local browser CORS as needed, and explicitly build the index. The current vector index stores one embedding per document using its title, metadata and up to approximately 12,000 characters of extracted text; it is not chunk-level retrieval. Rebuild the index after changing documents or metadata. Vector data is local IndexedDB storage and is not synchronized or encrypted separately. Clearing site data removes it. Model compatibility depends on the Ollama version and installed model.
 
+## Data Vault — Backup & Restore (Stage 9)
+
+Stage 9 adds an encrypted, portable backup workflow in **Settings → Data Vault**:
+
+- Export local documents, original document files, extracted text, reading progress, bookmarks, notes, tags and collections.
+- Export offline raster MBTiles packages, saved map places and the imported local gazetteer.
+- Export the local Ollama semantic embedding records and selected Astral preferences, including theme, local AI chat history and configured local service/model preferences.
+- Package the data into a ZIP archive and encrypt the complete archive with AES-256-GCM. A password-derived key is generated with PBKDF2-HMAC-SHA-256 and a per-backup random salt; the AES-GCM nonce is random for each backup.
+- Restore an encrypted `.astralvault` file on another browser or desktop installation using the same password. This provides a manual, user-controlled transfer path between devices.
+- Validate the archive manifest and encrypted payload before writing records. Restore merges by record ID: matching IDs are replaced by backup records; unrelated local records are retained.
+- Local database indexes are recreated when needed during backup/restore.
+
+### Create and restore a backup
+
+1. Open **Settings → Data Vault**.
+2. Enter a strong password of at least 12 characters.
+3. Choose **Create encrypted backup** and store the downloaded `.astralvault` file somewhere safe.
+4. On the destination device, open Astral, enter the same password and choose **Restore from backup**.
+5. Select the backup file. After a successful restore, reload Astral so active views and in-memory caches refresh.
+
+### Stage 9 security and limitations
+
+The backup is encrypted locally in the browser using Web Crypto; Astral does not send the archive or password to a server. The password is not stored by Astral and cannot be recovered if forgotten. Anyone with both the file and password can decrypt the archive, so protect both. Backups include local AI conversation history and selected connection preferences; review the backup contents you intend to preserve and protect the file accordingly. The browser may require a secure context for Web Crypto.
+
+Restore is a record-level merge, not a full transactional replacement of every database. If a device loses power or storage fails during restore, some stores may have been written before the operation stops; keep the original backup and retry after checking storage availability. Records absent from the backup are not deleted. Rebuilding semantic embeddings may be necessary if the embedding model or source documents changed. Site/browser storage remains unencrypted at rest by this feature; encryption applies to the exported backup only.
+
+Stage 9 provides **manual export/import transfer**, not continuous background synchronization, conflict resolution, cloud storage, or a peer-to-peer sync service. Those require a separately designed and explicitly configured sync provider and are not included in this release.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
@@ -270,6 +298,7 @@ src/                  Web application
   knowledge-store.ts Local document, book and reading metadata storage
   knowledge-graph.ts  Local topic graph and TF-IDF search
   vector-index.ts     Ollama embeddings and IndexedDB vector search
+  backup-manager.ts   Encrypted backup export, validation and restore
 src-tauri/            Tauri 2 desktop application
   src/                Rust entry point and runtime
   capabilities/       Desktop permission policy
