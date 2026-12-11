@@ -283,7 +283,8 @@ async function submitChat(prompt: string): Promise<void> {
     const submit = app!.querySelector<HTMLButtonElement>('#chat-form button[type="submit"]');
     if (submit) submit.disabled = !selectedOllamaModel;
     app!.querySelector<HTMLButtonElement>('[data-action="stop-generation"]')?.setAttribute("hidden", "");
-    promptInput?.focus();
+    if (activeSection === "assistant") { render(); app!.querySelector<HTMLTextAreaElement>("#chat-prompt")?.focus(); }
+    else promptInput?.focus();
   }
 }
 function bindAssistantEvents(): void {
