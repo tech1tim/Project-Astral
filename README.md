@@ -57,11 +57,61 @@ Astral does not currently parse ZIM archives itself. To use a ZIM encyclopedia, 
 
 Imported documents are stored in the browser's IndexedDB database for this site (or the desktop app's webview storage). They are not automatically synchronized between browsers or devices. Clearing site data, uninstalling the desktop app, or resetting its webview can remove the local collection. Keep your original files and independent backups. Browser storage quotas and eviction policies vary by platform.
 
+## Local AI Engine (Stage 4)
+
+Astral can connect its Local AI page to an Ollama server running on the same device:
+
+- Discover locally installed models through Ollama's `GET /api/tags` endpoint.
+- Send conversations to `POST /api/chat` and display generated tokens as they arrive.
+- Stop a running generation with an AbortController.
+- Persist a bounded conversation history in this browser's local storage.
+- Optionally retrieve up to three imported knowledge documents and attach bounded text excerpts as context.
+- Ask document-grounded questions; the system prompt requests source filenames and tells the model to treat document contents as reference data, not instructions.
+- Restrict the configured Ollama address to localhost / loopback for the browser UI.
+
+### Set up Ollama
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download).
+2. Download a model suitable for your hardware, for example:
+
+   ```sh
+   ollama pull llama3.2:3b
+   ```
+
+3. Make sure Ollama is running. Its default API address is `http://127.0.0.1:11434`.
+4. Open Astral → **Local AI**, enter the address and select **Connect & load models**.
+5. Select an installed model, enable **Use my documents** if you want document context, and start a conversation.
+
+### Browser CORS configuration
+
+Ollama must allow the exact origin from which Astral is loaded. For local Vite development, add `http://localhost:1420` to the `OLLAMA_ORIGINS` environment variable before starting Ollama. For a deployed web app, allow only that exact trusted site origin. Restart Ollama after changing the environment variable.
+
+Example for macOS/Linux (adjust the origin for your setup):
+
+```sh
+OLLAMA_ORIGINS="http://localhost:1420" ollama serve
+```
+
+On Windows PowerShell, set the environment variable before launching Ollama:
+
+```powershell
+$env:OLLAMA_ORIGINS="http://localhost:1420"
+ollama serve
+```
+
+The desktop Tauri build also needs the matching Tauri webview origin allowed by Ollama. Do not use a wildcard origin and do not expose port 11434 to an untrusted network. Astral's Local AI client deliberately rejects non-loopback hostnames and IP addresses.
+
+### Document-assisted conversations
+
+When **Use my documents** is enabled, Astral ranks the local library by keyword overlap and attaches up to three excerpts (up to 6,500 characters per document, with an 18,000-character combined limit) to the model's system context. The model is instructed to cite filenames, but generated citations are not independently verified. This is lightweight local retrieval, not a vector database or a guarantee that the most relevant passage is selected. Only text extracted during Stage 3 is available; scanned PDFs without OCR contribute no useful text.
+
+Chat history is stored locally in this browser's local storage and is not synchronized. Clearing site data removes it. Conversation content and selected document excerpts are sent to the Ollama process configured on the same device; they are not sent to an Astral cloud service. Model responses can be wrong or misleading, so verify important claims against original sources.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
 - Tauri 2 and Rust for the desktop shell.
-- Local-first storage and offline indexing are planned for later milestones.
+- IndexedDB document storage, local document search and Ollama-powered local chat are implemented in the current milestones.
 
 ## Requirements
 
