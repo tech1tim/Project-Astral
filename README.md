@@ -89,17 +89,17 @@ Ollama must allow the exact origin from which Astral is loaded. For local Vite d
 Example for macOS/Linux (adjust the origin for your setup):
 
 ```sh
-OLLAMA_ORIGINS="http://localhost:1420" ollama serve
+OLLAMA_ORIGINS="http://localhost:1420,tauri://localhost,http://tauri.localhost" ollama serve
 ```
 
 On Windows PowerShell, set the environment variable before launching Ollama:
 
 ```powershell
-$env:OLLAMA_ORIGINS="http://localhost:1420"
+$env:OLLAMA_ORIGINS="http://localhost:1420,tauri://localhost,http://tauri.localhost"
 ollama serve
 ```
 
-The desktop Tauri build also needs the matching Tauri webview origin allowed by Ollama. Do not use a wildcard origin and do not expose port 11434 to an untrusted network. Astral's Local AI client deliberately rejects non-loopback hostnames and IP addresses.
+The desktop Tauri build uses a platform-specific webview origin; the examples include the common `tauri://localhost` and `http://tauri.localhost` origins. Allow only the origin actually used by your build. Do not use a wildcard origin and do not expose port 11434 to an untrusted network. Astral's Local AI client deliberately rejects non-loopback hostnames and IP addresses.
 
 ### Document-assisted conversations
 
