@@ -754,11 +754,6 @@ function render(): void {
   document.documentElement.dataset.theme = theme;
   app!.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a><div class="shell">${renderSidebar()}<main class="main" id="main-content">
     <header class="topbar"><div class="breadcrumb">ASTRAL <span>/</span> <strong>${activeLabel().toUpperCase()}</strong></div><div class="top-actions"><span class="offline-pill"><i></i> Local-first design</span><button class="theme-toggle" data-action="toggle-theme" aria-label="Switch theme" title="Toggle theme">${theme === "dark" ? "☼" : "☾"}</button><span class="avatar" aria-label="Project Astral">A</span></div></header>
-  app!.querySelector<HTMLButtonElement>('[data-action="create-vault"]')?.addEventListener("click", () => void handleCreateVault());
-  app!.querySelector<HTMLButtonElement>('[data-action="choose-vault"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
-  app!.querySelector<HTMLInputElement>("#vault-file")?.addEventListener("change", (event) => { const file = (event.currentTarget as HTMLInputElement).files?.[0]; if (file) void handleRestoreVault(file); });
-  app!.querySelector<HTMLButtonElement>("[data-action=\"create-vault\"]")?.addEventListener("click", () => void handleCreateVault());
-  app!.querySelector<HTMLButtonElement>("[data-action=\"choose-vault\"]")?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
     <section class="content">${renderPage()}<footer>PROJECT ASTRAL <span>·</span> OPEN KNOWLEDGE. LOCAL CONTROL.</footer></section></main></div>`;
   app!.querySelectorAll<HTMLElement>("[data-section]").forEach((element) => element.addEventListener("click", (event) => {
     event.preventDefault();
@@ -775,6 +770,9 @@ function render(): void {
     if (next === "dark" || next === "light") { saveTheme(next); render(); }
   }));
   app!.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')?.addEventListener("click", () => { saveTheme(theme === "dark" ? "light" : "dark"); render(); });
+  app!.querySelector<HTMLButtonElement>('[data-action="create-vault"]')?.addEventListener("click", () => void handleCreateVault());
+  app!.querySelector<HTMLButtonElement>('[data-action="choose-vault"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
+  app!.querySelector<HTMLInputElement>("#vault-file")?.addEventListener("change", (event) => { const file = (event.currentTarget as HTMLInputElement).files?.[0]; if (file) void handleRestoreVault(file); });
   app!.querySelector<HTMLInputElement>("#global-search")?.addEventListener("input", (event) => {
     searchQuery = (event.currentTarget as HTMLInputElement).value;
     const results = app!.querySelector<HTMLDivElement>("#search-results");
