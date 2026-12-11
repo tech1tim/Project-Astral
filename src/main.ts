@@ -4,7 +4,6 @@ import {
   deleteKnowledgeDocument,
   getKnowledgeDocument,
   getKnowledgeStorageEstimate,
-  listKnowledgeDocuments,
   saveKnowledgeDocument,
   searchKnowledgeDocuments,
   type KnowledgeDocument
