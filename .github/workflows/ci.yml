@@ -24,3 +24,18 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+
+  native-rust-check:
+    name: Check native Tauri Rust backend
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Tauri Linux prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust backend
+        run: cargo check --manifest-path src-tauri/Cargo.toml
