@@ -141,13 +141,13 @@ function renderSidebar(): string {
 }
 function renderOverview(): string {
   return `
-    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 0.5.0</small></span></div></div>
+    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 0.6.0</small></span></div></div>
     <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="global-search" type="search" value="${escapeHtml(searchQuery)}" placeholder="Search modules and features…" aria-label="Search Project Astral modules" autocomplete="off" /><kbd>CTRL K</kbd></div>
     <div id="search-results" class="search-results" aria-live="polite">${renderSearchResults()}</div>
     <div class="section-heading"><div><p class="eyebrow">THE ASTRAL ECOSYSTEM</p><h2>Workspace modules</h2></div><span class="module-count">05 MODULES</span></div>
     <div class="module-grid">${modules.map((module, index) => `<button class="module-card" data-section="${module.id}"><span class="module-top"><span class="module-icon">${module.icon}</span><span class="module-number">0${index + 1}</span></span><strong>${module.title}</strong><span class="module-description">${module.description}</span><span class="module-open">EXPLORE MODULE ↗</span></button>`).join("")}</div>
     <div class="bottom-grid"><article class="panel"><div class="panel-heading"><h3>Knowledge stays local</h3><span class="panel-symbol">◈</span></div><p>Imported documents are saved in this browser or desktop webview. Astral does not upload them to a server. Keep a separate backup of important files.</p></article>
-      <article class="panel system-panel"><div class="panel-heading"><h3>Development status</h3><span class="status-tag">STAGE 7</span></div><div class="status-line"><span>Application shell</span><strong class="ready">Ready</strong></div><div class="status-line"><span>Local document store</span><strong class="ready">Available</strong></div><div class="status-line"><span>Offline maps &amp; search</span><strong class="ready">MBTiles + local gazetteer</strong></div><div class="status-line"><span>Local AI</span><strong class="ready">Ollama integration</strong></div></article></div>`;
+      <article class="panel system-panel"><div class="panel-heading"><h3>Development status</h3><span class="status-tag">STAGE 8</span></div><div class="status-line"><span>Application shell</span><strong class="ready">Ready</strong></div><div class="status-line"><span>Local document store</span><strong class="ready">Available</strong></div><div class="status-line"><span>Offline maps &amp; search</span><strong class="ready">MBTiles + local gazetteer</strong></div><div class="status-line"><span>Local AI</span><strong class="ready">Ollama integration</strong></div></article></div>`;
 }
 function renderSearchResults(): string {
   const query = searchQuery.trim().toLocaleLowerCase();
@@ -181,7 +181,7 @@ function renderReader(): string {
 function renderKnowledgePage(): string {
   const title = activeSection === "library" ? "Digital library" : "Offline knowledge";
   return `
-    <div class="page-heading"><div><p class="eyebrow">ASTRAL KNOWLEDGE ENGINE / STAGE 7</p><h1>${title}</h1><p class="lead">Import your own reference files, search their contents and keep them available offline. Books and documents are stored locally in this browser or desktop app. EPUB/DOCX extraction, reading progress, bookmarks, notes, tags and collections are supported.</p></div><span class="module-icon large-icon">▤</span></div>
+    <div class="page-heading"><div><p class="eyebrow">ASTRAL KNOWLEDGE ENGINE / STAGE 8</p><h1>${title}</h1><p class="lead">Import your own reference files, search their contents and keep them available offline. Books and documents are stored locally in this browser or desktop app. EPUB/DOCX extraction, reading progress, bookmarks, notes, tags and collections are supported.</p></div><span class="module-icon large-icon">▤</span></div>
     <section class="knowledge-import panel"><div class="panel-heading"><div><h3>Import documents</h3><p>Supported: EPUB, DOCX, PDF, TXT, Markdown, HTML, CSV, JSON and XML.</p></div><span class="status-tag">LOCAL ONLY</span></div>
       <label class="drop-zone" id="drop-zone"><input id="file-input" type="file" multiple accept=".txt,.md,.markdown,.html,.htm,.csv,.json,.xml,.pdf,.epub,.docx,text/plain,text/markdown,text/html,application/pdf,application/json,text/csv,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" /><span class="upload-symbol">↑</span><strong>Choose files or drop them here</strong><small>Up to 50 MB per file · EPUB, DOCX and PDF text extraction included</small><span class="upload-button">Choose files</span></label>
       <div id="import-message" class="import-message ${knowledgeMessageKind}" role="status">${escapeHtml(knowledgeMessage)}</div>
@@ -523,16 +523,14 @@ async function connectOllama(): Promise<void> {
 async function buildKnowledgeContext(question: string): Promise<string> {
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
-  const terms = question.toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((term) => term.length > 2);
-  const ranked = documents.map((document) => {
-    const haystack = (document.name + " " + document.textContent).toLocaleLowerCase();
-    const score = terms.reduce((total, term) => total + (haystack.split(term).length - 1), 0);
-    return { document, score };
-  }).sort((a, b) => b.score - a.score || b.document.importedAt - a.document.importedAt).slice(0, 3);
-  return ranked.map(({ document }, index) => {
-    const content = document.textContent.slice(0, 6500);
-    return `[Source ${index + 1}: ${document.name}]\n${content || "(No extractable text in this document)"}`;
-  }).join("\n\n---\n\n").slice(0, 18000);
+  const ranked = searchKnowledgeGraph(documents, question, 4);
+  if (!ranked.length) return "No relevant local document excerpts matched this question. Do not imply that the local library contains an answer.";
+  return ranked.map((result, index) => {
+    const document = result.document;
+    const metadata = [document.collection, ...(document.tags ?? [])].filter(Boolean).join(", ");
+    const content = document.textContent.slice(0, 5_500);
+    return `[Source ${index + 1}: ${document.name}${metadata ? ` | Topics: ${metadata}` : ""} | matched: ${result.matchedTerms.join(", ")} | relevance: ${result.score.toFixed(3)}]\\n${content || "(No extractable text in this document)"}`;
+  }).join("\\n\\n---\\n\\n").slice(0, 18_000);
 }
 async function submitChat(prompt: string): Promise<void> {
   const question = prompt.trim();
@@ -628,7 +626,7 @@ function renderSettings(): string {
 }
 function renderAbout(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PROJECT INFORMATION</p><h1>About Astral</h1><p class="lead">An advanced, offline-first knowledge and information platform for people who want their tools and reference material close at hand.</p></div><span class="brand-mark about-mark">A</span></div>
-    <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 0.5.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
+    <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 0.6.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
     <div class="panel roadmap-note"><h3>Open development</h3><p>Astral is being developed as an open project. Features will be delivered incrementally, and unfinished modules will be labelled honestly rather than presented as working software.</p><a class="text-button external-link" href="https://github.com/tech1tim/Project-Astral" target="_blank" rel="noreferrer">View the GitHub repository ↗</a></div>`;
 }
 function renderPage(): string {
