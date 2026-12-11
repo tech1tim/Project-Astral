@@ -9,6 +9,7 @@ import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } 
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { parseKnowledgeFile } from "./content-parser";
 import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
+import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
 import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
 import {
   deleteKnowledgeDocument,
@@ -53,6 +54,8 @@ let searchQuery = "";
 let theme: Theme = readTheme();
 let vaultBusy = false;
 let vaultMessage = "Create a password-protected copy of your local Astral data.";
+let storageHealthMessage = "Checking local storage support…";
+let storageHealthDetail = "Storage estimates are provided by the browser and may be approximate.";
 let systemSnapshot: SystemSnapshot | null = null;
 let systemBusy = false;
 let systemMessage = "Run a local diagnostics scan to inspect available resource information.";
@@ -298,13 +301,13 @@ function renderSidebar(): string {
 }
 function renderOverview(): string {
   return `
-    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 1.2.0</small></span></div></div>
+    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 1.3.0</small></span></div></div>
     <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="global-search" type="search" value="${escapeHtml(searchQuery)}" placeholder="Search modules and features…" aria-label="Search Project Astral modules" autocomplete="off" /><kbd>CTRL K</kbd></div>
     <div id="search-results" class="search-results" aria-live="polite">${renderSearchResults()}</div>
     <div class="section-heading"><div><p class="eyebrow">THE ASTRAL ECOSYSTEM</p><h2>Workspace modules</h2></div><span class="module-count">06 MODULES</span></div>
     <div class="module-grid">${modules.map((module, index) => `<button class="module-card" data-section="${module.id}"><span class="module-top"><span class="module-icon">${module.icon}</span><span class="module-number">0${index + 1}</span></span><strong>${module.title}</strong><span class="module-description">${module.description}</span><span class="module-open">EXPLORE MODULE ↗</span></button>`).join("")}</div>
     <div class="bottom-grid"><article class="panel"><div class="panel-heading"><h3>Knowledge stays local</h3><span class="panel-symbol">◈</span></div><p>Imported documents are saved in this browser or desktop webview. Astral does not upload them to a server. Keep a separate backup of important files.</p></article>
-      <article class="panel system-panel"><div class="panel-heading"><h3>Development status</h3><span class="status-tag">STAGE 14</span></div><div class="status-line"><span>Application shell</span><strong class="ready">Ready</strong></div><div class="status-line"><span>Local document store</span><strong class="ready">Available</strong></div><div class="status-line"><span>Offline maps &amp; search</span><strong class="ready">MBTiles + local gazetteer</strong></div><div class="status-line"><span>Local AI</span><strong class="ready">Ollama integration</strong></div></article></div>`;
+      <article class="panel system-panel"><div class="panel-heading"><h3>Development status</h3><span class="status-tag">STAGE 15</span></div><div class="status-line"><span>Application shell</span><strong class="ready">Ready</strong></div><div class="status-line"><span>Local document store</span><strong class="ready">Available</strong></div><div class="status-line"><span>Offline maps &amp; search</span><strong class="ready">MBTiles + local gazetteer</strong></div><div class="status-line"><span>Local AI</span><strong class="ready">Ollama integration</strong></div></article></div>`;
 }
 function renderSearchResults(): string {
   const query = searchQuery.trim().toLocaleLowerCase();
@@ -884,11 +887,35 @@ function renderSecuritySettings(): string {
     '<p class="monitor-note">Important: this is an access lock, not full-disk or database encryption. Browser storage and local files are not encrypted by this feature. If you forget the password, Astral cannot recover it; keep a separate encrypted Data Vault backup.</p>' +
     '<div class="security-audit-heading"><strong>Security event history</strong><span>' + securityAudit.length + ' / 100</span></div><div class="security-audit-list">' + (auditRows || '<p class="monitor-note">No security events recorded yet.</p>') + '</div></section>';
 }
+async function refreshStorageHealth(): Promise<void> {
+  const status = app!.querySelector<HTMLElement>("#storage-health-status");
+  const detail = app!.querySelector<HTMLElement>("#storage-health-detail");
+  try {
+    const health = await readStorageHealth();
+    if (!health.supported) {
+      storageHealthMessage = "Not supported";
+      storageHealthDetail = "This browser does not expose the Storage API.";
+    } else {
+      const percent = storageUsagePercent(health.usage, health.quota);
+      storageHealthMessage = percent === undefined ? "Estimate unavailable" : `${percent}% of estimated quota`;
+      storageHealthDetail = `${formatStorageBytes(health.usage)} used · ${formatStorageBytes(health.quota)} estimated quota`;
+      if (health.persisted === true) storageHealthDetail += " · persistent";
+      else if (health.persisted === false) storageHealthDetail += " · not persistent";
+      else storageHealthDetail += " · persistence status unavailable";
+    }
+  } catch (error) {
+    storageHealthMessage = "Could not read storage";
+    storageHealthDetail = error instanceof Error ? error.message : "The browser did not provide storage details.";
+  }
+  if (status) status.textContent = storageHealthMessage;
+  if (detail) detail.textContent = storageHealthDetail;
+}
+
 function renderSettings(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>Settings</h1><p class="lead">Adjust the appearance and basic behaviour of this Project Astral workspace.</p></div><span class="module-icon large-icon">⚙</span></div>
     <section class="settings-section"><div class="settings-section-heading"><h2>Appearance</h2><p>These preferences are stored locally in this browser.</p></div><div class="setting-row"><div><strong>Colour theme</strong><small>Choose the interface appearance.</small></div><div class="theme-options"><button class="theme-choice ${theme === 'dark' ? 'selected' : ''}" data-theme="dark" aria-pressed="${theme === 'dark'}">☾ Dark</button><button class="theme-choice ${theme === 'light' ? 'selected' : ''}" data-theme="light" aria-pressed="${theme === 'light'}">☼ Light</button></div></div></section>
     ${renderSecuritySettings()}
-    <section class="settings-section"><div class="settings-section-heading"><h2>Privacy and storage</h2><p>Knowledge documents are saved in local IndexedDB storage.</p></div><div class="setting-row"><div><strong>Document storage</strong><small>Files and extracted text stay in this browser or desktop webview.</small></div><span class="setting-value positive">Local</span></div><div class="setting-row"><div><strong>Cloud upload</strong><small>Astral does not upload imported documents.</small></div><span class="setting-value">Not used</span></div></section>
+    <section class="settings-section"><div class="settings-section-heading"><h2>Privacy and storage · Stage 15</h2><p>Review browser storage capacity and request protection against automatic storage eviction.</p></div><div class="setting-row"><div><strong>Document storage</strong><small>Files and extracted text stay in this browser or desktop webview.</small></div><span class="setting-value positive">Local</span></div><div class="setting-row"><div><strong>Storage usage</strong><small id="storage-health-detail">${escapeHtml(storageHealthDetail)}</small></div><span class="setting-value" id="storage-health-status">${escapeHtml(storageHealthMessage)}</span></div><div class="setting-row"><div><strong>Persistent storage</strong><small>Ask the browser not to automatically evict this site’s stored data. Browser approval is not guaranteed.</small></div><button class="secondary-button" data-action="request-persistent-storage">Request protection</button></div><div class="setting-row"><div><strong>Cloud upload</strong><small>Astral does not upload imported documents.</small></div><span class="setting-value">Not used</span></div><p class="monitor-note">Persistent storage reduces automatic eviction risk where supported; it is not a backup and does not protect against clearing site data, uninstalling the app, device failure or manual deletion. Keep encrypted Data Vault backups.</p></section>
     <section class="settings-section vault-section"><div class="settings-section-heading"><h2>Data Vault · Backup &amp; Restore</h2><p>Encrypted, portable backups for moving your Astral workspace between devices.</p></div>
       <div class="vault-includes"><strong>Included</strong><span>Documents and original files, reading progress, bookmarks, notes, tags, collections, MBTiles maps, saved places, offline gazetteer, semantic vectors, selected preferences and local AI chat history.</span></div>
       <label class="vault-password-label" for="vault-password">Backup password (minimum 12 characters)</label><input id="vault-password" class="vault-password" type="password" minlength="12" autocomplete="new-password" placeholder="Enter a strong backup password" />
@@ -993,7 +1020,7 @@ async function runOllamaProbe(): Promise<void> {
 }
 function renderAbout(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PROJECT INFORMATION</p><h1>About Astral</h1><p class="lead">An advanced, offline-first knowledge and information platform for people who want their tools and reference material close at hand.</p></div><span class="brand-mark about-mark">A</span></div>
-    <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 1.2.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
+    <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 1.3.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
     <div class="panel roadmap-note"><h3>Open development</h3><p>Astral is being developed as an open project. Features will be delivered incrementally, and unfinished modules will be labelled honestly rather than presented as working software.</p><a class="text-button external-link" href="https://github.com/tech1tim/Project-Astral" target="_blank" rel="noreferrer">View the GitHub repository ↗</a></div>`;
 }
 function renderPage(): string {
@@ -1059,6 +1086,25 @@ function render(): void {
     }
   });
   app!.querySelector<HTMLButtonElement>('[data-action="lock-now"]')?.addEventListener("click", () => lockSecurity("Manual lock from Settings"));
+  app!.querySelector<HTMLButtonElement>('[data-action="request-persistent-storage"]')?.addEventListener("click", async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    storageHealthMessage = "Requesting browser approval…";
+    const status = app!.querySelector<HTMLElement>("#storage-health-status");
+    if (status) status.textContent = storageHealthMessage;
+    try {
+      const health = await requestPersistentStorage();
+      if (health.persisted === true) storageHealthMessage = "Protection granted";
+      else if (health.persisted === false) storageHealthMessage = "Request not granted";
+      else storageHealthMessage = "Persistence request unavailable";
+      await refreshStorageHealth();
+    } catch (error) {
+      storageHealthMessage = error instanceof Error ? error.message : "Could not request persistent storage.";
+      if (status) status.textContent = storageHealthMessage;
+    } finally {
+      button.disabled = false;
+    }
+  });
   app!.querySelector<HTMLButtonElement>('[data-action="create-vault"]')?.addEventListener("click", () => void handleCreateVault());
   app!.querySelector<HTMLButtonElement>('[data-action="choose-vault"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
   app!.querySelector<HTMLInputElement>("#vault-file")?.addEventListener("change", (event) => { const file = (event.currentTarget as HTMLInputElement).files?.[0]; if (file) void handleRestoreVault(file); });
@@ -1070,6 +1116,7 @@ function render(): void {
   });
   bindSearchResultClicks();
   bindKnowledgeEvents();
+  if (activeSection === "settings") void refreshStorageHealth();
   if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
