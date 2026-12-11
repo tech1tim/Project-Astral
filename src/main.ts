@@ -576,6 +576,7 @@ async function buildKnowledgeContext(question: string): Promise<string> {
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
   let ranked = searchKnowledgeGraph(documents, question, 4);
+  vectorCount = await getLocalVectorCount(embeddingModel).catch(() => vectorCount);
   if (vectorCount) {
     try {
       const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, 4);
