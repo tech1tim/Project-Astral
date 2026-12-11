@@ -1,4 +1,5 @@
 import "./style.css";
+import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
@@ -18,7 +19,7 @@ import {
   type KnowledgeDocument
 } from "./knowledge-store";
 
-type Section = "overview" | "knowledge" | "library" | "graph" | "maps" | "assistant" | "tools" | "settings" | "about";
+type Section = "overview" | "knowledge" | "library" | "graph" | "maps" | "assistant" | "tools" | "monitor" | "settings" | "about";
 type Theme = "dark" | "light";
 
 const navigation: Array<{ id: Section; label: string; icon: string }> = [
@@ -28,7 +29,8 @@ const navigation: Array<{ id: Section; label: string; icon: string }> = [
   { id: "graph", label: "Knowledge Graph", icon: "◎" },
   { id: "maps", label: "Maps", icon: "⌖" },
   { id: "assistant", label: "Local AI", icon: "✳" },
-  { id: "tools", label: "Tools", icon: "⌘" }
+  { id: "tools", label: "Tools", icon: "⌘" },
+  { id: "monitor", label: "System Monitor", icon: "▥" }
 ];
 
 const modules = [
@@ -50,6 +52,10 @@ let searchQuery = "";
 let theme: Theme = readTheme();
 let vaultBusy = false;
 let vaultMessage = "Create a password-protected copy of your local Astral data.";
+let systemSnapshot: SystemSnapshot | null = null;
+let systemBusy = false;
+let systemMessage = "Run a local diagnostics scan to inspect available resource information.";
+let ollamaProbe: ServiceProbe | null = null;
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
 let graphQuery = "";
@@ -735,6 +741,45 @@ function renderSettings(): string {
       <p class="vault-warning">AES-256-GCM encryption with a password-derived key. Astral cannot recover a forgotten password. Restore merges records by ID: matching IDs are replaced; unrelated existing records are kept. Keep the backup file and password safe.</p>
     </section>`;
 }
+function renderMonitorPage(): string {
+  const snap = systemSnapshot;
+  const storagePct = snap && snap.storageUsed !== null && snap.storageQuota ? Math.min(100, snap.storageUsed / snap.storageQuota * 100) : null;
+  const heapPct = snap && snap.jsHeapUsed !== null && snap.jsHeapLimit ? Math.min(100, snap.jsHeapUsed / snap.jsHeapLimit * 100) : null;
+  const metric = (label: string, value: string, detail: string) =>
+    '<article class="monitor-metric"><span>' + label + '</span><strong>' + value + '</strong><small>' + detail + '</small></article>';
+  let html = '<div class="page-heading"><div><p class="eyebrow">DEVICE &amp; APP HEALTH</p><h1>System Monitor</h1><p class="lead">Privacy-friendly diagnostics using information exposed by this browser or desktop webview.</p></div><span class="module-icon large-icon">▥</span></div>';
+  html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
+  if (!snap) {
+    html += '<section class="settings-section monitor-empty"><p>Run diagnostics to read the information available on this device.</p></section>';
+  } else {
+    html += '<div class="monitor-grid">';
+    html += metric('Platform', escapeHtml(snap.platform), 'Browser-reported platform');
+    html += metric('Logical CPU cores', snap.logicalProcessors === null ? 'Not exposed' : String(snap.logicalProcessors), 'Core count only; CPU utilisation is not available to web pages');
+    html += metric('Device memory', snap.deviceMemoryGb === null ? 'Not exposed' : '≈ ' + snap.deviceMemoryGb + ' GB', 'Browser estimate, not a live RAM reading');
+    html += metric('Network', snap.online ? 'Online' : 'Offline', snap.effectiveConnection ? 'Connection type: ' + escapeHtml(snap.effectiveConnection) : 'Connection quality not exposed');
+    html += metric('Battery', snap.batteryLevel === null ? 'Not exposed' : Math.round(snap.batteryLevel * 100) + '%', snap.batteryCharging === null ? 'Battery API unavailable' : snap.batteryCharging ? 'Charging' : 'Not charging');
+    html += metric('Secure context', snap.secureContext ? 'Available' : 'Not secure', snap.secureContext ? 'Secure browser APIs can be used' : 'Some secure APIs may be restricted');
+    html += '</div><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Application resource usage</h2><p>Storage estimates are browser-wide for this site, not exact per-module totals.</p></div>';
+    html += '<div class="monitor-resource"><div><span>Site storage</span><strong>' + (snap.storageUsed === null ? 'Not exposed' : formatBytes(snap.storageUsed) + ' / ' + (snap.storageQuota === null ? 'unknown quota' : formatBytes(snap.storageQuota))) + '</strong></div>' + (storagePct === null ? '' : '<div class="monitor-track"><i style="width:' + storagePct.toFixed(1) + '%"></i></div>') + '</div>';
+    html += '<div class="monitor-resource"><div><span>JavaScript memory heap</span><strong>' + (snap.jsHeapUsed === null ? 'Not exposed by this browser' : formatBytes(snap.jsHeapUsed) + ' / ' + (snap.jsHeapLimit === null ? 'unknown limit' : formatBytes(snap.jsHeapLimit))) + '</strong></div>' + (heapPct === null ? '' : '<div class="monitor-track"><i style="width:' + heapPct.toFixed(1) + '%"></i></div>') + '<small>Usually available only in Chromium-based browsers; this is not total system RAM.</small></div>';
+    html += '<div class="status-line"><span>Persistent site storage</span><strong>' + (snap.storagePersisted === null ? 'Not exposed' : snap.storagePersisted ? 'Granted' : 'Not granted') + '</strong></div></section>';
+    html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Local services</h2><p>Optional services stay on this device.</p></div><div class="status-line"><span>Ollama · ' + escapeHtml(ollamaBaseUrl) + '</span><strong class="' + (ollamaProbe && ollamaProbe.reachable ? 'ready' : '') + '">' + (ollamaProbe ? escapeHtml(ollamaProbe.detail) : 'Not tested') + '</strong></div><button class="secondary-button" data-action="probe-ollama" ' + (systemBusy ? 'disabled' : '') + '>Test local Ollama connection</button><p class="monitor-note">Browser security and CORS settings can prevent a probe even when the service is running.</p></section>';
+  }
+  html += '<section class="monitor-limitations"><strong>Platform limitations</strong><p>Standard web pages cannot reliably read total CPU load, full system RAM, process lists, hardware temperatures or detailed disk health. These are shown as unavailable rather than guessed. Battery and memory estimates depend on browser support. This monitor does not terminate processes, change power settings or delete user files.</p></section>';
+  return html;
+}
+async function refreshSystemMonitor(): Promise<void> {
+  systemBusy = true; systemMessage = "Collecting browser and storage diagnostics…"; render();
+  try { systemSnapshot = await readSystemSnapshot(); systemMessage = "Diagnostics completed. Only browser-exposed values are shown."; }
+  catch (error) { systemMessage = error instanceof Error ? error.message : "Diagnostics could not be completed."; }
+  finally { systemBusy = false; render(); }
+}
+async function runOllamaProbe(): Promise<void> {
+  systemBusy = true; systemMessage = "Checking the local Ollama API…"; render();
+  try { ollamaProbe = await probeLocalOllama(ollamaBaseUrl); systemMessage = ollamaProbe.detail; }
+  catch (error) { ollamaProbe = { reachable: false, detail: error instanceof Error ? error.message : "Probe failed", elapsedMs: 0 }; systemMessage = ollamaProbe.detail; }
+  finally { systemBusy = false; render(); }
+}
 function renderAbout(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PROJECT INFORMATION</p><h1>About Astral</h1><p class="lead">An advanced, offline-first knowledge and information platform for people who want their tools and reference material close at hand.</p></div><span class="brand-mark about-mark">A</span></div>
     <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 0.7.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
@@ -746,6 +791,7 @@ function renderPage(): string {
   if (activeSection === "maps") return renderMapsPage();
   if (activeSection === "graph") return renderKnowledgeGraphPage();
   if (activeSection === "settings") return renderSettings();
+  if (activeSection === "monitor") return renderMonitorPage();
   if (activeSection === "about") return renderAbout();
   const module = modules.find((item) => item.id === activeSection);
   return module ? renderModule(module) : renderOverview();
@@ -765,6 +811,7 @@ function render(): void {
     if (next === "knowledge" || next === "library") void refreshKnowledge();
     if (next === "graph") void refreshKnowledgeGraph();
     if (next === "maps") void refreshMapData().then(() => render());
+    if (next === "monitor") void refreshSystemMonitor();
   }));
   app!.querySelectorAll<HTMLButtonElement>("[data-theme]").forEach((button) => button.addEventListener("click", () => {
     const next = button.dataset.theme;
@@ -783,6 +830,10 @@ function render(): void {
   bindSearchResultClicks();
   bindKnowledgeEvents();
   if (activeSection === "graph") bindKnowledgeGraphEvents();
+  if (activeSection === "monitor") {
+    app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
+    app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
+  }
   if (activeSection === "assistant") bindAssistantEvents();
   if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
