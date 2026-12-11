@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.7.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (0.8.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -240,6 +240,32 @@ The backup is encrypted locally in the browser using Web Crypto; Astral does not
 Restore is a record-level merge, not a full transactional replacement of every database. If a device loses power or storage fails during restore, some stores may have been written before the operation stops; keep the original backup and retry after checking storage availability. Records absent from the backup are not deleted. Rebuilding semantic embeddings may be necessary if the embedding model or source documents changed. Site/browser storage remains unencrypted at rest by this feature; encryption applies to the exported backup only.
 
 Stage 9 provides **manual export/import transfer**, not continuous background synchronization, conflict resolution, cloud storage, or a peer-to-peer sync service. Those require a separately designed and explicitly configured sync provider and are not included in this release.
+
+## System Monitor & Diagnostics (Stage 10)
+
+Stage 10 adds a **System Monitor** section to the primary navigation. It reports only values that the current browser or desktop webview actually exposes:
+
+- Browser-reported platform and logical CPU core count.
+- Approximate device memory when the browser provides `navigator.deviceMemory`.
+- Site storage usage and quota from the Storage API, plus whether persistent storage is granted.
+- JavaScript heap usage and limit where the browser exposes the non-standard Performance Memory API.
+- Online/offline state and effective connection type when available.
+- Battery level and charging state only where the optional Battery Status API is supported.
+- Secure-context availability.
+- An optional local Ollama `/api/tags` probe, restricted to loopback addresses, with a four-second timeout.
+
+### Using System Monitor
+
+1. Open **System Monitor** from the left navigation.
+2. Select **Run diagnostics** to refresh the browser and storage snapshot.
+3. Select **Test local Ollama connection** to check the configured local Ollama API.
+4. Review unavailable fields as unsupported by the current browser rather than as zero values.
+
+### Stage 10 limitations and privacy
+
+A normal web page cannot reliably inspect total system CPU utilisation, full physical RAM use, running process lists, hardware temperatures, fan speeds, battery health, or detailed disk health. Those values are deliberately not fabricated or inferred. Logical CPU core count and device-memory values are hardware hints, not live utilisation readings. JavaScript heap measurements cover the page's managed heap, not all Astral storage or system memory.
+
+Battery and connection APIs are not consistently available across browsers and operating systems. A failed Ollama probe can mean the service is stopped, unreachable, or blocked by browser CORS policy; it is not definitive proof that Ollama is absent. The monitor does not send telemetry to a remote service, terminate processes, alter power settings, or delete user data. This stage is browser/webview diagnostics, not a native process manager.
 
 ## Technology
 
