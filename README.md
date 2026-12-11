@@ -158,14 +158,14 @@ The Maps workspace now supports a local gazetteer for offline place lookup:
 
 - Import CSV, JSON or GeoJSON datasets from the device.
 - Store place names, coordinates, categories and address/details in a dedicated IndexedDB database.
-- Search local records by name, category and address text without sending requests to a geocoding provider.
+- Search local records by name, category and address text without sending requests to a geocoding provider; search is accent-insensitive and requires all query terms to match.
 - Rank exact and prefix name matches above category/address matches.
 - Select a result to center the map, add a temporary marker, fill the destination coordinates and make it ready for local OSRM routing.
 - Importing a new dataset replaces the previous local gazetteer to avoid silently mixing incompatible datasets.
 
 ### Gazetteer data formats
 
-CSV files need a header row and columns named `name`, `latitude`, and `longitude`; `lat` and `lon` are accepted aliases. Optional columns include `category`, `address` or `details`, and `id`. Values containing commas may be quoted using standard CSV double-quote escaping.
+CSV files need a header row and columns named `name`, `latitude`, and `longitude`; `lat` and `lon` are accepted aliases. Quoted values may contain commas, quotes and line breaks. Optional columns include `category`, `address` or `details`, and `id`. Values containing commas may be quoted using standard CSV double-quote escaping.
 
 GeoJSON must be a `FeatureCollection` (or a single `Feature`) with Point geometries. Feature properties should include a `name`, `name:en`, `display_name` or `title`; optional `category`, `amenity`, `place`, `address`, `description`, and `id` properties are used when present. A JSON array of objects with name/latitude/longitude fields is also accepted.
 
@@ -231,6 +231,7 @@ src/                  Web application
   style.css           Responsive interface
   map-store.ts        Local MBTiles and saved-place storage
   offline-maps.ts     Leaflet map, SQLite MBTiles and local routing
+  local-geocoder.ts   CSV/JSON/GeoJSON import and offline place search
 src-tauri/            Tauri 2 desktop application
   src/                Rust entry point and runtime
   capabilities/       Desktop permission policy
