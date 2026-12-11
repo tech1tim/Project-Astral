@@ -96,18 +96,19 @@ export async function buildLocalVectorIndex(
   const base = localOllamaUrl(baseUrl);
   const db = await openVectorDatabase();
   try {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    const store = transaction.objectStore(STORE_NAME);
-    const existing = await new Promise<StoredVector[]>((resolve, reject) => {
-      const request = store.getAll();
+    const stagingModel = `${model}::staging`;
+    const prepare = db.transaction(STORE_NAME, "readwrite");
+    const prepareStore = prepare.objectStore(STORE_NAME);
+    const previous = await new Promise<StoredVector[]>((resolve, reject) => {
+      const request = prepareStore.getAll();
       request.onsuccess = () => resolve(request.result as StoredVector[]);
-      request.onerror = () => reject(request.error ?? new Error("Could not read vector index."));
+      request.onerror = () => reject(request.error ?? new Error("Could not inspect the existing vector index."));
     });
-    for (const record of existing) if (record.model === model) store.delete(record.id);
+    for (const record of previous) if (record.model === stagingModel) prepareStore.delete(record.id);
     await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error("Could not prepare vector index."));
-      transaction.onabort = () => reject(transaction.error ?? new Error("Vector index update was cancelled."));
+      prepare.oncomplete = () => resolve();
+      prepare.onerror = () => reject(prepare.error ?? new Error("Could not prepare the semantic index."));
+      prepare.onabort = () => reject(prepare.error ?? new Error("Preparing the semantic index was cancelled."));
     });
 
     const batchSize = 8;
@@ -119,10 +120,10 @@ export async function buildLocalVectorIndex(
       const target = write.objectStore(STORE_NAME);
       batch.forEach((document, index) => {
         target.put({
-          id: `${model}::${document.id}`,
+          id: `${stagingModel}::${document.id}`,
           documentId: document.id,
           documentName: document.name,
-          model,
+          model: stagingModel,
           vector: vectors[index],
           indexedAt: Date.now()
         } satisfies StoredVector);
@@ -135,6 +136,26 @@ export async function buildLocalVectorIndex(
       completed += batch.length;
       onProgress?.(completed, documents.length);
     }
+
+    const commit = db.transaction(STORE_NAME, "readwrite");
+    const commitStore = commit.objectStore(STORE_NAME);
+    const staged = await new Promise<StoredVector[]>((resolve, reject) => {
+      const request = commitStore.getAll();
+      request.onsuccess = () => resolve(request.result as StoredVector[]);
+      request.onerror = () => reject(request.error ?? new Error("Could not finalize semantic vectors."));
+    });
+    for (const record of staged) {
+      if (record.model === model) commitStore.delete(record.id);
+      if (record.model === stagingModel) {
+        commitStore.put({ ...record, id: `${model}::${record.documentId}`, model });
+        commitStore.delete(record.id);
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      commit.oncomplete = () => resolve();
+      commit.onerror = () => reject(commit.error ?? new Error("Could not commit the semantic index."));
+      commit.onabort = () => reject(commit.error ?? new Error("Committing the semantic index was cancelled."));
+    });
     return completed;
   } finally {
     db.close();
