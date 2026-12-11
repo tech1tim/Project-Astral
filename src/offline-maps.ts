@@ -68,14 +68,14 @@ function makeMbtilesLayer(db: Database, format: string): L.GridLayer {
           if (row.tile_data) bytes = new Uint8Array(row.tile_data);
         }
         statement.free();
-        if (!bytes) { done(); return canvas; }
+        if (!bytes) { done(undefined, canvas); return canvas; }
         const tileBuffer = new ArrayBuffer(bytes.byteLength);
         new Uint8Array(tileBuffer).set(bytes);
         const blob = new Blob([tileBuffer], { type: mime });
         void createImageBitmap(blob).then((bitmap) => {
           context.drawImage(bitmap, 0, 0, size.x, size.y);
           bitmap.close();
-          done();
+          done(undefined, canvas);
         }).catch((error: unknown) => done(error instanceof Error ? error : new Error("Could not decode map tile."), canvas));
       } catch (error) { done(error instanceof Error ? error : new Error("Could not read MBTiles tile."), canvas); }
       return canvas;
