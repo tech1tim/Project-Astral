@@ -331,6 +331,27 @@ The audit history is local, best-effort browser storage and can be cleared by so
 
 The feature requires Web Crypto support in a secure context (HTTPS or localhost). Browser storage restrictions may prevent saving the security profile or audit history.
 
+## Quality, Testing & Accessibility (Stage 14)
+
+Stage 14 adds an automated regression-test baseline and keyboard-accessibility improvements:
+
+- Vitest runs unit tests against local knowledge retrieval and graph generation, including empty queries, stop words, metadata matches, Cyrillic text, result limits, shared topics and empty/large inputs.
+- GitHub Actions runs `npm test` on every push and pull request before the production build.
+- The primary content landmark can receive keyboard focus, so the existing **Skip to content** link has a meaningful destination.
+- TypeScript strict checking and the production Vite build remain part of the required CI workflow.
+
+### Run quality checks locally
+
+```sh
+npm install
+npm test
+npm run build
+```
+
+### Stage 14 scope and limitations
+
+The new tests cover deterministic search and graph logic; they do not yet provide full browser end-to-end coverage, screen-reader certification, IndexedDB failure simulation, encrypted-backup fuzzing, or native desktop interaction tests. Passing unit tests and CI checks does not prove every feature works on every operating system. Those require dedicated browser/device test environments and broader test cases.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
