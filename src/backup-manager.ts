@@ -63,7 +63,15 @@ function openDatabase(name: string, version: number, stores: readonly string[]):
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const storeName of stores) {
-        if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName, { keyPath: "id" });
+        const objectStore = db.objectStoreNames.contains(storeName) ? request.transaction!.objectStore(storeName) : db.createObjectStore(storeName, { keyPath: "id" });
+        if (name === "project-astral-knowledge" && storeName === "documents") {
+          if (!objectStore.indexNames.contains("importedAt")) objectStore.createIndex("importedAt", "importedAt");
+          if (!objectStore.indexNames.contains("name")) objectStore.createIndex("name", "name");
+        }
+        if (name === "project-astral-vectors" && storeName === "embeddings") {
+          if (!objectStore.indexNames.contains("model")) objectStore.createIndex("model", "model");
+          if (!objectStore.indexNames.contains("documentId")) objectStore.createIndex("documentId", "documentId");
+        }
       }
     };
     request.onsuccess = () => resolve(request.result);
