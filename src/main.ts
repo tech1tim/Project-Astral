@@ -1,4 +1,5 @@
 import "./style.css";
+import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
