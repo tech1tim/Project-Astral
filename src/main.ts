@@ -265,7 +265,7 @@ async function submitChat(prompt: string): Promise<void> {
       : "You are Astral, a helpful assistant running locally. Be clear when uncertain.";
     const messages: OllamaMessage[] = [
       { role: "system", content: systemContent },
-      ...chatHistory.slice(-11, -1).map((entry) => ({ role: entry.role, content: entry.content } as OllamaMessage)),
+      ...chatHistory.slice(0, -2).slice(-10).map((entry) => ({ role: entry.role, content: entry.content } as OllamaMessage)),
       { role: "user", content: question }
     ];
     assistantText = await streamOllamaChat({
