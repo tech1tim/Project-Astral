@@ -1,21 +1,28 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Project Astral is in early development. Security fixes are currently applied to the latest code on the `main` branch. No older release series is currently supported.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version | Supported |
+| --- | --- |
+| Latest development version | Yes |
+| Older versions | No |
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do not publish exploitable security vulnerabilities, private information, access tokens or personal data in public issues.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Use GitHub's **Report a vulnerability** feature in the repository's Security tab when private vulnerability reporting is available. Include:
+- A clear description of the affected component and version or commit.
+- Steps to reproduce, using a harmless proof of concept.
+- The potential impact and any suggested mitigation.
+
+The maintainers will review reports as soon as reasonably possible. Please allow time for investigation and a fix before publicly disclosing an issue.
+
+## Security principles
+
+- Never commit secrets, credentials, private keys or personal datasets.
+- Treat imported documents and archives as untrusted input.
+- Request the minimum desktop permissions required for each feature.
+- Keep local services bound to localhost by default.
