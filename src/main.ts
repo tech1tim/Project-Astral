@@ -59,6 +59,9 @@ let systemMessage = "Run a local diagnostics scan to inspect available resource 
 let ollamaProbe: ServiceProbe | null = null;
 let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
+type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-resource";
+let performanceProfile: PerformanceProfile = readPerformanceProfile();
+let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
 let graphQuery = "";
@@ -102,6 +105,40 @@ let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
 let geoResultMarker: L.Marker | null = null;
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+function readPerformanceProfile(): PerformanceProfile {
+  try {
+    const value = localStorage.getItem("astral-performance-profile");
+    return value === "performance" || value === "power-saver" || value === "low-resource" ? value : "balanced";
+  } catch { return "balanced"; }
+}
+function applyPerformanceProfile(profile: PerformanceProfile): void {
+  performanceProfile = profile;
+  try { localStorage.setItem("astral-performance-profile", profile); } catch { /* Preferences remain session-only when storage is blocked. */ }
+  document.documentElement.dataset.performance = profile;
+}
+function releaseTemporaryResources(): void {
+  if (readerObjectUrl) URL.revokeObjectURL(readerObjectUrl);
+  readerObjectUrl = "";
+  readerDocument = null;
+  graphResults = [];
+  graphData = { nodes: [], edges: [], topicCount: 0, documentCount: 0 };
+  geoSearchResults = [];
+  if (geoResultMarker) { geoResultMarker.remove(); geoResultMarker = null; }
+  mapMarkers.forEach((marker) => marker.remove());
+  mapMarkers = [];
+  if (routeLine) { routeLine.remove(); routeLine = null; }
+  if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
+  optimizationMessage = "Temporary reader, graph, geocoding and map-view resources were released. Saved user data was not deleted.";
+  render();
+}
+function recommendedPerformanceProfile(snapshot: NativeSystemSnapshot | null): PerformanceProfile {
+  if (!snapshot) return "balanced";
+  const memoryGb = snapshot.total_memory_bytes / (1024 ** 3);
+  if ((memoryGb > 0 && memoryGb <= 4) || (snapshot.logical_processors > 0 && snapshot.logical_processors <= 2)) return "low-resource";
+  if (memoryGb > 0 && memoryGb <= 8) return "power-saver";
+  return "balanced";
+}
+
 function readChatHistory(): ChatEntry[] { try { const parsed: unknown = JSON.parse(localStorage.getItem("astral-local-ai-history") || "[]"); return Array.isArray(parsed) ? parsed.filter((item): item is ChatEntry => !!item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && typeof item.timestamp === "number").slice(-80) : []; } catch { return []; } }
 function saveChatHistory(): void { try { localStorage.setItem("astral-local-ai-history", JSON.stringify(chatHistory.slice(-80))); } catch { ollamaStatus = "Chat history could not be saved in browser storage."; } }
 function readTheme(): Theme {
@@ -844,6 +881,7 @@ function renderPage(): string {
 function render(): void {
   if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.performance = performanceProfile;
   app!.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a><div class="shell">${renderSidebar()}<main class="main" id="main-content">
     <header class="topbar"><div class="breadcrumb">ASTRAL <span>/</span> <strong>${activeLabel().toUpperCase()}</strong></div><div class="top-actions"><span class="offline-pill"><i></i> Local-first design</span><button class="theme-toggle" data-action="toggle-theme" aria-label="Switch theme" title="Toggle theme">${theme === "dark" ? "☼" : "☾"}</button><span class="avatar" aria-label="Project Astral">A</span></div></header>
     <section class="content">${renderPage()}<footer>PROJECT ASTRAL <span>·</span> OPEN KNOWLEDGE. LOCAL CONTROL.</footer></section></main></div>`;
