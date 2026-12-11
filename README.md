@@ -198,6 +198,21 @@ EPUB import extracts readable XHTML chapters in the package spine order. It does
 
 Reading progress is a manually adjustable percentage, not automatic page-position tracking. Bookmarks store percentage positions, not exact page numbers or text anchors. Notes, tags, collections, bookmarks and progress are stored in the same local IndexedDB record as each document. They do not synchronize across browsers/devices and can be lost if site data is cleared; keep original files and backups. Imported notes are private to this local app instance and are not encrypted separately from browser storage.
 
+
+## Personal Knowledge Graph (Stage 8)
+
+Stage 8 adds an on-device knowledge graph and two retrieval paths:
+
+- A topic graph connects imported documents through shared tags, collection names and repeated terms. The UI groups linked documents under topic cards and lets users open the original reader from a result.
+- Local smart search ranks documents with TF-IDF cosine relevance, including title and metadata boosts. It searches extracted text, document names, tags, collections and notes.
+- Optional semantic search uses the Ollama `POST /api/embed` endpoint. Enter an installed embedding model (the default suggestion is `nomic-embed-text`), then build the semantic index from the Knowledge Graph page.
+- Embedding vectors are stored in a separate IndexedDB database on the device and compared with cosine similarity. Semantic search and local AI document context can use this index; if it is unavailable, the app falls back to local lexical search.
+- Ollama embedding requests are restricted to localhost, 127.0.0.1 or ::1. Document text is sent to the configured local Ollama process for embedding; it is not sent to a hosted embedding provider by Astral.
+
+### Stage 8 limitations
+
+The topic graph is inferred from text frequency, tags and collection metadata; it does not prove real-world relationships. TF-IDF search is lexical ranking, not semantic understanding. Semantic retrieval requires the user to install Ollama and separately pull a compatible embedding model (for example `ollama pull nomic-embed-text`), enable local browser CORS as needed, and explicitly build the index. The current vector index stores one embedding per document using its title, metadata and up to approximately 12,000 characters of extracted text; it is not chunk-level retrieval. Rebuild the index after changing documents or metadata. Vector data is local IndexedDB storage and is not synchronized or encrypted separately. Clearing site data removes it. Model compatibility depends on the Ollama version and installed model.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
@@ -253,6 +268,8 @@ src/                  Web application
   local-geocoder.ts   CSV/JSON/GeoJSON import and offline place search
   content-parser.ts   Local PDF, EPUB, DOCX and text extraction
   knowledge-store.ts Local document, book and reading metadata storage
+  knowledge-graph.ts  Local topic graph and TF-IDF search
+  vector-index.ts     Ollama embeddings and IndexedDB vector search
 src-tauri/            Tauri 2 desktop application
   src/                Rust entry point and runtime
   capabilities/       Desktop permission policy
