@@ -234,8 +234,8 @@ export async function restoreEncryptedBackup(
   let completed = 0;
   for (const job of jobs) {
     const db = await openDatabase(job.definition.name, job.definition.version, job.definition.stores);
+    let records: JsonRecord[] = [];
     try {
-      const records: JsonRecord[] = [];
       for (const item of job.records) {
         const record: JsonRecord = { ...item };
         if (typeof record.blobPath === "string") {
