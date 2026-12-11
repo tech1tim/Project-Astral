@@ -5,6 +5,7 @@ import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getS
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { parseKnowledgeFile } from "./content-parser";
+import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
 import {
   deleteKnowledgeDocument,
   getKnowledgeDocument,
@@ -15,13 +16,14 @@ import {
   type KnowledgeDocument
 } from "./knowledge-store";
 
-type Section = "overview" | "knowledge" | "library" | "maps" | "assistant" | "tools" | "settings" | "about";
+type Section = "overview" | "knowledge" | "library" | "graph" | "maps" | "assistant" | "tools" | "settings" | "about";
 type Theme = "dark" | "light";
 
 const navigation: Array<{ id: Section; label: string; icon: string }> = [
   { id: "overview", label: "Overview", icon: "⌂" },
   { id: "knowledge", label: "Knowledge", icon: "▤" },
   { id: "library", label: "Library", icon: "▣" },
+  { id: "graph", label: "Knowledge Graph", icon: "◎" },
   { id: "maps", label: "Maps", icon: "⌖" },
   { id: "assistant", label: "Local AI", icon: "✳" },
   { id: "tools", label: "Tools", icon: "⌘" }
@@ -44,6 +46,11 @@ let activeSection: Section = "overview";
 let searchQuery = "";
 let theme: Theme = readTheme();
 let knowledgeDocuments: KnowledgeDocument[] = [];
+let graphDocuments: KnowledgeDocument[] = [];
+let graphQuery = "";
+let graphResults: KnowledgeSearchResult[] = [];
+let graphData: KnowledgeGraph = { nodes: [], edges: [], topicCount: 0, documentCount: 0 };
+let graphSearchSequence = 0;
 let knowledgeQuery = "";
 let knowledgeBusy = false;
 let knowledgeMessage = "";
@@ -190,6 +197,64 @@ function renderKnowledgePage(): string {
       <a class="text-button external-link" href="https://kiwix.org/en/applications/" target="_blank" rel="noreferrer">Kiwix applications and setup ↗</a>
     </section>
     ${renderReader()}`;
+}
+function renderGraphSearchResults(): string {
+  if (!graphQuery.trim()) return '<div class="graph-search-hint">Search across imported documents using related terms. Results are ranked locally with TF-IDF relevance and title/tag boosts.</div>';
+  if (!graphResults.length) return '<div class="empty-state"><strong>No relevant documents found</strong><p>Try broader terms or import more reference material.</p></div>';
+  return `<div class="graph-result-list">${graphResults.map((result) => `<article class="graph-result"><div class="graph-result-top"><div><strong>${escapeHtml(result.document.name)}</strong><small>${escapeHtml(result.document.extension.toUpperCase())} · relevance ${result.score.toFixed(3)} · ${result.matchedTerms.length} matched term(s)</small></div><button class="small-action" data-graph-open="${escapeHtml(result.document.id)}">Open document</button></div><p>${escapeHtml(result.excerpt)}</p><div class="graph-match-tags">${result.matchedTerms.map((term) => `<span>${escapeHtml(term)}</span>`).join("")}</div></article>`).join("")}</div>`;
+}
+function renderKnowledgeGraphPage(): string {
+  const topics = graphData.nodes.filter((node) => node.kind === "topic");
+  const topicCards = topics.map((topic) => {
+    const linkedIds = graphData.edges.filter((edge) => edge.target === topic.id).map((edge) => edge.source.slice(4));
+    const linked = graphDocuments.filter((document) => linkedIds.includes(document.id));
+    return `<article class="graph-topic-card"><div class="graph-topic-head"><span class="graph-topic-dot"></span><strong>${escapeHtml(topic.label)}</strong><small>${linked.length} linked</small></div><div class="graph-topic-docs">${linked.map((document) => `<button data-graph-open="${escapeHtml(document.id)}">${escapeHtml(document.name)}</button>`).join("")}</div></article>`;
+  }).join("");
+  return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / STAGE 8</p><h1>Personal Knowledge Graph</h1><p class="lead">Explore connections between your books, documents, tags and collections. Search uses local TF-IDF relevance ranking; the graph is derived on-device from shared topics and metadata.</p></div><span class="module-icon large-icon">◎</span></div>
+    <section class="panel graph-search-panel"><div class="panel-heading"><div><h3>Smart local search</h3><p>Ranked retrieval across document titles, extracted text, tags, collections and notes.</p></div><span class="status-tag">OFFLINE</span></div><div class="graph-search-row"><input id="graph-search" type="search" value="${escapeHtml(graphQuery)}" placeholder="Try a topic, concept or phrase…" aria-label="Search knowledge graph" /><button class="primary-button" data-action="graph-search">Search knowledge</button></div><div id="graph-search-results">${renderGraphSearchResults()}</div></section>
+    <section class="graph-overview"><div class="section-heading"><div><p class="eyebrow">YOUR KNOWLEDGE NETWORK</p><h2>Connected topics</h2></div><span class="module-count">${graphData.documentCount} DOCUMENTS · ${graphData.topicCount} TOPICS</span></div>
+      ${graphData.documentCount ? `<div class="graph-stats"><div class="panel"><strong>${graphData.documentCount}</strong><span>Documents indexed</span></div><div class="panel"><strong>${graphData.topicCount}</strong><span>Shared topics</span></div><div class="panel"><strong>${graphData.edges.length}</strong><span>Connections</span></div></div>${topicCards ? `<div class="graph-topic-grid">${topicCards}</div>` : '<div class="empty-state"><strong>No shared topics yet</strong><p>Add tags or collections to documents, or import related material to reveal connections.</p></div>'}` : '<div class="empty-state"><span class="empty-icon">◎</span><strong>Your knowledge graph is empty</strong><p>Import documents into Knowledge or Library to generate local topic connections.</p><button class="primary-button" data-section="knowledge">Import documents</button></div>'}
+    </section><p class="graph-disclaimer">This graph is generated from repeated terms, tags and collection names. It does not claim verified factual relationships. Semantic embeddings and vector-database retrieval are not included in this release.</p>`;
+}
+async function refreshKnowledgeGraph(): Promise<void> {
+  try {
+    graphDocuments = await listKnowledgeDocuments();
+    graphData = buildKnowledgeGraph(graphDocuments);
+    graphResults = graphQuery.trim() ? searchKnowledgeGraph(graphDocuments, graphQuery) : [];
+  } catch (error) {
+    graphDocuments = [];
+    graphData = { nodes: [], edges: [], topicCount: 0, documentCount: 0 };
+    graphResults = [];
+    knowledgeMessage = error instanceof Error ? error.message : "Could not load the local knowledge graph.";
+  }
+  if (activeSection === "graph") render();
+}
+function runGraphSearch(): void {
+  graphQuery = app!.querySelector<HTMLInputElement>("#graph-search")?.value ?? graphQuery;
+  graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
+  const target = app!.querySelector<HTMLDivElement>("#graph-search-results");
+  if (target) target.innerHTML = renderGraphSearchResults();
+  bindGraphResultButtons();
+}
+function bindGraphResultButtons(): void {
+  app!.querySelectorAll<HTMLButtonElement>("[data-graph-open]").forEach((button) => button.addEventListener("click", () => {
+    void openReader(button.dataset.graphOpen ?? "");
+  }));
+}
+function bindKnowledgeGraphEvents(): void {
+  const input = app!.querySelector<HTMLInputElement>("#graph-search");
+  input?.addEventListener("input", () => {
+    const sequence = ++graphSearchSequence;
+    graphQuery = input.value;
+    window.setTimeout(() => {
+      if (sequence === graphSearchSequence && activeSection === "graph") runGraphSearch();
+    }, 120);
+  });
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); runGraphSearch(); }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="graph-search"]')?.addEventListener("click", runGraphSearch);
+  bindGraphResultButtons();
 }
 function renderModule(module: typeof modules[number]): string {
   if (module.id === "assistant") return renderAssistantPage();
@@ -570,6 +635,7 @@ function renderPage(): string {
   if (activeSection === "overview") return renderOverview();
   if (activeSection === "knowledge" || activeSection === "library") return renderKnowledgePage();
   if (activeSection === "maps") return renderMapsPage();
+  if (activeSection === "graph") return renderKnowledgeGraphPage();
   if (activeSection === "settings") return renderSettings();
   if (activeSection === "about") return renderAbout();
   const module = modules.find((item) => item.id === activeSection);
@@ -588,6 +654,7 @@ function render(): void {
     activeSection = next; searchQuery = ""; knowledgeQuery = ""; if (readerObjectUrl) URL.revokeObjectURL(readerObjectUrl); readerObjectUrl = ""; readerDocument = null; render();
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (next === "knowledge" || next === "library") void refreshKnowledge();
+    if (next === "graph") void refreshKnowledgeGraph();
     if (next === "maps") void refreshMapData().then(() => render());
   }));
   app!.querySelectorAll<HTMLButtonElement>("[data-theme]").forEach((button) => button.addEventListener("click", () => {
