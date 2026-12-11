@@ -227,6 +227,7 @@ async function refreshKnowledgeGraph(): Promise<void> {
   try {
     graphDocuments = await listKnowledgeDocuments();
     graphData = buildKnowledgeGraph(graphDocuments);
+    vectorCount = await getLocalVectorCount(embeddingModel).catch(() => 0);
     graphResults = graphQuery.trim() ? searchKnowledgeGraph(graphDocuments, graphQuery) : [];
   } catch (error) {
     graphDocuments = [];
@@ -304,6 +305,7 @@ function bindKnowledgeGraphEvents(): void {
     if (event.key === "Enter") { event.preventDefault(); void runGraphSearch(); }
   });
   app!.querySelector<HTMLButtonElement>('[data-action="graph-search"]')?.addEventListener("click", () => void runGraphSearch());
+  app!.querySelector<HTMLButtonElement>('[data-action="build-vector-index"]')?.addEventListener("click", () => void buildSemanticIndex());
   bindGraphResultButtons();
 }
 function renderModule(module: typeof modules[number]): string {
@@ -573,14 +575,27 @@ async function connectOllama(): Promise<void> {
 async function buildKnowledgeContext(question: string): Promise<string> {
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
-  const ranked = searchKnowledgeGraph(documents, question, 4);
+  let ranked = searchKnowledgeGraph(documents, question, 4);
+  if (vectorCount) {
+    try {
+      const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, 4);
+      const byId = new Map(documents.map((document) => [document.id, document]));
+      const semanticDocs = semantic.map((item) => byId.get(item.documentId)).filter((document): document is KnowledgeDocument => !!document);
+      if (semanticDocs.length) ranked = semanticDocs.map((document) => ({
+        document,
+        score: semantic.find((item) => item.documentId === document.id)?.score ?? 0,
+        matchedTerms: [],
+        excerpt: document.textContent.slice(0, 300)
+      }));
+    } catch { /* Fall back to local lexical retrieval if the embedding service is unavailable. */ }
+  }
   if (!ranked.length) return "No relevant local document excerpts matched this question. Do not imply that the local library contains an answer.";
   return ranked.map((result, index) => {
     const document = result.document;
     const metadata = [document.collection, ...(document.tags ?? [])].filter(Boolean).join(", ");
     const content = document.textContent.slice(0, 5_500);
-    return `[Source ${index + 1}: ${document.name}${metadata ? ` | Topics: ${metadata}` : ""} | matched: ${result.matchedTerms.join(", ")} | relevance: ${result.score.toFixed(3)}]\\n${content || "(No extractable text in this document)"}`;
-  }).join("\\n\\n---\\n\\n").slice(0, 18_000);
+    return `[Source ${index + 1}: ${document.name}${metadata ? ` | Topics: ${metadata}` : ""} | matched: ${result.matchedTerms.join(", ") || "semantic similarity"} | relevance: ${result.score.toFixed(3)}]\n${content || "(No extractable text in this document)"}`;
+  }).join("\n\n---\n\n").slice(0, 18_000);
 }
 async function submitChat(prompt: string): Promise<void> {
   const question = prompt.trim();
