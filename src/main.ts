@@ -298,7 +298,7 @@ function renderSidebar(): string {
 }
 function renderOverview(): string {
   return `
-    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 1.1.0</small></span></div></div>
+    <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 1.2.0</small></span></div></div>
     <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="global-search" type="search" value="${escapeHtml(searchQuery)}" placeholder="Search modules and features…" aria-label="Search Project Astral modules" autocomplete="off" /><kbd>CTRL K</kbd></div>
     <div id="search-results" class="search-results" aria-live="polite">${renderSearchResults()}</div>
     <div class="section-heading"><div><p class="eyebrow">THE ASTRAL ECOSYSTEM</p><h2>Workspace modules</h2></div><span class="module-count">06 MODULES</span></div>
@@ -1012,7 +1012,7 @@ function render(): void {
   if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.performance = performanceProfile;
-  app!.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a><div class="shell">${renderSidebar()}<main class="main" id="main-content">
+  app!.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a><div class="shell">${renderSidebar()}<main class="main" id="main-content" tabindex="-1" aria-label="Main content">
     <header class="topbar"><div class="breadcrumb">ASTRAL <span>/</span> <strong>${activeLabel().toUpperCase()}</strong></div><div class="top-actions"><span class="offline-pill"><i></i> Local-first design</span><button class="theme-toggle" data-action="toggle-theme" aria-label="Switch theme" title="Toggle theme">${theme === "dark" ? "☼" : "☾"}</button><span class="avatar" aria-label="Project Astral">A</span></div></header>
     <section class="content">${renderPage()}<footer>PROJECT ASTRAL <span>·</span> OPEN KNOWLEDGE. LOCAL CONTROL.</footer></section></main></div>`;
   app!.querySelectorAll<HTMLElement>("[data-section]").forEach((element) => element.addEventListener("click", (event) => {
