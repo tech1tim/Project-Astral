@@ -1,0 +1,137 @@
+import L from "leaflet";
+import initSqlJs, { type Database } from "sql.js";
+import sqlWasmUrl from "sql.js/dist/sql-wasm.wasm?url";
+import "leaflet/dist/leaflet.css";
+import type { MapPackage } from "./map-store";
+
+export interface OfflineMapHandle {
+  map: L.Map;
+  setPackage(item: MapPackage | null): Promise<void>;
+  destroy(): void;
+}
+export interface RouteResult {
+  distance: number;
+  duration: number;
+  coordinates: L.LatLngExpression[];
+}
+let sqlPromise: ReturnType<typeof initSqlJs> | null = null;
+function loadSql(): ReturnType<typeof initSqlJs> {
+  if (!sqlPromise) sqlPromise = initSqlJs({ locateFile: () => sqlWasmUrl });
+  return sqlPromise;
+}
+function readMetadata(db: Database): Record<string, string> {
+  const result: Record<string, string> = {};
+  try {
+    const statement = db.prepare("SELECT name, value FROM metadata");
+    while (statement.step()) {
+      const row = statement.getAsObject() as { name: string; value: string };
+      result[String(row.name)] = String(row.value);
+    }
+    statement.free();
+  } catch { /* Metadata is optional in some MBTiles exports. */ }
+  return result;
+}
+export async function inspectMbtiles(file: File): Promise<{ metadata: Record<string, string>; format: string; tileCount: number }> {
+  if (!file.name.toLowerCase().endsWith(".mbtiles")) throw new Error("Choose an .mbtiles file.");
+  if (file.size > 2 * 1024 * 1024 * 1024) throw new Error("MBTiles packages larger than 2 GB are not supported by this browser importer.");
+  const SQL = await loadSql();
+  const db = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
+  try {
+    const metadata = readMetadata(db);
+    const format = (metadata.format || "png").toLowerCase();
+    if (!["png", "jpg", "jpeg", "webp"].includes(format)) {
+      throw new Error(`This package uses "${format}" tiles. Astral currently supports raster PNG, JPG and WebP MBTiles; vector PBF tiles need a style renderer.`);
+    }
+    const result = db.exec("SELECT COUNT(*) AS count FROM tiles");
+    if (!result[0]?.values[0]?.[0]) throw new Error("This MBTiles file contains no raster tiles in a standard tiles table.");
+    const tileCount = Number(result[0].values[0][0]);
+    if (!Number.isFinite(tileCount) || tileCount < 1) throw new Error("This MBTiles file contains no map tiles.");
+    return { metadata, format, tileCount };
+  } finally { db.close(); }
+}
+function makeMbtilesLayer(db: Database, format: string): L.GridLayer {
+  const mime = format === "jpg" || format === "jpeg" ? "image/jpeg" : format === "webp" ? "image/webp" : "image/png";
+  const layer = L.GridLayer.extend({
+    createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
+      const canvas = document.createElement("canvas");
+      const size = this.getTileSize();
+      canvas.width = size.x; canvas.height = size.y;
+      const context = canvas.getContext("2d");
+      if (!context) { done(new Error("Canvas rendering is unavailable."), canvas); return canvas; }
+      try {
+        const statement = db.prepare("SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?");
+        statement.bind([coords.z, coords.x, Math.pow(2, coords.z) - 1 - coords.y]);
+        let bytes: Uint8Array | null = null;
+        if (statement.step()) {
+          const row = statement.getAsObject() as { tile_data?: Uint8Array };
+          if (row.tile_data) bytes = new Uint8Array(row.tile_data);
+        }
+        statement.free();
+        if (!bytes) { done(null, canvas); return canvas; }
+        const blob = new Blob([bytes], { type: mime });
+        void createImageBitmap(blob).then((bitmap) => {
+          context.drawImage(bitmap, 0, 0, size.x, size.y);
+          bitmap.close();
+          done(null, canvas);
+        }).catch((error: unknown) => done(error instanceof Error ? error : new Error("Could not decode map tile."), canvas));
+      } catch (error) { done(error instanceof Error ? error : new Error("Could not read MBTiles tile."), canvas); }
+      return canvas;
+    }
+  });
+  return new layer({ tileSize: 256, maxZoom: 22, minZoom: 0, keepBuffer: 2 });
+}
+export async function createOfflineMap(container: HTMLElement, initialCenter: [number, number] = [25.2048, 55.2708]): Promise<OfflineMapHandle> {
+  const map = L.map(container, { center: initialCenter, zoom: 11, zoomControl: true, preferCanvas: true });
+  const onlineLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  });
+  onlineLayer.addTo(map);
+  let activeDb: Database | null = null;
+  let offlineLayer: L.GridLayer | null = null;
+  return {
+    map,
+    async setPackage(item) {
+      if (offlineLayer) map.removeLayer(offlineLayer);
+      if (activeDb) activeDb.close();
+      offlineLayer = null; activeDb = null;
+      if (!item) { onlineLayer.addTo(map); return; }
+      const SQL = await loadSql();
+      const db = new SQL.Database(new Uint8Array(await item.blob.arrayBuffer()));
+      const metadata = readMetadata(db);
+      const format = (metadata.format || "png").toLowerCase();
+      if (!["png", "jpg", "jpeg", "webp"].includes(format)) { db.close(); throw new Error("Selected MBTiles package is not a supported raster format."); }
+      activeDb = db;
+      offlineLayer = makeMbtilesLayer(db, format);
+      onlineLayer.remove();
+      offlineLayer.addTo(map);
+      const bounds = metadata.bounds?.split(",").map(Number);
+      if (bounds?.length === 4 && bounds.every(Number.isFinite)) {
+        map.fitBounds([[bounds[1], bounds[0]], [bounds[3], bounds[2]]]);
+      } else if (metadata.center) {
+        const center = metadata.center.split(",").map(Number);
+        if (center.length >= 2 && center.every(Number.isFinite)) map.setView([center[1], center[0]], Number(center[2]) || 11);
+      }
+    },
+    destroy() { map.remove(); if (activeDb) activeDb.close(); }
+  };
+}
+export function validateLocalService(value: string): string {
+  const url = new URL(value.trim());
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!["localhost", "127.0.0.1", "::1"].includes(host)) throw new Error("For privacy, offline routing connects only to a service on this device.");
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Use a local HTTP or HTTPS address.");
+  url.username = ""; url.password = ""; url.hash = "";
+  return url.toString().replace(/\/$/, "");
+}
+export async function requestLocalRoute(baseUrl: string, start: [number, number], end: [number, number]): Promise<RouteResult> {
+  const base = validateLocalService(baseUrl);
+  const url = `${base}/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson&steps=true`;
+  let response: Response;
+  try { response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" }); }
+  catch { throw new Error("Cannot reach the local routing engine. Start an OSRM-compatible server with offline OSM routing data."); }
+  if (!response.ok) throw new Error(`Local routing service returned HTTP ${response.status}.`);
+  const data = await response.json() as { code?: string; message?: string; routes?: Array<{ distance: number; duration: number; geometry: { coordinates: [number, number][] } }> };
+  const route = data.routes?.[0];
+  if (data.code !== "Ok" || !route) throw new Error(data.message || "No driving route was found in the local routing dataset.");
+  return { distance: route.distance, duration: route.duration, coordinates: route.geometry.coordinates.map(([longitude, latitude]) => [latitude, longitude]) };
+}
