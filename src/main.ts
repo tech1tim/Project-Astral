@@ -734,6 +734,7 @@ function render(): void {
   });
   bindSearchResultClicks();
   bindKnowledgeEvents();
+  if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "assistant") bindAssistantEvents();
   if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
