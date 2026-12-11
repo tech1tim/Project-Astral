@@ -7,6 +7,11 @@ export interface KnowledgeDocument {
   importedAt: number;
   textContent: string;
   blob: Blob;
+  progress?: number;
+  bookmarks?: number[];
+  notes?: string[];
+  tags?: string[];
+  collection?: string;
 }
 
 const DATABASE_NAME = "project-astral-knowledge";
