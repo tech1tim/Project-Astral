@@ -1,4 +1,7 @@
 import "./style.css";
+import L from "leaflet";
+import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
+import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { parseKnowledgeFile } from "./content-parser";
 import {
@@ -57,6 +60,15 @@ let useKnowledgeContext = true;
 let chatAbortController: AbortController | null = null;
 type ChatEntry = { role: "user" | "assistant"; content: string; timestamp: number };
 let chatHistory: ChatEntry[] = readChatHistory();
+let mapHandle: OfflineMapHandle | null = null;
+let mapPackages: MapPackage[] = [];
+let savedPlaces: SavedPlace[] = [];
+let activeMapPackageId = "";
+let mapStatus = "Choose an MBTiles package or use the online OpenStreetMap layer.";
+let mapBusy = false;
+let mapServiceUrl = readLocalSetting("astral-routing-url", "http://127.0.0.1:5000");
+let routeLine: L.Polyline | null = null;
+let mapMarkers: L.Marker[] = [];
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function readChatHistory(): ChatEntry[] { try { const parsed: unknown = JSON.parse(localStorage.getItem("astral-local-ai-history") || "[]"); return Array.isArray(parsed) ? parsed.filter((item): item is ChatEntry => !!item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && typeof item.timestamp === "number").slice(-80) : []; } catch { return []; } }
@@ -177,6 +189,156 @@ function renderModule(module: typeof modules[number]): string {
     <div class="section-heading"><div><p class="eyebrow">PLANNED CAPABILITIES</p><h2>What this module will include</h2></div></div>
     <div class="feature-grid">${module.features.map((feature, index) => `<article class="feature-card"><span class="feature-index">0${index + 1}</span><strong>${feature}</strong></article>`).join("")}</div>
     <div class="panel roadmap-note"><div class="panel-heading"><h3>Designed for offline use</h3><span class="panel-symbol">◈</span></div><p>Future releases will add local data sources and clear import controls. Astral will identify which features need an internet connection and which can work entirely on your device.</p><button class="text-button" data-section="overview">← Back to overview</button></div>`;
+}
+function renderMapsPage(): string {
+  const packageOptions = mapPackages.map((item) => `<option value="${item.id}" ${item.id === activeMapPackageId ? "selected" : ""}>${escapeHtml(item.name)} · ${formatBytes(item.size)}</option>`).join("");
+  const placeRows = savedPlaces.map((place) => `<div class="saved-place-row"><div><strong>${escapeHtml(place.name)}</strong><small>${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)} ${place.note ? "· " + escapeHtml(place.note) : ""}</small></div><div><button class="small-action" data-use-place="${place.id}">Destination</button><button class="small-action danger-action" data-delete-place="${place.id}">×</button></div></div>`).join("");
+  return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MAPS / OPENSTREETMAP</p><h1>Offline Maps & Navigation</h1><p class="lead">Explore OpenStreetMap, import raster MBTiles for offline viewing, save places and connect an optional local routing engine.</p></div><span class="module-icon large-icon">⌖</span></div>
+    <section class="panel map-package-panel"><div class="panel-heading"><div><h3>Offline map packages</h3><p>Import a raster .mbtiles file. Packages are stored locally in IndexedDB.</p></div><span class="status-tag">LOCAL STORAGE</span></div>
+      <div class="map-package-controls"><label class="map-file-button">＋ Import MBTiles<input id="mbtiles-input" type="file" accept=".mbtiles,application/octet-stream" /></label><select id="map-package-select" ${mapPackages.length ? "" : "disabled"}><option value="">Online OpenStreetMap</option>${packageOptions}</select><button class="small-action" data-action="load-map-package" ${mapBusy ? "disabled" : ""}>Load offline</button><button class="small-action danger-action" data-action="delete-map-package" ${activeMapPackageId ? "" : "disabled"}>Delete</button></div>
+      <p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
+    </section>
+    <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div><div class="map-attribution-note">Online layer © OpenStreetMap contributors · offline layer uses your imported MBTiles data.</div></section>
+    <div class="map-tools-grid"><section class="panel"><div class="panel-heading"><div><h3>Save a place</h3><p>Enter coordinates or click a point on the map to fill them.</p></div></div><form id="save-place-form" class="map-form"><label>Name<input id="place-name" required maxlength="100" placeholder="Home, office, landmark…" /></label><div class="coordinate-grid"><label>Latitude<input id="place-lat" type="number" step="any" min="-90" max="90" required placeholder="25.2048" /></label><label>Longitude<input id="place-lon" type="number" step="any" min="-180" max="180" required placeholder="55.2708" /></label></div><label>Note (optional)<input id="place-note" maxlength="240" placeholder="Additional details" /></label><button class="primary-button" type="submit">Save place</button></form></section>
+      <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p></section></div>
+    <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
+}
+async function refreshMapData(): Promise<void> {
+  try { [mapPackages, savedPlaces] = await Promise.all([getMapPackages(), getSavedPlaces()]); }
+  catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
+}
+async function initialiseMap(): Promise<void> {
+  const container = app!.querySelector<HTMLDivElement>("#astral-map");
+  if (!container) return;
+  try {
+    mapHandle = await createOfflineMap(container);
+    mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
+      const lat = app!.querySelector<HTMLInputElement>("#place-lat");
+      const lon = app!.querySelector<HTMLInputElement>("#place-lon");
+      const endLat = app!.querySelector<HTMLInputElement>("#route-end-lat");
+      const endLon = app!.querySelector<HTMLInputElement>("#route-end-lon");
+      if (lat) lat.value = event.latlng.lat.toFixed(6);
+      if (lon) lon.value = event.latlng.lng.toFixed(6);
+      if (endLat) endLat.value = event.latlng.lat.toFixed(6);
+      if (endLon) endLon.value = event.latlng.lng.toFixed(6);
+      setMapStatus(`Selected map point: ${event.latlng.lat.toFixed(5)}, ${event.latlng.lng.toFixed(5)}`);
+    });
+    renderMapMarkers();
+    if (activeMapPackageId) {
+      const item = await getMapPackage(activeMapPackageId);
+      if (item) await mapHandle.setPackage(item);
+    }
+  } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not initialise the map."); }
+}
+function setMapStatus(value: string): void {
+  mapStatus = value;
+  const status = app!.querySelector<HTMLParagraphElement>("#map-status");
+  if (status) status.textContent = value;
+}
+function renderMapMarkers(): void {
+  if (!mapHandle) return;
+  for (const marker of mapMarkers) marker.remove();
+  mapMarkers = savedPlaces.map((place) => L.marker([place.latitude, place.longitude]).addTo(mapHandle!.map).bindPopup(`<strong>${escapeHtml(place.name)}</strong><br>${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`));
+}
+async function importMbtiles(file: File): Promise<void> {
+  mapBusy = true; setMapStatus("Inspecting MBTiles database…");
+  try {
+    const inspected = await inspectMbtiles(file);
+    const id = createDocumentId();
+    const item: MapPackage = { id, name: file.name, size: file.size, importedAt: Date.now(), blob: file.slice(0, file.size, "application/vnd.sqlite3"), metadata: inspected.metadata };
+    await saveMapPackage(item);
+    await refreshMapData();
+    activeMapPackageId = id;
+    const select = app!.querySelector<HTMLSelectElement>("#map-package-select");
+    if (select) select.value = id;
+    if (mapHandle) await mapHandle.setPackage(item);
+    setMapStatus(`Imported ${file.name}: ${inspected.tileCount.toLocaleString()} ${inspected.format.toUpperCase()} raster tiles.`);
+  } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not import MBTiles."); }
+  finally { mapBusy = false; const button = app!.querySelector<HTMLButtonElement>('[data-action="load-map-package"]'); if (button) button.disabled = false; }
+}
+function bindMapEvents(): void {
+  app!.querySelector<HTMLInputElement>("#mbtiles-input")?.addEventListener("change", (event) => {
+    const file = (event.currentTarget as HTMLInputElement).files?.[0];
+    if (file) void importMbtiles(file);
+  });
+  app!.querySelector<HTMLSelectElement>("#map-package-select")?.addEventListener("change", (event) => { activeMapPackageId = (event.currentTarget as HTMLSelectElement).value; });
+  app!.querySelector<HTMLButtonElement>('[data-action="load-map-package"]')?.addEventListener("click", async () => {
+    const select = app!.querySelector<HTMLSelectElement>("#map-package-select");
+    activeMapPackageId = select?.value || "";
+    try {
+      const item = activeMapPackageId ? await getMapPackage(activeMapPackageId) : null;
+      await mapHandle?.setPackage(item ?? null);
+      setMapStatus(item ? `Offline map loaded: ${item.name}` : "Online OpenStreetMap layer enabled. Internet access is required.");
+    } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not load this map package."); }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="delete-map-package"]')?.addEventListener("click", async () => {
+    if (!activeMapPackageId || !window.confirm("Delete this offline map package from Astral storage?")) return;
+    try { await deleteMapPackage(activeMapPackageId); activeMapPackageId = ""; await refreshMapData(); await mapHandle?.setPackage(null); render(); }
+    catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not delete map package."); }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="locate-me"]')?.addEventListener("click", () => {
+    if (!navigator.geolocation) { setMapStatus("Geolocation is not available in this browser."); return; }
+    setMapStatus("Requesting your location permission…");
+    navigator.geolocation.getCurrentPosition((position) => {
+      const { latitude, longitude } = position.coords;
+      mapHandle?.map.setView([latitude, longitude], 15);
+      const startLat = app!.querySelector<HTMLInputElement>("#route-start-lat");
+      const startLon = app!.querySelector<HTMLInputElement>("#route-start-lon");
+      if (startLat) startLat.value = latitude.toFixed(6);
+      if (startLon) startLon.value = longitude.toFixed(6);
+      setMapStatus(`Current location: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+    }, (error) => setMapStatus(error.message), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+  app!.querySelector<HTMLFormElement>("#save-place-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = app!.querySelector<HTMLInputElement>("#place-name")?.value.trim() || "";
+    const latitude = Number(app!.querySelector<HTMLInputElement>("#place-lat")?.value);
+    const longitude = Number(app!.querySelector<HTMLInputElement>("#place-lon")?.value);
+    const note = app!.querySelector<HTMLInputElement>("#place-note")?.value.trim() || "";
+    if (!name || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) { setMapStatus("Enter a name and valid latitude / longitude."); return; }
+    try {
+      await savePlace({ id: createDocumentId(), name, latitude, longitude, note, createdAt: Date.now() });
+      await refreshMapData(); render();
+      setMapStatus(`Saved place: ${name}`);
+    } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not save this place."); }
+  });
+  app!.querySelectorAll<HTMLButtonElement>("[data-use-place]").forEach((button) => button.addEventListener("click", () => {
+    const place = savedPlaces.find((item) => item.id === button.dataset.usePlace);
+    if (!place) return;
+    const lat = app!.querySelector<HTMLInputElement>("#route-end-lat");
+    const lon = app!.querySelector<HTMLInputElement>("#route-end-lon");
+    if (lat) lat.value = String(place.latitude);
+    if (lon) lon.value = String(place.longitude);
+    mapHandle?.map.setView([place.latitude, place.longitude], 14);
+    setMapStatus(`Destination set to ${place.name}`);
+  }));
+  app!.querySelectorAll<HTMLButtonElement>("[data-delete-place]").forEach((button) => button.addEventListener("click", async () => {
+    const id = button.dataset.deletePlace;
+    if (!id) return;
+    await deleteSavedPlace(id); await refreshMapData(); render();
+  }));
+  app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]')?.addEventListener("click", async () => {
+    const value = (id: string) => Number(app!.querySelector<HTMLInputElement>(id)?.value);
+    const start: [number, number] = [value("#route-start-lat"), value("#route-start-lon")];
+    const end: [number, number] = [value("#route-end-lat"), value("#route-end-lon")];
+    if (![...start, ...end].every(Number.isFinite) || Math.abs(start[0]) > 90 || Math.abs(end[0]) > 90 || Math.abs(start[1]) > 180 || Math.abs(end[1]) > 180) { setMapStatus("Enter valid start and destination coordinates, or use My location and click a destination."); return; }
+    const button = app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]');
+    if (button) button.disabled = true;
+    const result = app!.querySelector<HTMLParagraphElement>("#route-result");
+    if (result) result.textContent = "Calculating route with local routing data…";
+    try {
+      mapServiceUrl = validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value || mapServiceUrl);
+      try { localStorage.setItem("astral-routing-url", mapServiceUrl); } catch { /* Optional preference. */ }
+      const route = await requestLocalRoute(mapServiceUrl, start, end);
+      if (routeLine) routeLine.remove();
+      routeLine = L.polyline(route.coordinates, { color: "#8e7bff", weight: 5, opacity: .9 }).addTo(mapHandle!.map);
+      mapHandle!.map.fitBounds(routeLine.getBounds(), { padding: [28, 28] });
+      const summary = `Route: ${(route.distance / 1000).toFixed(2)} km · ${Math.round(route.duration / 60)} min (estimated)`;
+      if (result) result.textContent = summary;
+      setMapStatus("Route calculated by your local OSRM-compatible engine.");
+    } catch (error) { if (result) result.textContent = error instanceof Error ? error.message : "Could not calculate route."; }
+    finally { if (button) button.disabled = false; }
+  });
 }
 function renderChatHistory(): string {
   if (!chatHistory.length) return '<div class="chat-empty"><span class="chat-empty-icon">✳</span><strong>Your private AI workspace</strong><p>Connect Ollama, select a model and ask a question. Enable Knowledge context to let the model use your imported documents.</p></div>';
@@ -329,12 +491,14 @@ function renderAbout(): string {
 function renderPage(): string {
   if (activeSection === "overview") return renderOverview();
   if (activeSection === "knowledge" || activeSection === "library") return renderKnowledgePage();
+  if (activeSection === "maps") return renderMapsPage();
   if (activeSection === "settings") return renderSettings();
   if (activeSection === "about") return renderAbout();
   const module = modules.find((item) => item.id === activeSection);
   return module ? renderModule(module) : renderOverview();
 }
 function render(): void {
+  if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
   app!.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a><div class="shell">${renderSidebar()}<main class="main" id="main-content">
     <header class="topbar"><div class="breadcrumb">ASTRAL <span>/</span> <strong>${activeLabel().toUpperCase()}</strong></div><div class="top-actions"><span class="offline-pill"><i></i> Local-first design</span><button class="theme-toggle" data-action="toggle-theme" aria-label="Switch theme" title="Toggle theme">${theme === "dark" ? "☼" : "☾"}</button><span class="avatar" aria-label="Project Astral">A</span></div></header>
@@ -346,6 +510,7 @@ function render(): void {
     activeSection = next; searchQuery = ""; knowledgeQuery = ""; if (readerObjectUrl) URL.revokeObjectURL(readerObjectUrl); readerObjectUrl = ""; readerDocument = null; render();
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (next === "knowledge" || next === "library") void refreshKnowledge();
+    if (next === "maps") void refreshMapData().then(() => render());
   }));
   app!.querySelectorAll<HTMLButtonElement>("[data-theme]").forEach((button) => button.addEventListener("click", () => {
     const next = button.dataset.theme;
@@ -361,6 +526,7 @@ function render(): void {
   bindSearchResultClicks();
   bindKnowledgeEvents();
   if (activeSection === "assistant") bindAssistantEvents();
+  if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
 }
 function bindSearchResultClicks(): void {
@@ -517,4 +683,5 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
+void refreshMapData().then(() => { if (activeSection === "maps") render(); });
 render();
