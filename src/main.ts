@@ -6,6 +6,7 @@ import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } 
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { parseKnowledgeFile } from "./content-parser";
 import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
+import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
 import {
   deleteKnowledgeDocument,
   getKnowledgeDocument,
@@ -34,6 +35,7 @@ const modules = [
   { id: "library" as const, label: "Library", title: "Digital library", icon: "▣", description: "Your imported books, manuals, PDFs and reference documents.", detail: "A local reading shelf for EPUB books, DOCX documents, PDFs and reference files, with progress tracking, bookmarks, notes, tags and collections.", features: ["Import and extract EPUB and DOCX locally", "Track reading progress and save bookmarks", "Write private notes and organize books with tags and collections", "Search book contents and metadata offline"], status: "In development" },
   { id: "maps" as const, label: "Maps", title: "Offline maps", icon: "⌖", description: "OpenStreetMap, offline MBTiles, saved places and local road routing.", detail: "Explore an OpenStreetMap layer, import raster MBTiles for offline viewing, save coordinates and calculate road routes through a local OSRM-compatible engine.", features: ["Interactive OpenStreetMap with attribution", "Import and render raster PNG/JPG/WebP MBTiles offline", "Save places and navigate to coordinates", "Use device geolocation and local OSRM-compatible routing"], status: "In development" },
   { id: "assistant" as const, label: "Local AI", title: "Local AI assistant", icon: "✳", description: "A private assistant powered by local models.", detail: "Connect an optional local inference runtime and work with your own documents without sending them to a cloud service.", features: ["Optional local model connection", "Ask questions about imported files", "Private conversation history", "Model and resource controls"], status: "Planned" },
+  { id: "graph" as const, label: "Knowledge Graph", title: "Personal knowledge graph", icon: "◎", description: "Connect documents, discover topics and search your library intelligently.", detail: "Build an on-device graph from shared topics and metadata, rank documents with local text retrieval, and optionally create semantic vectors with a local Ollama embedding model.", features: ["Explore shared topics, tags and collections", "Rank results using local TF-IDF search", "Optional Ollama semantic embeddings stored in IndexedDB", "Use relevant sources as context for local AI"], status: "In development" },
   { id: "tools" as const, label: "Tools", title: "Utility tools", icon: "⌘", description: "A collection of practical everyday utilities.", detail: "A modular toolbox for common tasks, designed to work locally wherever possible.", features: ["Text and data utilities", "Archive and checksum helpers", "Unit and format converters", "Extensible tool catalogue"], status: "Planned" }
 ];
 
@@ -51,6 +53,10 @@ let graphQuery = "";
 let graphResults: KnowledgeSearchResult[] = [];
 let graphData: KnowledgeGraph = { nodes: [], edges: [], topicCount: 0, documentCount: 0 };
 let graphSearchSequence = 0;
+let embeddingModel = readLocalSetting("astral-embedding-model", "nomic-embed-text");
+let vectorCount = 0;
+let vectorBusy = false;
+let vectorStatus = "Semantic index has not been built.";
 let knowledgeQuery = "";
 let knowledgeBusy = false;
 let knowledgeMessage = "";
@@ -144,7 +150,7 @@ function renderOverview(): string {
     <div class="welcome-row"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>Explore your universe.</h1><p class="lead">A private home for knowledge, tools and discovery — built to work offline as the platform grows.</p></div><div class="date-chip"><span class="date-orbit">✧</span><span><strong>ASTRAL CORE</strong><small>KNOWLEDGE ENGINE · 0.6.0</small></span></div></div>
     <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="global-search" type="search" value="${escapeHtml(searchQuery)}" placeholder="Search modules and features…" aria-label="Search Project Astral modules" autocomplete="off" /><kbd>CTRL K</kbd></div>
     <div id="search-results" class="search-results" aria-live="polite">${renderSearchResults()}</div>
-    <div class="section-heading"><div><p class="eyebrow">THE ASTRAL ECOSYSTEM</p><h2>Workspace modules</h2></div><span class="module-count">05 MODULES</span></div>
+    <div class="section-heading"><div><p class="eyebrow">THE ASTRAL ECOSYSTEM</p><h2>Workspace modules</h2></div><span class="module-count">06 MODULES</span></div>
     <div class="module-grid">${modules.map((module, index) => `<button class="module-card" data-section="${module.id}"><span class="module-top"><span class="module-icon">${module.icon}</span><span class="module-number">0${index + 1}</span></span><strong>${module.title}</strong><span class="module-description">${module.description}</span><span class="module-open">EXPLORE MODULE ↗</span></button>`).join("")}</div>
     <div class="bottom-grid"><article class="panel"><div class="panel-heading"><h3>Knowledge stays local</h3><span class="panel-symbol">◈</span></div><p>Imported documents are saved in this browser or desktop webview. Astral does not upload them to a server. Keep a separate backup of important files.</p></article>
       <article class="panel system-panel"><div class="panel-heading"><h3>Development status</h3><span class="status-tag">STAGE 8</span></div><div class="status-line"><span>Application shell</span><strong class="ready">Ready</strong></div><div class="status-line"><span>Local document store</span><strong class="ready">Available</strong></div><div class="status-line"><span>Offline maps &amp; search</span><strong class="ready">MBTiles + local gazetteer</strong></div><div class="status-line"><span>Local AI</span><strong class="ready">Ollama integration</strong></div></article></div>`;
@@ -211,10 +217,11 @@ function renderKnowledgeGraphPage(): string {
     return `<article class="graph-topic-card"><div class="graph-topic-head"><span class="graph-topic-dot"></span><strong>${escapeHtml(topic.label)}</strong><small>${linked.length} linked</small></div><div class="graph-topic-docs">${linked.map((document) => `<button data-graph-open="${escapeHtml(document.id)}">${escapeHtml(document.name)}</button>`).join("")}</div></article>`;
   }).join("");
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / STAGE 8</p><h1>Personal Knowledge Graph</h1><p class="lead">Explore connections between your books, documents, tags and collections. Search uses local TF-IDF relevance ranking; the graph is derived on-device from shared topics and metadata.</p></div><span class="module-icon large-icon">◎</span></div>
-    <section class="panel graph-search-panel"><div class="panel-heading"><div><h3>Smart local search</h3><p>Ranked retrieval across document titles, extracted text, tags, collections and notes.</p></div><span class="status-tag">OFFLINE</span></div><div class="graph-search-row"><input id="graph-search" type="search" value="${escapeHtml(graphQuery)}" placeholder="Try a topic, concept or phrase…" aria-label="Search knowledge graph" /><button class="primary-button" data-action="graph-search">Search knowledge</button></div><div id="graph-search-results">${renderGraphSearchResults()}</div></section>
+    <section class="panel graph-search-panel"><div class="panel-heading"><div><h3>Smart local search</h3><p>Lexical ranking with optional vector similarity from a local Ollama embedding model.</p></div><span class="status-tag">LOCAL</span></div><div class="graph-search-row"><input id="graph-search" type="search" value="${escapeHtml(graphQuery)}" placeholder="Try a topic, concept or phrase…" aria-label="Search knowledge graph" /><button class="primary-button" data-action="graph-search">Search knowledge</button></div><label class="semantic-toggle"><input id="semantic-search" type="checkbox" ${vectorCount ? "checked" : ""} ${vectorCount ? "" : "disabled"} /><span>Use semantic vector search (${vectorCount} indexed documents)</span></label><div id="graph-search-status" class="graph-search-status">${escapeHtml(vectorStatus)}</div><div id="graph-search-results">${renderGraphSearchResults()}</div></section>
+    <section class="panel vector-index-panel"><div class="panel-heading"><div><h3>Local semantic index</h3><p>Create document embeddings with an Ollama embedding model. Vectors are saved in this device's IndexedDB.</p></div><span class="status-tag">OPTIONAL AI</span></div><div class="vector-index-row"><label>Embedding model<input id="embedding-model" type="text" maxlength="120" value="${escapeHtml(embeddingModel)}" placeholder="nomic-embed-text" /></label><button class="primary-button" data-action="build-vector-index" ${vectorBusy || !graphDocuments.length ? "disabled" : ""}>${vectorBusy ? "Indexing…" : "Build semantic index"}</button></div><p class="helper-copy">Ollama must be running at ${escapeHtml(ollamaBaseUrl)}. Pull an embedding model first, for example <code>ollama pull nomic-embed-text</code>. Indexing sends document text only to your configured local Ollama service.</p><div class="vector-progress"><span>${vectorBusy ? "Building document embeddings…" : vectorCount ? `${vectorCount} vector(s) saved for this model` : "No vectors indexed yet"}</span></div></section>
     <section class="graph-overview"><div class="section-heading"><div><p class="eyebrow">YOUR KNOWLEDGE NETWORK</p><h2>Connected topics</h2></div><span class="module-count">${graphData.documentCount} DOCUMENTS · ${graphData.topicCount} TOPICS</span></div>
       ${graphData.documentCount ? `<div class="graph-stats"><div class="panel"><strong>${graphData.documentCount}</strong><span>Documents indexed</span></div><div class="panel"><strong>${graphData.topicCount}</strong><span>Shared topics</span></div><div class="panel"><strong>${graphData.edges.length}</strong><span>Connections</span></div></div>${topicCards ? `<div class="graph-topic-grid">${topicCards}</div>` : '<div class="empty-state"><strong>No shared topics yet</strong><p>Add tags or collections to documents, or import related material to reveal connections.</p></div>'}` : '<div class="empty-state"><span class="empty-icon">◎</span><strong>Your knowledge graph is empty</strong><p>Import documents into Knowledge or Library to generate local topic connections.</p><button class="primary-button" data-section="knowledge">Import documents</button></div>'}
-    </section><p class="graph-disclaimer">This graph is generated from repeated terms, tags and collection names. It does not claim verified factual relationships. Semantic embeddings and vector-database retrieval are not included in this release.</p>`;
+    </section><p class="graph-disclaimer">Topic links are inferred from shared terms, tags and collections, not verified factual relationships. Semantic search requires a separately installed local Ollama embedding model.</p>${renderReader()}`;
 }
 async function refreshKnowledgeGraph(): Promise<void> {
   try {
@@ -229,12 +236,55 @@ async function refreshKnowledgeGraph(): Promise<void> {
   }
   if (activeSection === "graph") render();
 }
-function runGraphSearch(): void {
+async function runGraphSearch(): Promise<void> {
   graphQuery = app!.querySelector<HTMLInputElement>("#graph-search")?.value ?? graphQuery;
-  graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
+  const semantic = app!.querySelector<HTMLInputElement>("#semantic-search")?.checked ?? false;
+  const status = app!.querySelector<HTMLDivElement>("#graph-search-status");
+  try {
+    if (semantic && vectorCount) {
+      if (status) status.textContent = "Searching local semantic vectors…";
+      const vectorResults = await searchLocalVectors(graphQuery, ollamaBaseUrl, embeddingModel, 20);
+      const lexical = new Map(searchKnowledgeGraph(graphDocuments, graphQuery, 50).map((item) => [item.document.id, item]));
+      graphResults = vectorResults.map((item) => {
+        const existing = lexical.get(item.documentId);
+        const document = existing?.document ?? graphDocuments.find((entry) => entry.id === item.documentId);
+        if (!document) return null;
+        return { document, score: item.score, matchedTerms: existing?.matchedTerms ?? [], excerpt: existing?.excerpt ?? document.textContent.slice(0, 260) };
+      }).filter((item): item is KnowledgeSearchResult => item !== null);
+      if (status) status.textContent = `Semantic similarity search completed using ${embeddingModel}.`;
+    } else {
+      graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
+      if (status) status.textContent = vectorCount ? "Using local TF-IDF ranking. Enable semantic search to use embeddings." : vectorStatus;
+    }
+  } catch (error) {
+    graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
+    if (status) status.textContent = `${error instanceof Error ? error.message : "Semantic search failed."} Falling back to local text ranking.`;
+  }
   const target = app!.querySelector<HTMLDivElement>("#graph-search-results");
   if (target) target.innerHTML = renderGraphSearchResults();
   bindGraphResultButtons();
+}
+async function buildSemanticIndex(): Promise<void> {
+  embeddingModel = app!.querySelector<HTMLInputElement>("#embedding-model")?.value.trim() || embeddingModel;
+  try { localStorage.setItem("astral-embedding-model", embeddingModel); } catch { /* Optional preference. */ }
+  if (!embeddingModel) { vectorStatus = "Enter an Ollama embedding model name."; render(); return; }
+  vectorBusy = true;
+  vectorStatus = "Preparing local vector index…";
+  render();
+  try {
+    const count = await buildLocalVectorIndex(graphDocuments, ollamaBaseUrl, embeddingModel, (completed, total) => {
+      vectorStatus = `Embedded ${completed} of ${total} documents…`;
+      const line = app!.querySelector<HTMLElement>(".vector-progress span");
+      if (line) line.textContent = vectorStatus;
+    });
+    vectorCount = await getLocalVectorCount(embeddingModel);
+    vectorStatus = `Successfully indexed ${count} documents with ${embeddingModel}.`;
+  } catch (error) {
+    vectorStatus = error instanceof Error ? error.message : "Could not build semantic index.";
+  } finally {
+    vectorBusy = false;
+    render();
+  }
 }
 function bindGraphResultButtons(): void {
   app!.querySelectorAll<HTMLButtonElement>("[data-graph-open]").forEach((button) => button.addEventListener("click", () => {
@@ -247,13 +297,13 @@ function bindKnowledgeGraphEvents(): void {
     const sequence = ++graphSearchSequence;
     graphQuery = input.value;
     window.setTimeout(() => {
-      if (sequence === graphSearchSequence && activeSection === "graph") runGraphSearch();
+      if (sequence === graphSearchSequence && activeSection === "graph") void runGraphSearch();
     }, 120);
   });
   input?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") { event.preventDefault(); runGraphSearch(); }
+    if (event.key === "Enter") { event.preventDefault(); void runGraphSearch(); }
   });
-  app!.querySelector<HTMLButtonElement>('[data-action="graph-search"]')?.addEventListener("click", runGraphSearch);
+  app!.querySelector<HTMLButtonElement>('[data-action="graph-search"]')?.addEventListener("click", () => void runGraphSearch());
   bindGraphResultButtons();
 }
 function renderModule(module: typeof modules[number]): string {
