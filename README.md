@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (1.1.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (1.3.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -351,6 +351,20 @@ npm run build
 ### Stage 14 scope and limitations
 
 The new tests cover deterministic search and graph logic; they do not yet provide full browser end-to-end coverage, screen-reader certification, IndexedDB failure simulation, encrypted-backup fuzzing, or native desktop interaction tests. Passing unit tests and CI checks does not prove every feature works on every operating system. Those require dedicated browser/device test environments and broader test cases.
+
+## Storage Reliability & Diagnostics (Stage 15)
+
+Stage 15 adds local storage health information and an explicit persistent-storage request:
+
+- Settings reports estimated origin storage usage and quota when the browser exposes the Storage API.
+- The usage percentage is bounded and missing/invalid estimates are shown as unavailable rather than misleading values.
+- Users can explicitly ask the browser to persist the site's stored data, reducing the risk of automatic storage eviction where supported.
+- The app reports whether persistent storage was granted, denied or is not available.
+- Storage diagnostics are read on opening Settings; persistent storage is requested only after the user presses the button.
+
+### Important storage limitations
+
+Storage estimates are browser-provided and may be approximate. Persistent storage is a browser-managed protection against automatic eviction, not encryption or a backup. It does not prevent users from clearing site data, uninstalling Astral, deleting files, losing a device or experiencing hardware failure. Browser and desktop-webview support varies, and a request may be denied. Keep independent encrypted Data Vault backups.
 
 ## Technology
 
