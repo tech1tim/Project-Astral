@@ -272,6 +272,7 @@ function bindMapEvents(): void {
     try {
       const item = activeMapPackageId ? await getMapPackage(activeMapPackageId) : null;
       await mapHandle?.setPackage(item ?? null);
+      setMapAttribution(item ? (item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements.") : "Online layer © OpenStreetMap contributors.");
       setMapStatus(item ? `Offline map loaded: ${item.name}` : "Online OpenStreetMap layer enabled. Internet access is required.");
     } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not load this map package."); }
   });
