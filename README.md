@@ -311,6 +311,26 @@ When a native System Monitor snapshot is available, Astral suggests a profile us
 
 These profiles optimise Astral's own UI and retrieval workload; they are not a system-wide optimiser or a task manager. No files are removed automatically, and no process is terminated automatically.
 
+## Advanced Security & Privacy Engine (Stage 13)
+
+Stage 13 adds local workspace access protection and security diagnostics:
+
+- Optional app password lock with a minimum 12-character password.
+- Password verifier derived with PBKDF2-HMAC-SHA-256 (310,000 iterations) and a random 128-bit salt. The plaintext password is not stored.
+- Lock on startup and after 1, 5, 15 or 30 minutes of inactivity.
+- Manual lock action in Settings.
+- A local security event history, capped at 100 entries.
+- SHA-256 fingerprints calculated for files as they are imported into the knowledge library. The digest is recorded in the local security event history.
+- Locking clears transient reader object URLs and active map-view objects.
+
+### Important security limitations
+
+The app lock is an access-control screen, **not encryption at rest**. It does not encrypt IndexedDB, browser local storage, chat history, imported files or the operating-system user profile. Someone with direct access to the browser profile or app data directory may still inspect or copy those files. Use operating-system account protection and the encrypted Data Vault for backups. If the app-lock password is forgotten, Astral cannot recover it; there is no password-reset bypass.
+
+The audit history is local, best-effort browser storage and can be cleared by someone who controls the browser profile. SHA-256 fingerprints are recorded for audit/reference; they do not prove a file is safe or prevent later modification. No antivirus scanning or sandboxing is claimed.
+
+The feature requires Web Crypto support in a secure context (HTTPS or localhost). Browser storage restrictions may prevent saving the security profile or audit history.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
