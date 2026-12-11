@@ -129,7 +129,7 @@ The Maps workspace now has an interactive map view and local map data support:
 4. Select the package and choose **Load offline**. Pan and zoom inside the map's coverage area.
 5. Choose **Online OpenStreetMap** in the package selector and click **Load offline** to switch back to the online basemap.
 
-Astral supports raster MBTiles in PNG, JPG/JPEG or WebP formats. Vector PBF MBTiles and PMTiles are not supported because they require a vector style/rendering pipeline. The current importer limits each package to 2 GB; practical limits depend on available device memory because the SQLite database is opened in memory for rendering. Keep an independent backup of imported packages.
+Astral supports raster MBTiles in PNG, JPG/JPEG or WebP formats. Vector PBF MBTiles and PMTiles are not supported because they require a vector style/rendering pipeline. The current importer limits each package to 512 MB; practical limits depend on available device memory because the SQLite database is opened in memory for rendering. Keep an independent backup of imported packages.
 
 ### OpenStreetMap attribution and tile policy
 
@@ -150,7 +150,7 @@ MBTiles usually stores rendered map tiles, not a routable road graph. To calcula
 - Only raster MBTiles are supported; vector tiles need a future renderer.
 - Road routing requires a separately installed local OSRM-compatible server and its routing data.
 - The online OpenStreetMap layer needs an internet connection; the imported MBTiles layer works offline.
-- Browser IndexedDB quotas and memory limits vary. A 2 GB package may be too large for some devices.
+- Browser IndexedDB quotas and memory limits vary. A 512 MB package may still be too large for some devices.
 
 ## Technology
 
