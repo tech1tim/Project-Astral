@@ -47,7 +47,7 @@ The Knowledge and Library sections now include a local document workflow:
 4. Select **Read** to inspect extracted text, or **Download original** to retrieve the stored file.
 5. Select **Delete** to remove a document from this Astral installation.
 
-Supported import formats are TXT, MD, Markdown, HTML, HTM, CSV, JSON, XML and PDF. The per-file import limit is 50 MB. PDF text extraction does not perform OCR; scanned/image-only PDFs may have no searchable text. EPUB, DOCX, ZIM archive parsing and OCR are not implemented in this milestone.
+The original Stage 3 importer supported TXT, MD, Markdown, HTML, HTM, CSV, JSON, XML and PDF. Stage 7 adds EPUB and DOCX extraction (described below). The per-file import limit is 50 MB. PDF text extraction does not perform OCR; scanned/image-only PDFs may have no searchable text. Native ZIM archive parsing and OCR remain unimplemented.
 
 ### Kiwix and ZIM encyclopedias
 
