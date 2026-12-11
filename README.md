@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.3.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (0.4.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -151,6 +151,33 @@ MBTiles usually stores rendered map tiles, not a routable road graph. To calcula
 - Road routing requires a separately installed local OSRM-compatible server and its routing data.
 - The online OpenStreetMap layer needs an internet connection; the imported MBTiles layer works offline.
 - Browser IndexedDB quotas and memory limits vary. A 512 MB package may still be too large for some devices.
+
+## Offline Search & Geocoding (Stage 6)
+
+The Maps workspace now supports a local gazetteer for offline place lookup:
+
+- Import CSV, JSON or GeoJSON datasets from the device.
+- Store place names, coordinates, categories and address/details in a dedicated IndexedDB database.
+- Search local records by name, category and address text without sending requests to a geocoding provider.
+- Rank exact and prefix name matches above category/address matches.
+- Select a result to center the map, add a temporary marker, fill the destination coordinates and make it ready for local OSRM routing.
+- Importing a new dataset replaces the previous local gazetteer to avoid silently mixing incompatible datasets.
+
+### Gazetteer data formats
+
+CSV files need a header row and columns named `name`, `latitude`, and `longitude`; `lat` and `lon` are accepted aliases. Optional columns include `category`, `address` or `details`, and `id`. Values containing commas may be quoted using standard CSV double-quote escaping.
+
+GeoJSON must be a `FeatureCollection` (or a single `Feature`) with Point geometries. Feature properties should include a `name`, `name:en`, `display_name` or `title`; optional `category`, `amenity`, `place`, `address`, `description`, and `id` properties are used when present. A JSON array of objects with name/latitude/longitude fields is also accepted.
+
+Files are limited to 50 MB and 100,000 valid records. Importing requires available local browser storage. Search currently scans the imported gazetteer in memory and is best suited to small/medium regional datasets; it is not a full-text geospatial database or a global-scale address index. Dataset quality, language coverage and coordinate precision depend on the source. Astral does not bundle a worldwide address database, download geographic data, or call public Nominatim/Photon services. Obtain datasets from sources whose licensing and attribution terms permit your use, and retain required attribution.
+
+### Stage 6 limitations
+
+- Offline lookup only finds records included in the imported dataset; missing streets/addresses cannot be discovered automatically.
+- Address interpolation, reverse geocoding, multilingual transliteration and fuzzy typo correction are not implemented.
+- Search is local name/category/details matching, not a replacement for a complete Nominatim or Photon server.
+- Selecting a result sets the destination coordinates; actual road routing still requires the separate local OSRM-compatible engine described in Stage 5.
+- The imported gazetteer is stored separately from saved places and MBTiles. Clearing site data can remove it; keep the source dataset as a backup.
 
 ## Technology
 
