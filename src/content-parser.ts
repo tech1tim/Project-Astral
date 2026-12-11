@@ -47,7 +47,8 @@ async function extractEpub(file: File): Promise<string> {
   if (!containerEntry) throw new Error("EPUB is missing META-INF/container.xml.");
   const containerXml = new DOMParser().parseFromString(await containerEntry.async("text"), "application/xml");
   if (containerXml.querySelector("parsererror")) throw new Error("EPUB container.xml is malformed.");
-  const opfPath = containerXml.querySelector("rootfile")?.getAttribute("full-path");
+  const rootfile = containerXml.getElementsByTagNameNS("*", "rootfile").item(0) ?? containerXml.getElementsByTagName("rootfile").item(0);
+  const opfPath = rootfile?.getAttribute("full-path");
   if (!opfPath) throw new Error("EPUB does not identify its package document.");
 
   const opfEntry = zip.file(opfPath);
@@ -56,7 +57,9 @@ async function extractEpub(file: File): Promise<string> {
   if (opf.querySelector("parsererror")) throw new Error("EPUB package document is malformed.");
 
   const manifest = new Map<string, string>();
-  opf.querySelectorAll("manifest > item").forEach((item) => {
+  const manifestItems = Array.from(opf.getElementsByTagNameNS("*", "item"));
+  const fallbackManifestItems = manifestItems.length ? manifestItems : Array.from(opf.getElementsByTagName("item"));
+  fallbackManifestItems.forEach((item) => {
     const id = item.getAttribute("id");
     const href = item.getAttribute("href");
     const mediaType = item.getAttribute("media-type") || "";
@@ -66,7 +69,9 @@ async function extractEpub(file: File): Promise<string> {
   });
 
   const sections: string[] = [];
-  for (const itemref of Array.from(opf.querySelectorAll("spine > itemref"))) {
+  const spineItems = Array.from(opf.getElementsByTagNameNS("*", "itemref"));
+  const fallbackSpineItems = spineItems.length ? spineItems : Array.from(opf.getElementsByTagName("itemref"));
+  for (const itemref of fallbackSpineItems) {
     const idref = itemref.getAttribute("idref");
     const path = idref ? manifest.get(idref) : undefined;
     if (!path) continue;
