@@ -990,6 +990,7 @@ function renderPage(): string {
   return module ? renderModule(module) : renderOverview();
 }
 function render(): void {
+  if (securityLocked && securityProfile) { renderSecurityLock(); return; }
   if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.performance = performanceProfile;
