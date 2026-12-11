@@ -2,6 +2,7 @@ import "./style.css";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
+import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { parseKnowledgeFile } from "./content-parser";
 import {
@@ -69,6 +70,10 @@ let mapBusy = false;
 let mapServiceUrl = readLocalSetting("astral-routing-url", "http://127.0.0.1:5000");
 let routeLine: L.Polyline | null = null;
 let mapMarkers: L.Marker[] = [];
+let geoPlaceCount = 0;
+let geoSearchResults: GeoPlace[] = [];
+let geoSearchSequence = 0;
+let geoResultMarker: L.Marker | null = null;
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function readChatHistory(): ChatEntry[] { try { const parsed: unknown = JSON.parse(localStorage.getItem("astral-local-ai-history") || "[]"); return Array.isArray(parsed) ? parsed.filter((item): item is ChatEntry => !!item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && typeof item.timestamp === "number").slice(-80) : []; } catch { return []; } }
@@ -193,18 +198,25 @@ function renderModule(module: typeof modules[number]): string {
 function renderMapsPage(): string {
   const packageOptions = mapPackages.map((item) => `<option value="${item.id}" ${item.id === activeMapPackageId ? "selected" : ""}>${escapeHtml(item.name)} · ${formatBytes(item.size)}</option>`).join("");
   const placeRows = savedPlaces.map((place) => `<div class="saved-place-row"><div><strong>${escapeHtml(place.name)}</strong><small>${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)} ${place.note ? "· " + escapeHtml(place.note) : ""}</small></div><div><button class="small-action" data-use-place="${place.id}">Destination</button><button class="small-action danger-action" data-delete-place="${place.id}">×</button></div></div>`).join("");
-  return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MAPS / OPENSTREETMAP</p><h1>Offline Maps & Navigation</h1><p class="lead">Explore OpenStreetMap, import raster MBTiles for offline viewing, save places and connect an optional local routing engine.</p></div><span class="module-icon large-icon">⌖</span></div>
+  return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MAPS / OPENSTREETMAP</p><h1>Offline Maps & Navigation</h1><p class="lead">Explore OpenStreetMap, import raster MBTiles and your own local place/address datasets, search them offline, save places and connect a local routing engine.</p></div><span class="module-icon large-icon">⌖</span></div>
     <section class="panel map-package-panel"><div class="panel-heading"><div><h3>Offline map packages</h3><p>Import a raster .mbtiles file. Packages are stored locally in IndexedDB.</p></div><span class="status-tag">LOCAL STORAGE</span></div>
       <div class="map-package-controls"><label class="map-file-button">＋ Import MBTiles<input id="mbtiles-input" type="file" accept=".mbtiles,application/octet-stream" /></label><select id="map-package-select" ${mapPackages.length ? "" : "disabled"}><option value="">Online OpenStreetMap</option>${packageOptions}</select><button class="small-action" data-action="load-map-package" ${mapBusy ? "disabled" : ""}>Load offline</button><button class="small-action danger-action" data-action="delete-map-package" ${activeMapPackageId ? "" : "disabled"}>Delete</button></div>
       <p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
     </section>
     <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div><div class="map-attribution-note" id="map-attribution-note">Online layer © OpenStreetMap contributors · offline layer uses your imported MBTiles data.</div></section>
+    <section class="panel geocoder-panel"><div class="panel-heading"><div><h3>Offline place & address search</h3><p>Search a local gazetteer imported from CSV, JSON or GeoJSON. No remote geocoding request is made.</p></div><span class="status-tag">OFFLINE SEARCH</span></div>
+      <div class="geocoder-import-row"><label class="map-file-button">＋ Import place dataset<input id="geocoder-file-input" type="file" accept=".csv,.json,.geojson,text/csv,application/json,application/geo+json" /></label><span id="geocoder-count" class="geocoder-count">${geoPlaceCount.toLocaleString()} local places</span></div>
+      <label class="field-label" for="geocoder-search">Find a place, street or address</label><input id="geocoder-search" class="map-text-input" type="search" placeholder="Search names, categories or address text…" autocomplete="off" />
+      <div id="geocoder-status" class="helper-copy" role="status">Import a local dataset to enable offline place search.</div>
+      <div id="geocoder-results" class="geocoder-results" aria-live="polite"></div>
+      <p class="helper-copy">Supported CSV columns: name, latitude, longitude (or lat, lon), with optional category, address/details and id. GeoJSON must contain named Point features. Importing a dataset replaces the previous local gazetteer.</p>
+    </section>
     <div class="map-tools-grid"><section class="panel"><div class="panel-heading"><div><h3>Save a place</h3><p>Enter coordinates or click a point on the map to fill them.</p></div></div><form id="save-place-form" class="map-form"><label>Name<input id="place-name" required maxlength="100" placeholder="Home, office, landmark…" /></label><div class="coordinate-grid"><label>Latitude<input id="place-lat" type="number" step="any" min="-90" max="90" required placeholder="25.2048" /></label><label>Longitude<input id="place-lon" type="number" step="any" min="-180" max="180" required placeholder="55.2708" /></label></div><label>Note (optional)<input id="place-note" maxlength="240" placeholder="Additional details" /></label><button class="primary-button" type="submit">Save place</button></form></section>
       <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p></section></div>
     <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
 }
 async function refreshMapData(): Promise<void> {
-  try { [mapPackages, savedPlaces] = await Promise.all([getMapPackages(), getSavedPlaces()]); }
+  try { [mapPackages, savedPlaces, geoPlaceCount] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount()]); }
   catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
 }
 async function initialiseMap(): Promise<void> {
@@ -261,7 +273,61 @@ async function importMbtiles(file: File): Promise<void> {
   } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not import MBTiles."); }
   finally { mapBusy = false; const button = app!.querySelector<HTMLButtonElement>('[data-action="load-map-package"]'); if (button) button.disabled = false; }
 }
+function selectGeocoderResult(place: GeoPlace): void {
+  const endLat = app!.querySelector<HTMLInputElement>("#route-end-lat");
+  const endLon = app!.querySelector<HTMLInputElement>("#route-end-lon");
+  const placeLat = app!.querySelector<HTMLInputElement>("#place-lat");
+  const placeLon = app!.querySelector<HTMLInputElement>("#place-lon");
+  if (endLat) endLat.value = String(place.latitude);
+  if (endLon) endLon.value = String(place.longitude);
+  if (placeLat) placeLat.value = String(place.latitude);
+  if (placeLon) placeLon.value = String(place.longitude);
+  mapHandle?.map.setView([place.latitude, place.longitude], 15);
+  if (geoResultMarker) geoResultMarker.remove();
+  if (mapHandle) geoResultMarker = L.marker([place.latitude, place.longitude]).addTo(mapHandle.map).bindPopup(`<strong>${escapeHtml(place.name)}</strong><br>${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`).openPopup();
+  setMapStatus(`Found locally: ${place.name}. Coordinates set as route destination.`);
+}
+async function runGeocoderSearch(query: string): Promise<void> {
+  const sequence = ++geoSearchSequence;
+  const resultsElement = app!.querySelector<HTMLDivElement>("#geocoder-results");
+  const statusElement = app!.querySelector<HTMLParagraphElement>("#geocoder-status");
+  if (!query.trim()) { geoSearchResults = []; if (resultsElement) resultsElement.innerHTML = ""; if (statusElement) statusElement.textContent = geoPlaceCount ? `${geoPlaceCount.toLocaleString()} places available in the local gazetteer.` : "Import a local dataset to enable offline place search."; return; }
+  if (statusElement) statusElement.textContent = "Searching local place records…";
+  try {
+    const results = await searchLocalPlaces(query, 20);
+    if (sequence !== geoSearchSequence) return;
+    geoSearchResults = results;
+    if (statusElement) statusElement.textContent = results.length ? `${results.length} local match(es). Select one to center the map and set the route destination.` : "No local matches. Try another spelling or import a more complete dataset.";
+    if (resultsElement) resultsElement.innerHTML = results.map((place, index) => `<button class="geocoder-result" type="button" data-geocoder-index="${index}"><span><strong>${escapeHtml(place.name)}</strong><small>${escapeHtml([place.category, place.details].filter(Boolean).join(" · ") || "Mapped location")}</small></span><small>${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}</small></button>`).join("");
+    resultsElement?.querySelectorAll<HTMLButtonElement>("[data-geocoder-index]").forEach((button) => button.addEventListener("click", () => {
+      const place = geoSearchResults[Number(button.dataset.geocoderIndex)];
+      if (place) selectGeocoderResult(place);
+    }));
+  } catch (error) { if (sequence === geoSearchSequence && statusElement) statusElement.textContent = error instanceof Error ? error.message : "Local search failed."; }
+}
 function bindMapEvents(): void {
+  app!.querySelector<HTMLInputElement>("#geocoder-file-input")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const status = app!.querySelector<HTMLParagraphElement>("#geocoder-status");
+    if (status) status.textContent = `Importing ${file.name} locally…`;
+    try {
+      geoPlaceCount = await importGeoDataset(file);
+      geoSearchResults = [];
+      const count = app!.querySelector<HTMLSpanElement>("#geocoder-count");
+      if (count) count.textContent = `${geoPlaceCount.toLocaleString()} local places`;
+      if (status) status.textContent = `Imported ${geoPlaceCount.toLocaleString()} place records. Offline search is ready.`;
+      const results = app!.querySelector<HTMLDivElement>("#geocoder-results");
+      if (results) results.innerHTML = "";
+      const search = app!.querySelector<HTMLInputElement>("#geocoder-search");
+      if (search) search.value = "";
+    } catch (error) { if (status) status.textContent = error instanceof Error ? error.message : "Could not import this place dataset."; }
+    finally { input.value = ""; }
+  });
+  app!.querySelector<HTMLInputElement>("#geocoder-search")?.addEventListener("input", (event) => {
+    void runGeocoderSearch((event.currentTarget as HTMLInputElement).value);
+  });
   app!.querySelector<HTMLInputElement>("#mbtiles-input")?.addEventListener("change", (event) => {
     const file = (event.currentTarget as HTMLInputElement).files?.[0];
     if (file) void importMbtiles(file);
