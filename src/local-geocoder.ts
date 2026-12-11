@@ -36,6 +36,10 @@ function textValue(value: unknown): string {
   return "";
 }
 
+function normalizeSearchText(value: string): string {
+  return value.toLocaleLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").trim();
+}
+
 function makePlace(nameValue: unknown, latitudeValue: unknown, longitudeValue: unknown, categoryValue: unknown, detailsValue: unknown, idValue?: unknown): GeoPlace | null {
   const name = textValue(nameValue);
   const latitude = Number(latitudeValue);
