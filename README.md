@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (1.0.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (1.1.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
