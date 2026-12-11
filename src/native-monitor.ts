@@ -1,0 +1,48 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+export interface NativeProcess {
+  pid: number;
+  name: string;
+  cpu_percent: number;
+  memory_bytes: number;
+  status: string;
+}
+export interface NativeDisk {
+  name: string;
+  mount_point: string;
+  file_system: string;
+  total_bytes: number;
+  available_bytes: number;
+}
+export interface NativeTemperature {
+  label: string;
+  celsius: number | null;
+}
+export interface NativeSystemSnapshot {
+  platform: string;
+  os_name: string | null;
+  os_version: string | null;
+  kernel_version: string | null;
+  host_name: string | null;
+  uptime_seconds: number;
+  cpu_usage_percent: number;
+  logical_processors: number;
+  total_memory_bytes: number;
+  used_memory_bytes: number;
+  total_swap_bytes: number;
+  used_swap_bytes: number;
+  processes: NativeProcess[];
+  disks: NativeDisk[];
+  temperatures: NativeTemperature[];
+  captured_at_unix_ms: number;
+}
+export const isNativeDesktop = (): boolean => isTauri();
+export async function getNativeSystemSnapshot(): Promise<NativeSystemSnapshot> {
+  if (!isTauri()) throw new Error("Native system monitoring is available in the installed desktop app.");
+  return invoke<NativeSystemSnapshot>("get_native_system_snapshot");
+}
+export async function terminateNativeProcess(pid: number): Promise<boolean> {
+  if (!isTauri()) throw new Error("Process controls require the installed desktop app.");
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid process ID.");
+  return invoke<boolean>("terminate_native_process", { pid });
+}
