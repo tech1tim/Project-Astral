@@ -21,6 +21,7 @@ export interface ServiceProbe {
 }
 interface ExtendedNavigator extends Navigator {
   deviceMemory?: number;
+  userAgentData?: { platform?: string };
   connection?: { effectiveType?: string; downlink?: number; rtt?: number; saveData?: boolean };
   getBattery?: () => Promise<{ level: number; charging: boolean }>;
 }
