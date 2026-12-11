@@ -914,6 +914,17 @@ function render(): void {
     if (next === "dark" || next === "light") { saveTheme(next); render(); }
   }));
   app!.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')?.addEventListener("click", () => { saveTheme(theme === "dark" ? "light" : "dark"); render(); });
+  app!.querySelectorAll<HTMLButtonElement>("[data-performance]").forEach((button) => button.addEventListener("click", () => {
+    const next = button.dataset.performance;
+    if (next === "balanced" || next === "performance" || next === "power-saver" || next === "low-resource") {
+      optimizationMessage = "Performance profile changed to " + next.replace("-", " ") + ".";
+      applyPerformanceProfile(next);
+      render();
+    }
+  }));
+  app!.querySelector<HTMLButtonElement>('[data-action="release-temporary"]')?.addEventListener("click", () => {
+    if (window.confirm("Release temporary Astral view resources? Saved files and user data will not be deleted.")) releaseTemporaryResources();
+  });
   app!.querySelector<HTMLButtonElement>('[data-action="create-vault"]')?.addEventListener("click", () => void handleCreateVault());
   app!.querySelector<HTMLButtonElement>('[data-action="choose-vault"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#vault-file")?.click());
   app!.querySelector<HTMLInputElement>("#vault-file")?.addEventListener("change", (event) => { const file = (event.currentTarget as HTMLInputElement).files?.[0]; if (file) void handleRestoreVault(file); });
