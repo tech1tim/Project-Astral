@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (0.4.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (0.5.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -179,6 +179,25 @@ Files are limited to 50 MB and 100,000 valid records. Importing requires availab
 - Selecting a result sets the destination coordinates; actual road routing still requires the separate local OSRM-compatible engine described in Stage 5.
 - The imported gazetteer is stored separately from saved places and MBTiles. Clearing site data can remove it; keep the source dataset as a backup.
 
+
+## Advanced Digital Library (Stage 7)
+
+The local Library workspace now supports richer book formats and personal reading organization:
+
+- Import EPUB books and extract chapter text in spine order using a local ZIP/XML parser.
+- Import DOCX Word documents and extract text locally in the browser.
+- Continue to import PDF and common text/reference formats; all supported imports retain their original file for download.
+- Save reading progress (0–100%), percentage bookmarks, private notes, tags and a collection name with each document.
+- Search book/document names, extracted text, tags and collection names offline.
+- View progress, collection and tags in the library list; manage notes and bookmarks in the reader.
+- EPUB/DOCX extraction runs locally; no document is uploaded to a conversion service.
+
+### Stage 7 format and reader notes
+
+EPUB import extracts readable XHTML chapters in the package spine order. It does not preserve the original page layout, embedded media, typography, footnotes or interactive content in the text preview; use **Download original** to open the book in a full-featured EPUB reader when needed. DOCX import extracts plain text and does not preserve Word page layout, tables styling, comments or tracked changes. Password-protected or malformed files may fail to import. Each file remains subject to the 50 MB import limit and 12-million-character extracted-text limit.
+
+Reading progress is a manually adjustable percentage, not automatic page-position tracking. Bookmarks store percentage positions, not exact page numbers or text anchors. Notes, tags, collections, bookmarks and progress are stored in the same local IndexedDB record as each document. They do not synchronize across browsers/devices and can be lost if site data is cleared; keep original files and backups. Imported notes are private to this local app instance and are not encrypted separately from browser storage.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
@@ -232,6 +251,8 @@ src/                  Web application
   map-store.ts        Local MBTiles and saved-place storage
   offline-maps.ts     Leaflet map, SQLite MBTiles and local routing
   local-geocoder.ts   CSV/JSON/GeoJSON import and offline place search
+  content-parser.ts   Local PDF, EPUB, DOCX and text extraction
+  knowledge-store.ts Local document, book and reading metadata storage
 src-tauri/            Tauri 2 desktop application
   src/                Rust entry point and runtime
   capabilities/       Desktop permission policy
