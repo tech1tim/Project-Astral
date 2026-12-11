@@ -175,6 +175,11 @@ function lockSecurity(reason = "Manual lock"): void {
   if (!securityProfile || securityLocked) return;
   securityLocked = true;
   window.clearTimeout(securityIdleTimer);
+  if (readerObjectUrl) URL.revokeObjectURL(readerObjectUrl);
+  readerObjectUrl = ""; readerDocument = null;
+  if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
+  mapMarkers.forEach((marker) => marker.remove()); mapMarkers = [];
+  if (routeLine) { routeLine.remove(); routeLine = null; }
   recordSecurityEvent("App locked", reason);
   render();
 }
