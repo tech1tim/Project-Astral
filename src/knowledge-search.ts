@@ -60,7 +60,7 @@ export function searchKnowledgeDocumentsInMemory(documents: KnowledgeDocument[],
   return documents
     .map((document) => ({ document, score: scoreDocument(document, parsed) }))
     .filter((entry): entry is { document: KnowledgeDocument; score: number } => entry.score !== null)
-    .sort((a, b) => b.score - a.score || b.document.importedAt - a.document.importedAt)
+    .sort((a, b) => b.score - a.score)
     .slice(0, options.limit === undefined ? 500 : Math.max(0, Math.min(500, Math.floor(options.limit))))
     .map((entry) => entry.document);
 }
