@@ -131,3 +131,17 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .trip-replay-progress{width:100%;accent-color:var(--accent,#35b8a0)}
 .trip-replay-status{font-size:12px;color:var(--muted-text)}
 @media(max-width:600px){.poi-search-tools{grid-template-columns:1fr 90px}.poi-search-tools button{grid-column:1/-1}}
+
+/* Stage 26 — geofencing and GPS safety */
+.geofence-form{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:end;margin:12px 0}
+.geofence-form label{display:grid;gap:5px;font-size:12px;color:var(--muted-text)}
+.geofence-form input{min-width:0;width:100%}
+.geofence-list,.safety-alert-list{display:grid;gap:7px;margin-top:10px}
+.geofence-row,.safety-alert-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px;border:1px solid var(--border-color,rgba(128,128,128,.2));border-radius:9px}
+.geofence-row strong,.safety-alert-row strong{display:block;font-size:13px}
+.geofence-row small,.safety-alert-row small{display:block;color:var(--muted-text);font-size:11px}
+.safety-alert-row.unread{border-color:var(--accent,#35b8a0)}
+.gps-quality{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted-text)}
+.gps-quality-dot{width:8px;height:8px;border-radius:50%;background:#9b9b9b;display:inline-block}
+.gps-quality-dot.good{background:#3aa879}.gps-quality-dot.fair{background:#d6a33b}.gps-quality-dot.poor,.gps-quality-dot.unusable{background:#d65b52}
+@media(max-width:600px){.geofence-form{grid-template-columns:1fr 100px}.geofence-form button{grid-column:1/-1}}
