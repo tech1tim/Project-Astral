@@ -508,3 +508,16 @@ The imported overlays and measurements are currently session-only; they are not 
 - The map database schema upgrades from version 1 to version 2, adding overlay and route stores while preserving existing packages and saved places.
 
 Manual routes are straight-line paths between clicked points; they are not snapped to roads. The GPX export contains the route geometry as a track. Existing local OSRM routing remains a separate service and may be unavailable when no local routing engine is configured. Stored GPX/KML source text consumes local browser storage, so large imports may use significant space.
+
+
+## Advanced Offline Navigation (Stage 21)
+
+- Local OSRM-compatible route requests support selectable `driving`, `cycling` and `walking` profiles. The selected profile must exist in the local routing server; Astral does not fabricate routes or silently switch to another profile.
+- Route responses request turn-by-turn steps and display maneuver descriptions, road names, and segment distances.
+- A calculated route can be saved to the local route history and displayed again later.
+- **Use my location** requests a high-accuracy browser geolocation fix and fills the route start coordinates. **Start live GPS** watches position updates and recenters the map; stop the watch when finished.
+- GPS access requires browser permission and a secure context (HTTPS or localhost). Accuracy depends on the device and environment.
+
+### Routing and offline limitations
+
+Astral sends route requests only to the configured local OSRM-compatible endpoint. Standard OSRM installations commonly provide driving only; cycling and walking require a server configured with matching routing profiles and suitable OSM extracts. MBTiles map imagery is not a road graph and cannot calculate routes by itself. Offline navigation therefore requires both local map data and a separately installed local routing engine with the selected regional road graph. This stage displays route instructions but does not yet provide spoken guidance, automatic rerouting, turn alerts, or background navigation.

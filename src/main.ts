@@ -3,7 +3,7 @@ import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type Service
 import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
-import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
+import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, type RouteProfile, validateLocalService } from "./offline-maps";
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
@@ -115,6 +115,14 @@ let savedRoutes: SavedRoute[] = [];
 let manualRoutePoints: L.LatLng[] = [];
 let manualRouteLine: L.Polyline | null = null;
 let manualRouteMode = false;
+let gpsWatchId: number | null = null;
+let lastCalculatedRoute: Awaited<ReturnType<typeof requestLocalRoute>> | null = null;
+let activeRouteProfile: RouteProfile = "driving";
+let voiceNavigationEnabled = true;
+let navigationMode = false;
+let lastRerouteAt = 0;
+let currentHeading: number | null = null;
+let navigationGpsMarker: L.CircleMarker | null = null;
 let mapMeasurementMode: "distance" | "area" | null = null;
 let mapMeasurementPoints: L.LatLng[] = [];
 let mapMeasurementLayer: L.LayerGroup | null = null;
@@ -502,7 +510,7 @@ function renderMapsPage(): string {
       <p class="helper-copy">Supported CSV columns: name, latitude, longitude (or lat, lon), with optional category, address/details and id. GeoJSON must contain named Point features. Importing a dataset replaces the previous local gazetteer.</p>
     </section>
     <div class="map-tools-grid"><section class="panel"><div class="panel-heading"><div><h3>Save a place</h3><p>Enter coordinates or click a point on the map to fill them.</p></div></div><form id="save-place-form" class="map-form"><label>Name<input id="place-name" required maxlength="100" placeholder="Home, office, landmark…" /></label><div class="coordinate-grid"><label>Latitude<input id="place-lat" type="number" step="any" min="-90" max="90" required placeholder="25.2048" /></label><label>Longitude<input id="place-lon" type="number" step="any" min="-180" max="180" required placeholder="55.2708" /></label></div><label>Note (optional)<input id="place-note" maxlength="240" placeholder="Additional details" /></label><button class="primary-button" type="submit">Save place</button></form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p></section></div>
+      <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><label class="field-label" for="route-profile">Travel mode</label><select id="route-profile" class="map-text-input"><option value="driving">Car</option><option value="cycling">Bicycle</option><option value="walking">Walking</option></select><div class="map-advanced-tools"><button class="small-action" data-action="start-navigation" disabled>Start navigation</button><button class="small-action" data-action="stop-navigation" disabled>Stop navigation</button><button class="small-action" data-action="toggle-voice">Voice: On</button><button class="small-action" data-action="fullscreen-navigation">Full screen</button><button class="small-action" data-action="use-current-location">Use my location</button><button class="small-action" data-action="toggle-live-gps">Start live GPS</button><button class="small-action" data-action="save-calculated-route" disabled>Save route</button></div><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p><div id="navigation-stats" class="navigation-stats" aria-live="polite">GPS speed: — · Heading: — · Accuracy: —</div><ol id="route-instructions" class="route-instructions"></ol></section></div>
     <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Route history <span class="count-pill">${savedRoutes.length}</span></h3><p>Routes saved on this device.</p></div></div><div id="saved-route-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
 }
 async function refreshMapData(): Promise<void> {
@@ -727,6 +735,30 @@ async function runGeocoderSearch(query: string): Promise<void> {
     }));
   } catch (error) { if (sequence === geoSearchSequence && statusElement) statusElement.textContent = error instanceof Error ? error.message : "Local search failed."; }
 }
+function speakNavigation(message: string): void {
+  if (!voiceNavigationEnabled || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = navigator.language || "en-US";
+  window.speechSynthesis.speak(utterance);
+}
+function updateNavigationStats(position?: GeolocationPosition): void {
+  const element = app?.querySelector<HTMLElement>("#navigation-stats");
+  if (!element) return;
+  const speed = position?.coords.speed;
+  const heading = currentHeading ?? position?.coords.heading;
+  const accuracy = position?.coords.accuracy;
+  element.textContent = "GPS speed: " + (typeof speed === "number" ? (speed * 3.6).toFixed(1) + " km/h" : "—") + " · Heading: " + (typeof heading === "number" ? Math.round(heading) + "°" : "—") + " · Accuracy: " + (typeof accuracy === "number" ? Math.round(accuracy) + " m" : "—");
+}
+function setNavigationMode(enabled: boolean): void {
+  navigationMode = enabled;
+  const start = app?.querySelector<HTMLButtonElement>('[data-action="start-navigation"]');
+  const stop = app?.querySelector<HTMLButtonElement>('[data-action="stop-navigation"]');
+  if (start) start.disabled = enabled || !lastCalculatedRoute;
+  if (stop) stop.disabled = !enabled;
+  if (enabled) { speakNavigation("Navigation started. " + (lastCalculatedRoute?.steps[0]?.instruction || "Follow the route.")); const gpsButton = app?.querySelector<HTMLButtonElement>(`[data-action="toggle-live-gps"]`); if (gpsButton && gpsWatchId === null) gpsButton.click(); }
+  else { window.speechSynthesis?.cancel(); navigationGpsMarker?.remove(); navigationGpsMarker = null; }
+}
 function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]')?.addEventListener("click", () => { manualRouteMode=true; manualRoutePoints=[]; manualRouteLine?.remove(); manualRouteLine=null; setMapMeasurementMode(null); setMapStatus("Route drawing enabled. Click at least two points on the map, then choose Finish route."); const b=app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(b) b.disabled=true; });
   app!.querySelector<HTMLButtonElement>('[data-action="finish-route"]')?.addEventListener("click", () => { void finishManualRoute(); });
   app!.querySelector<HTMLButtonElement>('[data-action="export-route"]')?.addEventListener("click", exportManualRoute);
@@ -828,27 +860,75 @@ function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data
     if (!id) return;
     await deleteSavedPlace(id); await refreshMapData(); render();
   }));
-  app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]')?.addEventListener("click", async () => {
-    const value = (id: string) => Number(app!.querySelector<HTMLInputElement>(id)?.value);
-    const start: [number, number] = [value("#route-start-lat"), value("#route-start-lon")];
-    const end: [number, number] = [value("#route-end-lat"), value("#route-end-lon")];
-    if (![...start, ...end].every(Number.isFinite) || Math.abs(start[0]) > 90 || Math.abs(end[0]) > 90 || Math.abs(start[1]) > 180 || Math.abs(end[1]) > 180) { setMapStatus("Enter valid start and destination coordinates, or use My location and click a destination."); return; }
-    const button = app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]');
-    if (button) button.disabled = true;
-    const result = app!.querySelector<HTMLParagraphElement>("#route-result");
-    if (result) result.textContent = "Calculating route with local routing data…";
-    try {
-      mapServiceUrl = validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value || mapServiceUrl);
-      try { localStorage.setItem("astral-routing-url", mapServiceUrl); } catch { /* Optional preference. */ }
-      const route = await requestLocalRoute(mapServiceUrl, start, end);
-      if (routeLine) routeLine.remove();
-      routeLine = L.polyline(route.coordinates, { color: "#8e7bff", weight: 5, opacity: .9 }).addTo(mapHandle!.map);
-      mapHandle!.map.fitBounds(routeLine.getBounds(), { padding: [28, 28] });
-      const summary = `Route: ${(route.distance / 1000).toFixed(2)} km · ${Math.round(route.duration / 60)} min (estimated)`;
-      if (result) result.textContent = summary;
-      setMapStatus("Route calculated by your local OSRM-compatible engine.");
-    } catch (error) { if (result) result.textContent = error instanceof Error ? error.message : "Could not calculate route."; }
-    finally { if (button) button.disabled = false; }
+
+  app!.querySelector<HTMLButtonElement>('[data-action="start-navigation"]')?.addEventListener("click", () => { if (lastCalculatedRoute) setNavigationMode(true); else setMapStatus("Calculate a route first."); });
+  app!.querySelector<HTMLButtonElement>('[data-action="stop-navigation"]')?.addEventListener("click", () => setNavigationMode(false));
+  app!.querySelector<HTMLButtonElement>('[data-action="toggle-voice"]')?.addEventListener("click", event => { voiceNavigationEnabled = !voiceNavigationEnabled; const button = event.currentTarget as HTMLButtonElement; button.textContent = "Voice: " + (voiceNavigationEnabled ? "On" : "Off"); if (voiceNavigationEnabled) speakNavigation("Voice guidance enabled."); else window.speechSynthesis?.cancel(); });
+  app!.querySelector<HTMLButtonElement>('[data-action="fullscreen-navigation"]')?.addEventListener("click", () => { const target = app?.querySelector<HTMLElement>(".map-canvas-panel"); if (!target) return; if (document.fullscreenElement) void document.exitFullscreen(); else if (target.requestFullscreen) void target.requestFullscreen(); });
+  window.addEventListener("deviceorientation", event => { if (typeof event.alpha === "number") { currentHeading = (360 - event.alpha) % 360; updateNavigationStats(); } }, { passive: true });
+  app!.querySelector<HTMLSelectElement>("#route-profile")?.addEventListener("change", event => { activeRouteProfile = (event.currentTarget as HTMLSelectElement).value as RouteProfile; });
+  app!.querySelector<HTMLButtonElement>('[data-action="use-current-location"]')?.addEventListener("click", () => {
+    if (!navigator.geolocation) { setMapStatus("Geolocation is unavailable."); return; }
+    navigator.geolocation.getCurrentPosition(position => {
+      const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"), lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
+      if(lat) lat.value=position.coords.latitude.toFixed(6);
+      if(lon) lon.value=position.coords.longitude.toFixed(6);
+      mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],16);
+      setMapStatus("GPS accuracy ±"+Math.round(position.coords.accuracy)+" m");
+    }, error => setMapStatus(error.message), {enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="toggle-live-gps"]')?.addEventListener("click", event => {
+    const button=event.currentTarget as HTMLButtonElement;
+    if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;button.textContent="Start live GPS";return;}
+    if(!navigator.geolocation){setMapStatus("Geolocation is unavailable.");return;}
+    gpsWatchId=navigator.geolocation.watchPosition(position=>{
+      const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
+      if(lat)lat.value=position.coords.latitude.toFixed(6);
+      if(lon)lon.value=position.coords.longitude.toFixed(6);
+      if(navigationMode && mapHandle && lastCalculatedRoute){
+        const here=L.latLng(position.coords.latitude,position.coords.longitude);
+        if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
+        let nearest=Infinity,nearestIndex=0; lastCalculatedRoute.coordinates.forEach((coordinate,index)=>{const candidate=L.latLng(coordinate as L.LatLngExpression);const distance=here.distanceTo(candidate);if(distance<nearest){nearest=distance;nearestIndex=index;}});
+        let progress=0; for(let index=1;index<=nearestIndex;index++){const previous=L.latLng(lastCalculatedRoute.coordinates[index-1] as L.LatLngExpression);const current=L.latLng(lastCalculatedRoute.coordinates[index] as L.LatLngExpression);progress+=previous.distanceTo(current);}
+        let stepDistance=0; for(let index=0;index<lastCalculatedRoute.steps.length;index++){stepDistance+=lastCalculatedRoute.steps[index].distance;if(stepDistance>=progress+35 && index!==lastSpokenStep){lastSpokenStep=index;speakNavigation(lastCalculatedRoute.steps[index].instruction+" in "+Math.round(Math.max(0,stepDistance-progress))+" meters.");break;}}
+        if(nearest>60 && Date.now()-lastRerouteAt>15000){
+          lastRerouteAt=Date.now();
+          const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
+          speakNavigation("You are off route. Recalculating.");
+          void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);lastSpokenStep=-1;speakNavigation("A new route is ready.");}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed."));
+        }
+      } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
+      updateNavigationStats(position);
+      if(!navigationMode)setMapStatus("Live GPS · accuracy ±"+Math.round(position.coords.accuracy)+" m");
+    },error=>setMapStatus(error.message),{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+    button.textContent="Stop live GPS";
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="save-calculated-route"]')?.addEventListener("click",async()=>{
+    if(!lastCalculatedRoute)return;
+    const route:SavedRoute={id:createDocumentId(),name:activeRouteProfile+" route · "+new Date().toLocaleString(),coordinates:lastCalculatedRoute.coordinates.map(([lat,lon])=>[lon,lat]),createdAt:Date.now(),source:"osrm",distanceMeters:lastCalculatedRoute.distance,durationSeconds:lastCalculatedRoute.duration};
+    await saveRoute(route);savedRoutes.push(route);renderSavedRouteList();setMapStatus("Route saved locally.");
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]')?.addEventListener("click",async()=>{
+    const value=(id:string)=>Number(app!.querySelector<HTMLInputElement>(id)?.value);
+    const start:[number,number]=[value("#route-start-lat"),value("#route-start-lon")],end:[number,number]=[value("#route-end-lat"),value("#route-end-lon")];
+    if(![...start,...end].every(Number.isFinite)||Math.abs(start[0])>90||Math.abs(end[0])>90||Math.abs(start[1])>180||Math.abs(end[1])>180){setMapStatus("Enter valid start and destination coordinates.");return;}
+    const button=app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]'),result=app!.querySelector<HTMLParagraphElement>("#route-result");
+    if(button)button.disabled=true;if(result)result.textContent="Calculating local route…";
+    try{
+      mapServiceUrl=validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value||mapServiceUrl);
+      try{localStorage.setItem("astral-routing-url",mapServiceUrl);}catch{/* optional */}
+      activeRouteProfile=(app!.querySelector<HTMLSelectElement>("#route-profile")?.value||"driving") as RouteProfile;
+      const route=await requestLocalRoute(mapServiceUrl,start,end,activeRouteProfile);lastCalculatedRoute=route;
+      if(routeLine)routeLine.remove();
+      routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5,opacity:.92}).addTo(mapHandle!.map);
+      mapHandle!.map.fitBounds(routeLine.getBounds(),{padding:[28,28]});
+      if(result)result.textContent="Route: "+(route.distance/1000).toFixed(2)+" km · "+Math.round(route.duration/60)+" min · "+activeRouteProfile;
+      const list=app!.querySelector<HTMLOListElement>("#route-instructions");
+      if(list){list.replaceChildren();route.steps.forEach(step=>{const item=document.createElement("li");item.textContent=step.instruction+" · "+(step.distance>=1000?(step.distance/1000).toFixed(1)+" km":Math.round(step.distance)+" m");list.append(item);});}
+      const save=app!.querySelector<HTMLButtonElement>('[data-action="save-calculated-route"]');if(save)save.disabled=false;const nav=app!.querySelector<HTMLButtonElement>('[data-action="start-navigation"]');if(nav)nav.disabled=false;
+      setMapStatus("Local route calculated with "+route.steps.length+" navigation steps.");
+    }catch(error){lastCalculatedRoute=null;if(result)result.textContent=error instanceof Error?error.message:"Could not calculate route.";}
+    finally{if(button)button.disabled=false;}
   });
 }
 function renderChatHistory(): string {
