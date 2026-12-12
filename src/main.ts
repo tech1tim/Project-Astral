@@ -510,6 +510,7 @@ async function initialiseMap(): Promise<void> {
   try {
     mapHandle = await createOfflineMap(container);
     mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
+      if (mapMeasurementMode) { addMapMeasurementPoint(event.latlng); return; }
       const lat = app!.querySelector<HTMLInputElement>("#place-lat");
       const lon = app!.querySelector<HTMLInputElement>("#place-lon");
       const endLat = app!.querySelector<HTMLInputElement>("#route-end-lat");
