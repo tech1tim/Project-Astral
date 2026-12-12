@@ -602,3 +602,13 @@ After a successful GitHub Actions run, open the workflow run's **Artifacts** sec
 - macOS: `.dmg`
 
 The CI artifacts are retained for 14 days. Unsigned development builds may display operating-system security warnings; public distribution should use platform code signing and notarization.
+
+
+## Stage 28 — Security hardening, startup performance and release checks
+
+- Document import parsing is loaded only when a user imports a file. PDF parsing, EPUB/DOCX extraction dependencies are therefore kept out of the initial application entry path until needed.
+- Vite splits the map renderer, offline SQLite engine, PDF engine, document import dependencies and shared vendor packages into separate cacheable chunks. This improves loading and caching; it does not claim every feature is lazy-loaded.
+- The desktop WebView Content Security Policy explicitly blocks plugin objects, framing, unexpected base URLs and form submissions to other origins. Inline styles and documented local service endpoints remain permitted for current UI compatibility.
+- CI records an npm dependency audit report as a downloadable artifact. The report is intentionally non-blocking while existing dependency findings are investigated; a successful build or CodeQL scan does not mean npm dependencies have zero advisories.
+- Review the audit artifact for each CI run and update affected packages with compatible versions. Do not use a blind forced major-version upgrade on the release branch.
+- Before public distribution, run manual smoke tests on actual Linux, Windows and macOS machines, verify GPS permissions and local services, and sign/notarize release installers where appropriate.
