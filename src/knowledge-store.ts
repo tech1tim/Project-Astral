@@ -98,14 +98,8 @@ export async function deleteKnowledgeDocument(id: string): Promise<void> {
 }
 
 export async function searchKnowledgeDocuments(query: string): Promise<KnowledgeDocument[]> {
-  const normalized = query.trim().toLocaleLowerCase();
-  const documents = await listKnowledgeDocuments();
-  if (!normalized) return documents;
-  const terms = normalized.split(/\s+/).filter(Boolean);
-  return documents.filter((document) => {
-    const haystack = [document.name, document.textContent, document.collection ?? "", ...(document.tags ?? [])].join("\n").toLocaleLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  });
+  const { searchKnowledgeDocumentsInMemory } = await import("./knowledge-search");
+  return searchKnowledgeDocumentsInMemory(await listKnowledgeDocuments(), query);
 }
 
 export async function getKnowledgeStorageEstimate(): Promise<{ usage?: number; quota?: number }> {

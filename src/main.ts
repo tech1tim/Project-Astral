@@ -347,7 +347,7 @@ function renderKnowledgePage(): string {
       <div id="import-message" class="import-message ${knowledgeMessageKind}" role="status">${escapeHtml(knowledgeMessage)}</div>
     </section>
     <section class="knowledge-library"><div class="section-heading"><div><p class="eyebrow">YOUR LOCAL COLLECTION</p><h2>Documents <span class="count-pill">${knowledgeDocuments.length}</span></h2></div><button class="text-button" data-action="refresh-documents">↻ Refresh</button></div>
-      <div class="knowledge-search"><span>⌕</span><input id="knowledge-search" type="search" value="${escapeHtml(knowledgeQuery)}" placeholder="Search inside your imported documents…" aria-label="Search imported documents" /><kbd>LOCAL SEARCH</kbd></div>
+      <div class="knowledge-search"><span>⌕</span><input id="knowledge-search" type="search" value="${escapeHtml(knowledgeQuery)}" placeholder="Search… tag:research type:pdf collection:books \"exact phrase\" -exclude" aria-label="Search imported documents" /><kbd>LOCAL SEARCH</kbd></div>
       <div id="document-list">${renderDocumentList()}</div>
       <div class="storage-line" id="storage-line"><span>Local browser storage</span><span>Checking available storage…</span></div>
     </section>
