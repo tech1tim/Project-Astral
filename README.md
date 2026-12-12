@@ -4,7 +4,7 @@
 
 Project Astral aims to bring a personal knowledge library, offline reference material, maps, local AI and useful utilities into one private workspace. It is designed to run both in a web browser and as a standalone desktop application.
 
-> Project status: early development (1.3.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
+> Project status: early development (1.4.0). Some modules shown in the interface are still planned; see the stage notes below for implemented capabilities and limitations.
 
 ## Goals
 
@@ -365,6 +365,19 @@ Stage 15 adds local storage health information and an explicit persistent-storag
 ### Important storage limitations
 
 Storage estimates are browser-provided and may be approximate. Persistent storage is a browser-managed protection against automatic eviction, not encryption or a backup. It does not prevent users from clearing site data, uninstalling Astral, deleting files, losing a device or experiencing hardware failure. Browser and desktop-webview support varies, and a request may be denied. Keep independent encrypted Data Vault backups.
+
+## Cross-platform Reliability & Verification (Stage 16)
+
+Stage 16 strengthens release confidence for the browser and desktop application:
+
+- The native Tauri/Rust backend is checked on Ubuntu Linux, Windows and macOS in GitHub Actions instead of relying on a Linux-only Rust compile check.
+- The web quality job continues to run the complete Vitest suite, TypeScript strict checking and the production Vite build.
+- Storage-health regression tests now cover malformed browser estimates, unavailable Storage API support, rejected estimate/persistence-status calls, browser denial and rejected persistent-storage requests.
+- The web, Rust package and Tauri bundle version metadata are aligned at **1.4.0**.
+
+### Stage 16 verification boundaries
+
+A successful platform compile check is not the same as launching and manually testing the native GUI on physical devices. This workflow does not yet produce signed installers, certify every webview version, or replace hands-on testing of maps, local Ollama, file access, permissions and backup/restore on each operating system. Those remain release-readiness tasks.
 
 ## Technology
 
