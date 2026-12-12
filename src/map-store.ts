@@ -19,7 +19,7 @@ export interface SavedPlace {
   createdAt: number;
 }
 const DB_NAME = "project-astral-maps";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 function openMapDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -31,6 +31,8 @@ function openMapDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("routes")) db.createObjectStore("routes", { keyPath: "id" });
       if (!db.objectStoreNames.contains("trips")) db.createObjectStore("trips", { keyPath: "id" });
       if (!db.objectStoreNames.contains("pois")) db.createObjectStore("pois", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("geofences")) db.createObjectStore("geofences", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("safetyAlerts")) db.createObjectStore("safetyAlerts", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open the local maps database."));
@@ -88,3 +90,13 @@ export async function saveOfflinePOIs(items:OfflinePOI[]):Promise<void>{const db
 export async function getOfflinePOIs():Promise<OfflinePOI[]>{return await storeRequest("pois","readonly",store=>store.getAll()) as OfflinePOI[];}
 export async function deleteOfflinePOI(id:string):Promise<void>{await storeRequest("pois","readwrite",store=>store.delete(id));}
 export async function clearOfflinePOIs():Promise<void>{await storeRequest("pois","readwrite",store=>store.clear());}
+
+export interface StoredGeofence {id:string;name:string;latitude:number;longitude:number;radiusMeters:number;enabled:boolean;lastState:"inside"|"outside"|null;createdAt:number;}
+export interface SafetyAlert {id:string;type:"geofence_enter"|"geofence_exit"|"gps_weak"|"gps_lost"|"gps_jump";title:string;message:string;timestamp:number;geofenceId?:string;read:boolean;}
+export async function saveGeofence(item:StoredGeofence):Promise<void>{await storeRequest("geofences","readwrite",store=>store.put(item));}
+export async function getGeofences():Promise<StoredGeofence[]>{return await storeRequest("geofences","readonly",store=>store.getAll()) as StoredGeofence[];}
+export async function deleteGeofence(id:string):Promise<void>{await storeRequest("geofences","readwrite",store=>store.delete(id));}
+export async function saveSafetyAlert(item:SafetyAlert):Promise<void>{await storeRequest("safetyAlerts","readwrite",store=>store.put(item));}
+export async function getSafetyAlerts():Promise<SafetyAlert[]>{return await storeRequest("safetyAlerts","readonly",store=>store.getAll()) as SafetyAlert[];}
+export async function markSafetyAlertRead(id:string):Promise<void>{const item=await storeRequest("safetyAlerts","readonly",store=>store.get(id)) as SafetyAlert|undefined;if(item)await saveSafetyAlert({...item,read:true});}
+export async function clearSafetyAlerts():Promise<void>{await storeRequest("safetyAlerts","readwrite",store=>store.clear());}
