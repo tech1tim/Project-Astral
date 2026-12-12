@@ -29,7 +29,7 @@ export function parseGpxTrip(content:string,id:string,activityType:ActivityType)
  if(doc.querySelector("parsererror")||doc.documentElement.localName.toLowerCase()!=="gpx")throw new Error("This is not a valid GPX file.");
  const elements=Array.from(doc.getElementsByTagNameNS("*","trkpt"));
  const points:TrackPoint[]=elements.map(el=>{
-  const latitude=Number(el.getAttribute("lat")),longitude=Number(el.getAttribute("lon"));
+  const latAttribute=el.getAttribute("lat"),lonAttribute=el.getAttribute("lon");if(latAttribute===null||lonAttribute===null)throw new Error("GPX track point is missing coordinates.");const latitude=Number(latAttribute),longitude=Number(lonAttribute);
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)throw new Error("GPX contains invalid coordinates.");
   const time=el.getElementsByTagNameNS("*","time")[0]?.textContent??"";
   const timestamp=Date.parse(time);if(!Number.isFinite(timestamp))throw new Error("Every imported track point must contain a valid timestamp.");
