@@ -562,3 +562,32 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 - Optional browser notifications are requested only after the user explicitly enables them. In-app alert history remains available regardless of notification permission.
 - Geofencing and GPS signal monitoring run only while the app is open and live GPS tracking is active. Browsers may suspend background tabs; this is not a guaranteed background safety or emergency alert service.
 - Geofences and alerts are stored locally in IndexedDB schema version 5. No cloud tracking or location upload is introduced.
+
+
+## Stage 27 — Cross-platform desktop, GPS dashboard and route tools
+
+### Advanced GPS dashboard
+- Live latitude/longitude, horizontal accuracy, speed, heading and last-fix time are displayed from the operating system/browser location provider.
+- Fields the provider does not supply are explicitly shown as unavailable; Astral does not invent satellite counts or GNSS diagnostics.
+
+### Smart route suggestions
+- Suggests up to three previously recorded trips whose starting points are nearest to the current GPS position (or map centre before GPS is started).
+- Matching activity type is preferred when available.
+- Suggestions preview the historical track and populate its start/end coordinates. They do not pretend to be a newly calculated road route; use the local routing service to calculate a fresh route.
+
+### Printable trip reports
+- Each saved trip has a report action with summary metrics, elevation, stops and a compact GPS sample.
+- The report opens the platform print dialog; choose **Save as PDF** to create a PDF on Windows, macOS or Linux.
+- If the desktop webview blocks a print window, Astral downloads a standalone HTML report that can be opened in a browser and printed to PDF.
+- Full track data remains available through GPX, CSV and JSON exports.
+
+### Map layer manager
+- Toggle imported GPX/KML overlays, offline POI markers, geofences, trip heatmap and active route/navigation marker independently.
+- Layer visibility preferences are stored locally; hiding a layer never deletes its source data.
+
+### Desktop compatibility and build verification
+- Project Astral uses Tauri 2 and a shared TypeScript frontend on Linux, Windows and macOS.
+- CI builds a native installer for each runner: Debian package on Linux, MSI on Windows and DMG on macOS. Platform icons are generated from the checked-in 512×512 PNG before packaging.
+- Linux desktop builds require the WebKitGTK 4.1 and GTK/AppIndicator development packages installed by CI. Linux users installing from source need equivalent packages for their distribution.
+- GPS access depends on the host OS/browser location permission and an available location provider. Linux may require GeoClue; the application cannot emulate missing hardware or OS location services.
+- Local routing still requires a running OSRM-compatible service. Offline map imagery and offline place search remain separate datasets.
