@@ -78,3 +78,14 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 /* Stage 18 — advanced local AI controls */
 .ollama-generation-settings{display:grid;grid-template-columns:minmax(130px,1fr) minmax(170px,1fr);gap:8px 14px;align-items:center;margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
 .ollama-generation-settings .field-label{margin:0;font-size:10px}.ollama-generation-settings input[type=range]{width:100%;accent-color:var(--accent)}.ollama-generation-settings select{width:100%;min-width:0;height:34px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--text);padding:6px 8px;font-size:10px}.ollama-generation-settings .helper-copy{grid-column:1/-1;margin:0}.ai-prompt-presets{display:flex;gap:7px;flex-wrap:wrap;padding:12px 18px 0}.ai-prompt-presets .small-action{font-size:9px}@media(max-width:620px){.ollama-generation-settings{grid-template-columns:1fr}.ollama-generation-settings .helper-copy{grid-column:auto}.ai-prompt-presets{padding:10px 12px 0}}
+
+/* Stage 19 — GPX/KML overlays and map measuring tools */
+.map-advanced-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 4px}
+.map-advanced-tools input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.map-advanced-tools .geocoder-count{flex:1 1 220px;min-width:180px}
+.map-overlay-list{display:grid;gap:7px;margin-top:8px}
+.map-overlay-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.map-overlay-label{display:flex;align-items:center;gap:9px;min-width:0;font-size:10px;color:var(--text)}
+.map-overlay-label input{accent-color:var(--accent)}
+.map-overlay-label span{overflow-wrap:anywhere}
+@media(max-width:620px){.map-advanced-tools{align-items:stretch}.map-advanced-tools .small-action,.map-advanced-tools .map-file-button{flex:1 1 auto;justify-content:center}.map-overlay-row{align-items:flex-start}}
