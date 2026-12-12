@@ -593,3 +593,12 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 - Local routing still requires a running OSRM-compatible service. Offline map imagery and offline place search remain separate datasets.
 
 - The macOS bundle includes an explicit location-use purpose string so the operating system can explain why GPS permission is requested. Users must still grant location access in macOS privacy settings.
+
+
+### Downloading desktop installers from CI
+After a successful GitHub Actions run, open the workflow run's **Artifacts** section and download the platform package:
+- Linux: `.deb` and `.AppImage`
+- Windows: `.msi`
+- macOS: `.dmg`
+
+The CI artifacts are retained for 14 days. Unsigned development builds may display operating-system security warnings; public distribution should use platform code signing and notarization.
