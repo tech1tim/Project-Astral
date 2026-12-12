@@ -514,7 +514,7 @@ function renderMapsPage(): string {
     <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Route history <span class="count-pill">${savedRoutes.length}</span></h3><p>Routes saved on this device.</p></div></div><div id="saved-route-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
 }
 async function refreshMapData(): Promise<void> {
-  try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes()]); }
+  try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes, savedTrips] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes(), getSavedTrips()]); }
   catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
 }
 async function initialiseMap(): Promise<void> {
@@ -538,6 +538,7 @@ async function initialiseMap(): Promise<void> {
     renderMapMarkers();
     await restoreMapOverlays();
     renderSavedRouteList();
+    renderSavedTrips();
     if (activeMapPackageId) {
       const item = await getMapPackage(activeMapPackageId);
       if (item) { await mapHandle.setPackage(item); setMapAttribution(item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements."); }
