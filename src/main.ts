@@ -93,7 +93,7 @@ let useKnowledgeContext = true;
 let chatAbortController: AbortController | null = null;
 type ChatEntry = { role: "user" | "assistant"; content: string; timestamp: number };
 let chatHistory: ChatEntry[] = readChatHistory();
-let localAISettings: LocalAISettings = readLocalAISettings(localStorage);
+let localAISettings: LocalAISettings = (() => { try { return readLocalAISettings(localStorage); } catch { return normalizeLocalAISettings(undefined); } })();
 let mapHandle: OfflineMapHandle | null = null;
 let mapPackages: MapPackage[] = [];
 let savedPlaces: SavedPlace[] = [];
