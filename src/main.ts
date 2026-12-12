@@ -756,7 +756,7 @@ function setNavigationMode(enabled: boolean): void {
   const stop = app?.querySelector<HTMLButtonElement>('[data-action="stop-navigation"]');
   if (start) start.disabled = enabled || !lastCalculatedRoute;
   if (stop) stop.disabled = !enabled;
-  if (enabled) speakNavigation("Navigation started.");
+  if (enabled) { speakNavigation("Navigation started. " + (lastCalculatedRoute?.steps[0]?.instruction || "Follow the route.")); const gpsButton = app?.querySelector<HTMLButtonElement>(`[data-action="toggle-live-gps"]`); if (gpsButton && gpsWatchId === null) gpsButton.click(); }
   else { window.speechSynthesis?.cancel(); navigationGpsMarker?.remove(); navigationGpsMarker = null; }
 }
 function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]')?.addEventListener("click", () => { manualRouteMode=true; manualRoutePoints=[]; manualRouteLine?.remove(); manualRouteLine=null; setMapMeasurementMode(null); setMapStatus("Route drawing enabled. Click at least two points on the map, then choose Finish route."); const b=app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(b) b.disabled=true; });
@@ -885,8 +885,19 @@ function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data
       const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
       if(lat)lat.value=position.coords.latitude.toFixed(6);
       if(lon)lon.value=position.coords.longitude.toFixed(6);
-      mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false});
-      setMapStatus("Live GPS · accuracy ±"+Math.round(position.coords.accuracy)+" m");
+      if(navigationMode && mapHandle && lastCalculatedRoute){
+        const here=L.latLng(position.coords.latitude,position.coords.longitude);
+        if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
+        let nearest=Infinity; lastCalculatedRoute.coordinates.forEach(coordinate=>{const candidate=L.latLng(coordinate as L.LatLngExpression);nearest=Math.min(nearest,here.distanceTo(candidate));});
+        if(nearest>60 && Date.now()-lastRerouteAt>15000){
+          lastRerouteAt=Date.now();
+          const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
+          speakNavigation("You are off route. Recalculating.");
+          void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);lastSpokenStep=-1;speakNavigation("A new route is ready.");}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed."));
+        }
+      } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
+      updateNavigationStats(position);
+      if(!navigationMode)setMapStatus("Live GPS · accuracy ±"+Math.round(position.coords.accuracy)+" m");
     },error=>setMapStatus(error.message),{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
     button.textContent="Stop live GPS";
   });
