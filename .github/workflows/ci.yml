@@ -63,7 +63,7 @@ jobs:
       - name: Check Rust backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Generate platform icon assets
-        run: npm run tauri icon src-tauri/icons/icon.png
+        run: npm run tauri icon src-tauri/icons/icon.svg
       - name: Build native desktop installer
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}
       - name: Upload desktop installer artifact
