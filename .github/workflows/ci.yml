@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        include:\n          - os: ubuntu-24.04\n            bundle: deb\n          - os: windows-latest\n            bundle: msi\n          - os: macos-latest\n            bundle: dmg
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
