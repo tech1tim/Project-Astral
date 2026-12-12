@@ -5,7 +5,7 @@ import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } fro
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
-import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
+import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
@@ -110,6 +110,11 @@ let geoSearchSequence = 0;
 let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
 let geoResultMarker: L.Marker | null = null;
 let mapOverlayLayers: Array<{ id: string; name: string; layer: L.GeoJSON }> = [];
+let storedMapOverlays: StoredMapOverlay[] = [];
+let savedRoutes: SavedRoute[] = [];
+let manualRoutePoints: L.LatLng[] = [];
+let manualRouteLine: L.Polyline | null = null;
+let manualRouteMode = false;
 let mapMeasurementMode: "distance" | "area" | null = null;
 let mapMeasurementPoints: L.LatLng[] = [];
 let mapMeasurementLayer: L.LayerGroup | null = null;
@@ -486,7 +491,7 @@ function renderMapsPage(): string {
       <p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
     </section>
     <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div>
-      <div class="map-advanced-tools"><label class="map-file-button">＋ Import GPX / KML<input id="map-overlay-input" type="file" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml" /></label><button class="small-action" data-action="measure-distance">Measure distance</button><button class="small-action" data-action="measure-area">Measure area</button><button class="small-action" data-action="clear-measurement" disabled>Clear measurement</button><span id="map-measurement-result" class="geocoder-count">Select a measurement tool, then click map points.</span></div>
+      <div class="map-advanced-tools"><label class="map-file-button">＋ Import GPX / KML<input id="map-overlay-input" type="file" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml" /></label><button class="small-action" data-action="draw-route">Draw route</button><button class="small-action" data-action="finish-route" disabled>Finish route</button><button class="small-action" data-action="export-route" disabled>Export GPX</button><button class="small-action" data-action="measure-distance">Measure distance</button><button class="small-action" data-action="measure-area">Measure area</button><button class="small-action" data-action="clear-measurement" disabled>Clear measurement</button><span id="map-measurement-result" class="geocoder-count">Select a measurement tool, then click map points.</span></div>
       <div id="map-overlay-list" class="map-overlay-list" aria-live="polite"></div>
       <div class="map-attribution-note" id="map-attribution-note">Online layer © OpenStreetMap contributors · offline layer uses your imported MBTiles data.</div></section>
     <section class="panel geocoder-panel"><div class="panel-heading"><div><h3>Offline place & address search</h3><p>Search a local gazetteer imported from CSV, JSON or GeoJSON. No remote geocoding request is made.</p></div><span class="status-tag">OFFLINE SEARCH</span></div>
@@ -498,10 +503,10 @@ function renderMapsPage(): string {
     </section>
     <div class="map-tools-grid"><section class="panel"><div class="panel-heading"><div><h3>Save a place</h3><p>Enter coordinates or click a point on the map to fill them.</p></div></div><form id="save-place-form" class="map-form"><label>Name<input id="place-name" required maxlength="100" placeholder="Home, office, landmark…" /></label><div class="coordinate-grid"><label>Latitude<input id="place-lat" type="number" step="any" min="-90" max="90" required placeholder="25.2048" /></label><label>Longitude<input id="place-lon" type="number" step="any" min="-180" max="180" required placeholder="55.2708" /></label></div><label>Note (optional)<input id="place-note" maxlength="240" placeholder="Additional details" /></label><button class="primary-button" type="submit">Save place</button></form></section>
       <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p></section></div>
-    <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
+    <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Route history <span class="count-pill">${savedRoutes.length}</span></h3><p>Routes saved on this device.</p></div></div><div id="saved-route-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
 }
 async function refreshMapData(): Promise<void> {
-  try { [mapPackages, savedPlaces, geoPlaceCount] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount()]); }
+  try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes()]); }
   catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
 }
 async function initialiseMap(): Promise<void> {
@@ -511,6 +516,7 @@ async function initialiseMap(): Promise<void> {
     mapHandle = await createOfflineMap(container);
     mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
       if (mapMeasurementMode) { addMapMeasurementPoint(event.latlng); return; }
+      if (manualRouteMode) { addManualRoutePoint(event.latlng); return; }
       const lat = app!.querySelector<HTMLInputElement>("#place-lat");
       const lon = app!.querySelector<HTMLInputElement>("#place-lon");
       const endLat = app!.querySelector<HTMLInputElement>("#route-end-lat");
@@ -522,11 +528,71 @@ async function initialiseMap(): Promise<void> {
       setMapStatus(`Selected map point: ${event.latlng.lat.toFixed(5)}, ${event.latlng.lng.toFixed(5)}`);
     });
     renderMapMarkers();
+    await restoreMapOverlays();
+    renderSavedRouteList();
     if (activeMapPackageId) {
       const item = await getMapPackage(activeMapPackageId);
       if (item) { await mapHandle.setPackage(item); setMapAttribution(item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements."); }
     }
   } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not initialise the map."); }
+}
+async function restoreMapOverlays(): Promise<void> {
+  if (!mapHandle) return;
+  for (const record of storedMapOverlays) {
+    try {
+      const collection = record.format === "GPX" ? parseGpx(record.content) : parseKml(record.content);
+      const layer = L.geoJSON(collection as never, { pointToLayer: (_feature, latlng) => L.circleMarker(latlng, { radius: 6, color: "#9b8cff", fillColor: "#9b8cff", fillOpacity: .85 }), style: () => ({ color: "#9b8cff", weight: 3, fillOpacity: .12 }) });
+      if (record.visible) layer.addTo(mapHandle.map);
+      mapOverlayLayers.push({ id: record.id, name: record.name, layer });
+    } catch (error) { setMapStatus(error instanceof Error ? error.message : "A saved map overlay could not be restored."); }
+  }
+  renderMapOverlayList();
+}
+function renderSavedRouteList(): void {
+  const container = app?.querySelector<HTMLDivElement>("#saved-route-list");
+  if (!container) return;
+  container.replaceChildren();
+  for (const route of [...savedRoutes].sort((a,b) => b.createdAt-a.createdAt)) {
+    const row=document.createElement("div"); row.className="map-overlay-row";
+    const title=document.createElement("span"); title.textContent=route.name+" · "+route.coordinates.length+" points";
+    const load=document.createElement("button"); load.className="small-action"; load.textContent="Show";
+    load.addEventListener("click",()=>{ if (!mapHandle) return; if (routeLine) routeLine.remove(); routeLine=L.polyline(route.coordinates.map(([lon,lat])=>[lat,lon]),{color:"#8e7bff",weight:5}).addTo(mapHandle.map); mapHandle.map.fitBounds(routeLine.getBounds(),{padding:[28,28]}); });
+    const remove=document.createElement("button"); remove.className="small-action danger-action"; remove.textContent="Delete";
+    remove.addEventListener("click",async()=>{ await deleteSavedRoute(route.id); savedRoutes=savedRoutes.filter(item=>item.id!==route.id); renderSavedRouteList(); });
+    row.append(title,load,remove); container.append(row);
+  }
+  if (!savedRoutes.length) { const empty=document.createElement("p"); empty.className="helper-copy"; empty.textContent="No saved routes yet."; container.append(empty); }
+}
+function addManualRoutePoint(point: L.LatLng): void {
+  manualRoutePoints.push(point);
+  const coordinates=manualRoutePoints.map(item=>[item.lat,item.lng] as [number,number]);
+  manualRouteLine?.remove();
+  if (mapHandle && coordinates.length>1) manualRouteLine=L.polyline(coordinates,{color:"#ffbd69",weight:4,dashArray:"7 5"}).addTo(mapHandle.map);
+  const finish=app?.querySelector<HTMLButtonElement>('[data-action="finish-route"]');
+  const exportButton=app?.querySelector<HTMLButtonElement>('[data-action="export-route"]');
+  if (finish) finish.disabled=coordinates.length<2;
+  if (exportButton) exportButton.disabled=coordinates.length<2;
+  const result=app?.querySelector<HTMLElement>("#map-measurement-result");
+  if (result) result.textContent="Route points: "+coordinates.length+" · "+formatMapDistance(pathLengthMeters(coordinates.map(([lon,lat])=>[lon,lat])));
+}
+async function finishManualRoute(): Promise<void> {
+  if (manualRoutePoints.length<2) { setMapStatus("Add at least two points to create a route."); return; }
+  const name=window.prompt("Name this route","My route");
+  if (!name?.trim()) return;
+  const coordinates=manualRoutePoints.map(point=>[point.lng,point.lat] as [number,number]);
+  const route: SavedRoute={id:createDocumentId(),name:name.trim(),coordinates,createdAt:Date.now(),source:"manual",distanceMeters:pathLengthMeters(coordinates)};
+  await saveRoute(route); savedRoutes.push(route); renderSavedRouteList();
+  setMapStatus("Route saved locally: "+route.name);
+  manualRouteMode=false;
+  const draw=app?.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(draw) draw.disabled=false;
+  const finish=app?.querySelector<HTMLButtonElement>('[data-action="finish-route"]'); if(finish) finish.disabled=true;
+}
+function exportManualRoute(): void {
+  if(manualRoutePoints.length<2) return;
+  const points=manualRoutePoints.map(point=>'<trkpt lat="'+point.lat.toFixed(7)+'" lon="'+point.lng.toFixed(7)+'"></trkpt>').join("");
+  const xml='<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Project Astral" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Astral route</name><trkseg>'+points+'</trkseg></trk></gpx>';
+  const url=URL.createObjectURL(new Blob([xml],{type:"application/gpx+xml"}));
+  const link=document.createElement("a"); link.href=url; link.download="astral-route.gpx"; link.click(); URL.revokeObjectURL(url);
 }
 function renderMapOverlayList(): void {
   const container = app?.querySelector<HTMLDivElement>("#map-overlay-list");
@@ -536,11 +602,11 @@ function renderMapOverlayList(): void {
     const row = document.createElement("div"); row.className = "map-overlay-row";
     const label = document.createElement("label"); label.className = "map-overlay-label";
     const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = mapHandle?.map.hasLayer(item.layer) ?? false;
-    toggle.addEventListener("change", () => { if (!mapHandle) return; if (toggle.checked) item.layer.addTo(mapHandle.map); else item.layer.remove(); });
+    toggle.addEventListener("change", () => { if (!mapHandle) return; if (toggle.checked) item.layer.addTo(mapHandle.map); else item.layer.remove(); void updateMapOverlayVisibility(item.id, toggle.checked); });
     const name = document.createElement("span"); name.textContent = item.name;
     label.append(toggle, name);
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "small-action danger-action"; remove.textContent = "Remove";
-    remove.addEventListener("click", () => { item.layer.remove(); mapOverlayLayers = mapOverlayLayers.filter((layer) => layer.id !== item.id); renderMapOverlayList(); });
+    remove.addEventListener("click", () => { item.layer.remove(); mapOverlayLayers = mapOverlayLayers.filter((layer) => layer.id !== item.id); void deleteMapOverlay(item.id).then(() => { storedMapOverlays = storedMapOverlays.filter((entry) => entry.id !== item.id); }); renderMapOverlayList(); });
     row.append(label, remove); container.append(row);
   }
   if (!mapOverlayLayers.length) { const empty = document.createElement("p"); empty.className = "helper-copy"; empty.textContent = "No GPX/KML overlays imported."; container.append(empty); }
@@ -560,7 +626,10 @@ async function importMapOverlay(file: File): Promise<void> {
     }
   });
   layer.addTo(mapHandle.map);
-  mapOverlayLayers.push({ id: createDocumentId(), name: file.name, layer });
+  const record: StoredMapOverlay = { id: createDocumentId(), name: file.name, format: extension === "gpx" ? "GPX" : "KML", content: text, importedAt: Date.now(), visible: true, featureCount: collection.features.length };
+  await saveMapOverlay(record);
+  storedMapOverlays.push(record);
+  mapOverlayLayers.push({ id: record.id, name: file.name, layer });
   renderMapOverlayList();
   const bounds = layer.getBounds();
   if (bounds.isValid()) mapHandle.map.fitBounds(bounds.pad(0.12));
@@ -658,7 +727,10 @@ async function runGeocoderSearch(query: string): Promise<void> {
     }));
   } catch (error) { if (sequence === geoSearchSequence && statusElement) statusElement.textContent = error instanceof Error ? error.message : "Local search failed."; }
 }
-function bindMapEvents(): void {
+function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]')?.addEventListener("click", () => { manualRouteMode=true; manualRoutePoints=[]; manualRouteLine?.remove(); manualRouteLine=null; setMapMeasurementMode(null); setMapStatus("Route drawing enabled. Click at least two points on the map, then choose Finish route."); const b=app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(b) b.disabled=true; });
+  app!.querySelector<HTMLButtonElement>('[data-action="finish-route"]')?.addEventListener("click", () => { void finishManualRoute(); });
+  app!.querySelector<HTMLButtonElement>('[data-action="export-route"]')?.addEventListener("click", exportManualRoute);
+
 
   app!.querySelector<HTMLInputElement>("#map-overlay-input")?.addEventListener("change", async (event) => {
     const input = event.currentTarget as HTMLInputElement, file = input.files?.[0];
