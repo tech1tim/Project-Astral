@@ -18,8 +18,8 @@ export function analyseTrip(points:TrackPoint[]):TripAnalytics {
 }
 export function tripToCsv(trip:TripRecord):string {
  const quote=(v:string|number|null)=>'"'+String(v).replace(/"/g,'""')+'"';
- const header=["timestamp","latitude","longitude","elevation_m","accuracy_m","speed_mps"];
- const rows=trip.points.slice().sort((a,b)=>a.timestamp-b.timestamp).map(p=>[new Date(p.timestamp).toISOString(),p.latitude,p.longitude,p.elevationMeters??"",p.accuracy??"",p.speed??""].map(quote).join(","));
+ const header=["trip_name","timestamp","latitude","longitude","elevation_m","accuracy_m","speed_mps"];
+ const rows=trip.points.slice().sort((a,b)=>a.timestamp-b.timestamp).map(p=>[trip.name,new Date(p.timestamp).toISOString(),p.latitude,p.longitude,p.elevationMeters??"",p.accuracy??"",p.speed??""].map(quote).join(","));
  return [header.map(quote).join(","),...rows].join("\n");
 }
 export function tripToJson(trip:TripRecord):string{return JSON.stringify(trip,null,2);}
