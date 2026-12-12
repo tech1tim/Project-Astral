@@ -15,6 +15,7 @@ export interface OllamaChatOptions {
   messages: OllamaMessage[];
   signal?: AbortSignal;
   onToken?: (token: string) => void;
+  options?: { temperature?: number; num_predict?: number };
 }
 interface OllamaTagsResponse { models?: OllamaModel[] }
 interface OllamaChatChunk { message?: { content?: string }; done?: boolean; error?: string }
@@ -63,7 +64,7 @@ export async function streamOllamaChat(options: OllamaChatOptions): Promise<stri
       headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
       cache: "no-store",
       signal: options.signal,
-      body: JSON.stringify({ model: options.model, messages: options.messages, stream: true })
+      body: JSON.stringify({ model: options.model, messages: options.messages, stream: true, ...(options.options ? { options: options.options } : {}) })
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
