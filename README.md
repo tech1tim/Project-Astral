@@ -521,3 +521,12 @@ Manual routes are straight-line paths between clicked points; they are not snapp
 ### Routing and offline limitations
 
 Astral sends route requests only to the configured local OSRM-compatible endpoint. Standard OSRM installations commonly provide driving only; cycling and walking require a server configured with matching routing profiles and suitable OSM extracts. MBTiles map imagery is not a road graph and cannot calculate routes by itself. Offline navigation therefore requires both local map data and a separately installed local routing engine with the selected regional road graph. This stage displays route instructions but does not yet provide spoken guidance, automatic rerouting, turn alerts, or background navigation.
+
+
+## Stage 23 — GPS trip recording and history
+
+- Record GPS tracks while live GPS is active; fixes are accepted only when reported accuracy is 100 metres or better and movement since the previous accepted point is at least 5 metres.
+- Store trips locally in the map IndexedDB database (schema version 3), separately from route plans.
+- Review trip distance, elapsed time, average and maximum reported GPS speed; show tracks on the map or delete them.
+- Export timestamped GPX tracks for compatible mapping tools.
+- Recording requires geolocation permission and a secure context (HTTPS or localhost). Accuracy, speed availability and battery use vary by device. Trips with fewer than two accepted fixes are not saved. Tracks remain on this device and are not synchronized.
