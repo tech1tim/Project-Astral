@@ -551,3 +551,14 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 - Build a visit-density heat layer from locally recorded trip GPS samples. The heat layer is a simple grid aggregation of recorded points, not a prediction of popularity or a server-generated heatmap.
 - Replay a saved trip along its timestamped track with play/pause and a progress control. Replay uses recorded timestamps and does not simulate live GPS or provide turn-by-turn navigation.
 - No external geocoding or cloud service is used for POI imports, search, heat aggregation or replay. GeoJSON imports accept Point features only; polygon and line features are intentionally rejected.
+
+
+## Stage 26 — Geofencing, GPS Safety & Smart Alerts
+
+- Create local circular geofences centred on the current map view, with a configurable radius from 25 m to 50 km. Enable/disable and remove zones.
+- While live GPS is active, evaluate entry and exit transitions locally. A hysteresis band reduces repeated boundary alerts, and fixes with poor accuracy are ignored for zone transitions.
+- Keep a local safety alert history for zone entry/exit, weak GPS accuracy, GPS provider errors and implausible position jumps.
+- GPS quality is classified from the browser-provided horizontal accuracy estimate. The browser Geolocation API does not expose satellite count or raw GNSS diagnostics.
+- Optional browser notifications are requested only after the user explicitly enables them. In-app alert history remains available regardless of notification permission.
+- Geofencing and GPS signal monitoring run only while the app is open and live GPS tracking is active. Browsers may suspend background tabs; this is not a guaranteed background safety or emergency alert service.
+- Geofences and alerts are stored locally in IndexedDB schema version 5. No cloud tracking or location upload is introduced.
