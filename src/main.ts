@@ -610,7 +610,7 @@ function openTripReport(trip:TripRecord):void{
 function setMapLayerVisibility(key:"overlays"|"pois"|"geofences"|"heatmap"|"route",visible:boolean):void{
  mapLayerVisibility[key]=visible;try{localStorage.setItem("astral-layer-"+key,String(visible));}catch{/* optional setting */}
  if(!mapHandle){renderMapLayerManager();return;}
- if(key==="overlays")for(const item of mapOverlayLayers){if(visible)item.layer.addTo(mapHandle.map);else item.layer.remove();}
+ if(key==="overlays")for(const item of mapOverlayLayers){const individuallyVisible=storedMapOverlays.find(entry=>entry.id===item.id)?.visible??true;if(visible&&individuallyVisible)item.layer.addTo(mapHandle.map);else item.layer.remove();}
  if(key==="pois")for(const marker of poiMarkers){if(visible)marker.addTo(mapHandle.map);else marker.remove();}
  if(key==="geofences")for(const layer of geofenceLayers){if(visible)layer.addTo(mapHandle.map);else layer.remove();}
  if(key==="heatmap"){if(visible){if(!heatLayer)showTripHeatmap();else heatLayer.addTo(mapHandle.map);}else{heatLayer?.remove();}}
@@ -759,7 +759,7 @@ function renderMapOverlayList(): void {
     const row = document.createElement("div"); row.className = "map-overlay-row";
     const label = document.createElement("label"); label.className = "map-overlay-label";
     const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = (mapHandle?.map.hasLayer(item.layer) ?? false) && mapLayerVisibility.overlays;
-    toggle.addEventListener("change", () => { if (!mapHandle) return; if(toggle.checked&&!mapLayerVisibility.overlays)setMapLayerVisibility("overlays",true); if (toggle.checked) item.layer.addTo(mapHandle.map); else item.layer.remove(); void updateMapOverlayVisibility(item.id, toggle.checked); renderMapLayerManager(); });
+    toggle.addEventListener("change", () => { if (!mapHandle) return; if(toggle.checked&&!mapLayerVisibility.overlays)setMapLayerVisibility("overlays",true); if (toggle.checked) item.layer.addTo(mapHandle.map); else item.layer.remove(); void updateMapOverlayVisibility(item.id, toggle.checked).then(()=>{storedMapOverlays=storedMapOverlays.map(entry=>entry.id===item.id?{...entry,visible:toggle.checked}:entry);}); renderMapLayerManager(); });
     const name = document.createElement("span"); name.textContent = item.name;
     label.append(toggle, name);
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "small-action danger-action"; remove.textContent = "Remove";
