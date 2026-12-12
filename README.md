@@ -521,3 +521,16 @@ Manual routes are straight-line paths between clicked points; they are not snapp
 ### Routing and offline limitations
 
 Astral sends route requests only to the configured local OSRM-compatible endpoint. Standard OSRM installations commonly provide driving only; cycling and walking require a server configured with matching routing profiles and suitable OSM extracts. MBTiles map imagery is not a road graph and cannot calculate routes by itself. Offline navigation therefore requires both local map data and a separately installed local routing engine with the selected regional road graph. This stage displays route instructions but does not yet provide spoken guidance, automatic rerouting, turn alerts, or background navigation.
+
+
+## Navigation Assistant (Stage 22)
+
+- **Voice guidance:** uses the browser/device speech synthesis engine to announce the first maneuver and upcoming steps as GPS progress advances. Voice can be toggled off. Available voices and language depend on the operating system and browser.
+- **Live navigation mode:** starts the GPS watch, displays the current position, speed, heading when supplied by device sensors, and reported location accuracy.
+- **Off-route detection:** compares GPS position with nearby route geometry. When deviation exceeds approximately 60 metres, Astral requests a replacement route from the configured local routing server, with a 15-second retry cooldown.
+- **Full-screen map:** expands the map panel using the browser Fullscreen API.
+- GPS and device-orientation readings are best-effort and vary by hardware, browser permissions, and environment. Heading may be unavailable on desktop devices. Location access requires permission and a secure context (HTTPS or localhost).
+
+### Safety and limitations
+
+Voice prompts are informational and may be delayed, unavailable, or inaccurate. Always obey road signs and local traffic rules; do not operate the interface while driving. Off-route detection is based on distance to route geometry, not map-matched GPS. Automatic rerouting requires the local routing engine and matching profile to be running; if it is unavailable, Astral reports the failure and does not invent a route. Full-screen support depends on the host browser. Background navigation, persistent notifications, turn-by-turn voice timing calibrated to road speed, and guaranteed compass calibration are not provided.
