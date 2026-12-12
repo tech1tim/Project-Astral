@@ -759,7 +759,8 @@ function setNavigationMode(enabled: boolean): void {
   if (enabled) { speakNavigation("Navigation started. " + (lastCalculatedRoute?.steps[0]?.instruction || "Follow the route.")); const gpsButton = app?.querySelector<HTMLButtonElement>(`[data-action="toggle-live-gps"]`); if (gpsButton && gpsWatchId === null) gpsButton.click(); }
   else { window.speechSynthesis?.cancel(); navigationGpsMarker?.remove(); navigationGpsMarker = null; }
 }
-function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]')?.addEventListener("click", () => { manualRouteMode=true; manualRoutePoints=[]; manualRouteLine?.remove(); manualRouteLine=null; setMapMeasurementMode(null); setMapStatus("Route drawing enabled. Click at least two points on the map, then choose Finish route."); const b=app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(b) b.disabled=true; });
+function bindMapEvents(): void {
+  app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]')?.addEventListener("click", () => { manualRouteMode=true; manualRoutePoints=[]; manualRouteLine?.remove(); manualRouteLine=null; setMapMeasurementMode(null); setMapStatus("Route drawing enabled. Click at least two points on the map, then choose Finish route."); const b=app!.querySelector<HTMLButtonElement>('[data-action="draw-route"]'); if(b) b.disabled=true; });
   app!.querySelector<HTMLButtonElement>('[data-action="finish-route"]')?.addEventListener("click", () => { void finishManualRoute(); });
   app!.querySelector<HTMLButtonElement>('[data-action="export-route"]')?.addEventListener("click", exportManualRoute);
 
