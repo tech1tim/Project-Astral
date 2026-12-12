@@ -888,7 +888,9 @@ function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data
       if(navigationMode && mapHandle && lastCalculatedRoute){
         const here=L.latLng(position.coords.latitude,position.coords.longitude);
         if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
-        let nearest=Infinity; lastCalculatedRoute.coordinates.forEach(coordinate=>{const candidate=L.latLng(coordinate as L.LatLngExpression);nearest=Math.min(nearest,here.distanceTo(candidate));});
+        let nearest=Infinity,nearestIndex=0; lastCalculatedRoute.coordinates.forEach((coordinate,index)=>{const candidate=L.latLng(coordinate as L.LatLngExpression);const distance=here.distanceTo(candidate);if(distance<nearest){nearest=distance;nearestIndex=index;}});
+        let progress=0; for(let index=1;index<=nearestIndex;index++){const previous=L.latLng(lastCalculatedRoute.coordinates[index-1] as L.LatLngExpression);const current=L.latLng(lastCalculatedRoute.coordinates[index] as L.LatLngExpression);progress+=previous.distanceTo(current);}
+        let stepDistance=0; for(let index=0;index<lastCalculatedRoute.steps.length;index++){stepDistance+=lastCalculatedRoute.steps[index].distance;if(stepDistance>=progress+35 && index!==lastSpokenStep){lastSpokenStep=index;speakNavigation(lastCalculatedRoute.steps[index].instruction+" in "+Math.round(Math.max(0,stepDistance-progress))+" meters.");break;}}
         if(nearest>60 && Date.now()-lastRerouteAt>15000){
           lastRerouteAt=Date.now();
           const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
