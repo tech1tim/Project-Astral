@@ -291,8 +291,8 @@ function recommendedPerformanceProfile(snapshot: NativeSystemSnapshot | null): P
 function readChatHistory(): ChatEntry[] { try { const parsed: unknown = JSON.parse(localStorage.getItem("astral-local-ai-history") || "[]"); return Array.isArray(parsed) ? parsed.filter((item): item is ChatEntry => !!item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && typeof item.timestamp === "number").slice(-80) : []; } catch { return []; } }
 function saveChatHistory(): void { try { localStorage.setItem("astral-local-ai-history", JSON.stringify(chatHistory.slice(-80))); } catch { ollamaStatus = "Chat history could not be saved in browser storage."; } }
 function readTheme(): Theme {
-  try { return localStorage.getItem(STORAGE_THEME) === "light" ? "light" : "dark"; }
-  catch { return "dark"; }
+  try { return localStorage.getItem(STORAGE_THEME) === "dark" ? "dark" : "light"; }
+  catch { return "light"; }
 }
 function saveTheme(nextTheme: Theme): void {
   theme = nextTheme;
