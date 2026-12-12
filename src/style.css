@@ -118,3 +118,16 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .trip-tools label{cursor:pointer}
 #trip-activity-select{max-width:120px;padding:7px;border-radius:7px}
 #saved-trip-list .map-overlay-row input[type=checkbox]{flex:0 0 auto}
+
+/* Stage 25 — offline POI database and map intelligence */
+.poi-import-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.poi-import-tools input[type=file]{max-width:220px;font-size:12px}
+.poi-search-tools{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;margin:10px 0}
+.poi-search-tools input,.poi-search-tools select{min-width:0}
+.poi-results{display:grid;gap:6px;max-height:260px;overflow:auto}
+.poi-result{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--border-color,rgba(128,128,128,.2));border-radius:8px}
+.poi-result strong{display:block;font-size:13px}.poi-result small{display:block;color:var(--muted-text);font-size:11px}
+.poi-map-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.trip-replay-progress{width:100%;accent-color:var(--accent,#35b8a0)}
+.trip-replay-status{font-size:12px;color:var(--muted-text)}
+@media(max-width:600px){.poi-search-tools{grid-template-columns:1fr 90px}.poi-search-tools button{grid-column:1/-1}}
