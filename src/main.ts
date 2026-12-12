@@ -128,7 +128,6 @@ let lastGpsFix: GeoFix | null = null;
 const safetyAlertThrottle = new Map<string, number>();
 let browserNotificationsEnabled = readLocalSetting("astral-safety-notifications","false")==="true";
 let heatLayer: L.LayerGroup | null = null;
-let heatLayerVisible = false;
 let replayTimer: number | null = null;
 let replayMarker: L.CircleMarker | null = null;
 let replayTripId: string | null = null;
@@ -614,7 +613,7 @@ function setMapLayerVisibility(key:"overlays"|"pois"|"geofences"|"heatmap"|"rout
  if(key==="overlays")for(const item of mapOverlayLayers){if(visible)item.layer.addTo(mapHandle.map);else item.layer.remove();}
  if(key==="pois")for(const marker of poiMarkers){if(visible)marker.addTo(mapHandle.map);else marker.remove();}
  if(key==="geofences")for(const layer of geofenceLayers){if(visible)layer.addTo(mapHandle.map);else layer.remove();}
- if(key==="heatmap"){if(visible){if(!heatLayer)showTripHeatmap();else heatLayer.addTo(mapHandle.map);heatLayerVisible=true;}else{heatLayer?.remove();heatLayerVisible=false;}}
+ if(key==="heatmap"){if(visible){if(!heatLayer)showTripHeatmap();else heatLayer.addTo(mapHandle.map);}else{heatLayer?.remove();}}
  if(key==="route"){if(routeLine){if(visible)routeLine.addTo(mapHandle.map);else routeLine.remove();}if(navigationGpsMarker){if(visible)navigationGpsMarker.addTo(mapHandle.map);else navigationGpsMarker.remove();}}
  renderMapLayerManager();renderMapOverlayList();
 }
@@ -680,7 +679,7 @@ function renderPOIMarkers():void{
 }
 function showTripHeatmap():void{
  if(!mapHandle)return;if(heatLayer){mapHandle.map.removeLayer(heatLayer);heatLayer=null;heatLayerVisible=false;}
- const cells=buildTripHeatmap(savedTrips.flatMap(t=>t.points));heatLayer=L.layerGroup(cells.map(cell=>L.circle([cell.latitude,cell.longitude],{radius:55+cell.intensity*110,stroke:false,fillColor:"#e15b42",fillOpacity:.12+cell.intensity*.48})));if(mapLayerVisibility.heatmap)heatLayer.addTo(mapHandle.map);heatLayerVisible=mapLayerVisibility.heatmap;renderMapLayerManager();setMapStatus("Activity heatmap: "+cells.length+" GPS density cells from "+savedTrips.length+" trips.");
+ const cells=buildTripHeatmap(savedTrips.flatMap(t=>t.points));heatLayer=L.layerGroup(cells.map(cell=>L.circle([cell.latitude,cell.longitude],{radius:55+cell.intensity*110,stroke:false,fillColor:"#e15b42",fillOpacity:.12+cell.intensity*.48})));if(mapLayerVisibility.heatmap)heatLayer.addTo(mapHandle.map);renderMapLayerManager();setMapStatus("Activity heatmap: "+cells.length+" GPS density cells from "+savedTrips.length+" trips.");
 }
 function toggleTripReplay(trip:TripRecord):void{
  if(replayTimer!==null){window.clearInterval(replayTimer);replayTimer=null;}
