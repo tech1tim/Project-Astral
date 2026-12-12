@@ -27,12 +27,18 @@ jobs:
       - name: Build
         run: npm run build
 
-  native-rust-check:
-    name: Native Tauri check (${{ matrix.os }})
+  native-desktop-build:
+    name: Desktop installer (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-24.04
+            bundle: deb
+          - os: windows-latest
+            bundle: msi
+          - os: macos-latest
+            bundle: dmg
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
@@ -46,11 +52,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Build frontend for Tauri context
-        run: |
-          npm install
-          npm run build
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Unit tests
+        run: npm test
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Check Rust backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Generate platform icon assets
+        run: npm run tauri icon src-tauri/icons/icon.png
+      - name: Build native desktop installer
+        run: npm run tauri build -- --bundles ${{ matrix.bundle }}
