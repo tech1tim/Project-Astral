@@ -106,3 +106,15 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 /* Stage 23 — GPS trip recording and history */
 [data-action="toggle-trip-recording"]{border-color:var(--accent)}
 #saved-trip-list .map-overlay-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* Stage 24 — trip analytics */
+.trip-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#trip-gpx-input{max-width:210px;font-size:12px}
+.trip-analytics-summary,.trip-calendar,.trip-comparison{padding:10px 0;border-top:1px solid var(--border-color,rgba(128,128,128,.2));margin-top:10px}
+.trip-analytics-summary p,.trip-comparison p{margin:4px 0;font-size:13px}
+.trip-speed-chart{width:100%;max-height:110px;overflow:visible;color:var(--accent,#35b8a0)}
+.trip-calendar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+.trip-calendar-day{padding:4px 8px;border-radius:6px;background:var(--surface-muted,rgba(128,128,128,.12))}
+.trip-tools label{cursor:pointer}
+#trip-activity-select{max-width:120px;padding:7px;border-radius:7px}
+#saved-trip-list .map-overlay-row input[type=checkbox]{flex:0 0 auto}
