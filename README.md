@@ -482,3 +482,17 @@ Stage 18 expands the optional Ollama integration with local workflow controls:
 - Existing local document context, semantic retrieval fallback, streaming output and stop-generation controls remain available.
 
 Models must be installed separately and support Ollama chat options. Actual output length and quality depend on the selected model. Exported conversations may contain private prompts and answers; store and share them carefully.
+
+ 
+## Advanced Offline Maps (Stage 19)
+
+Stage 19 adds user-imported map overlays and on-map measurement tools:
+
+- Import GPX waypoints, routes and track segments.
+- Import KML Point, LineString and Polygon placemarks.
+- Toggle each imported overlay on/off or remove it without changing the source file.
+- Measure straight-line path distance and approximate polygon area by clicking map points.
+- Measurement helpers use geographic coordinates and display metres/kilometres and square metres/square kilometres.
+- GPX/KML parsing is local in the browser; imports are limited to 25 MB and are not uploaded.
+
+The imported overlays and measurements are currently session-only; they are not written into the persistent map database. Measurements are geographic approximations and do not follow roads or account for terrain. Existing offline raster MBTiles and optional local OSRM routing remain separate. Vector PBF MBTiles and PMTiles still need a dedicated vector tile renderer and style pipeline and are not supported by this stage.
