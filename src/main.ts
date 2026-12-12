@@ -678,7 +678,7 @@ function renderPOIMarkers():void{
  if(!mapHandle)return;poiMarkers.forEach(marker=>marker.remove());poiMarkers=[];for(const poi of offlinePOIs){const marker=L.circleMarker([poi.latitude,poi.longitude],{radius:5,color:"#f0a64a",fillColor:"#f0a64a",fillOpacity:.9,weight:1}).bindPopup("<strong>"+escapeHtml(poi.name)+"</strong><br>"+escapeHtml(poi.category));if(mapLayerVisibility.pois)marker.addTo(mapHandle.map);poiMarkers.push(marker);}renderMapLayerManager();
 }
 function showTripHeatmap():void{
- if(!mapHandle)return;if(heatLayer){mapHandle.map.removeLayer(heatLayer);heatLayer=null;heatLayerVisible=false;}
+ if(!mapHandle)return;if(heatLayer){mapHandle.map.removeLayer(heatLayer);heatLayer=null;}
  const cells=buildTripHeatmap(savedTrips.flatMap(t=>t.points));heatLayer=L.layerGroup(cells.map(cell=>L.circle([cell.latitude,cell.longitude],{radius:55+cell.intensity*110,stroke:false,fillColor:"#e15b42",fillOpacity:.12+cell.intensity*.48})));if(mapLayerVisibility.heatmap)heatLayer.addTo(mapHandle.map);renderMapLayerManager();setMapStatus("Activity heatmap: "+cells.length+" GPS density cells from "+savedTrips.length+" trips.");
 }
 function toggleTripReplay(trip:TripRecord):void{
