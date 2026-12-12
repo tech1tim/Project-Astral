@@ -587,7 +587,7 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 
 ### Desktop compatibility and build verification
 - Project Astral uses Tauri 2 and a shared TypeScript frontend on Linux, Windows and macOS.
-- CI builds a native installer for each runner: Debian package and AppImage on Linux, MSI on Windows and DMG on macOS. Platform icons are generated from the checked-in 512×512 PNG before packaging.
+- CI builds a native installer for each runner: Debian package and AppImage on Linux, MSI on Windows and DMG on macOS. Platform icons are generated from the checked-in SVG source before packaging. Running `npm run tauri build` also regenerates platform icons automatically.
 - Linux desktop builds require the WebKitGTK 4.1 and GTK/AppIndicator development packages installed by CI. Linux users installing from source need equivalent packages for their distribution.
 - GPS access depends on the host OS/browser location permission and an available location provider. Linux may require GeoClue; the application cannot emulate missing hardware or OS location services.
 - Local routing still requires a running OSRM-compatible service. Offline map imagery and offline place search remain separate datasets.
