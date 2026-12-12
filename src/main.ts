@@ -15,7 +15,6 @@ import { parsePOIDataset, findNearbyPOIs, buildTripHeatmap } from "./map-intelli
 import { evaluateGeofence, classifyGpsAccuracy, detectGpsJump, validateGeofence, type GeoFix } from "./geofencing";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
-import { parseKnowledgeFile } from "./content-parser";
 import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
 import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
 import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
@@ -1631,6 +1630,7 @@ async function importFiles(files: FileList | File[]): Promise<void> {
     try {
       const digest = await calculateFileSha256(file);
       recordSecurityEvent("File integrity digest calculated", file.name + " · SHA-256 " + digest);
+      const { parseKnowledgeFile } = await import("./content-parser");
       const parsed = await parseKnowledgeFile(file);
       const record: KnowledgeDocument = {
         id: createDocumentId(), name: file.name, extension: parsed.extension,
