@@ -8,7 +8,7 @@ export interface MapPackage {
 }
 export interface StoredMapOverlay { id: string; name: string; format: "GPX" | "KML"; content: string; importedAt: number; visible: boolean; featureCount: number; }
 export interface SavedRoute { id: string; name: string; coordinates: [number, number][]; createdAt: number; source: "manual" | "osrm"; distanceMeters?: number; durationSeconds?: number; }
-export interface TrackPoint { longitude: number; latitude: number; timestamp: number; accuracy: number; speed: number | null; elevationMeters?: number; }
+export interface TrackPoint { longitude: number; latitude: number; timestamp: number; accuracy: number | null; speed: number | null; elevationMeters?: number; }
 export interface TripRecord { id: string; name: string; startedAt: number; endedAt: number; points: TrackPoint[]; distanceMeters: number; durationSeconds: number; movingSeconds: number; averageSpeedKmh: number; maxSpeedKmh: number; activityType?: "Walking" | "Cycling" | "Driving" | "Hiking"; }
 export interface SavedPlace {
   id: string;

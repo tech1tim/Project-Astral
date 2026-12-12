@@ -43,8 +43,8 @@ function scoreDocument(document: KnowledgeDocument, query: ParsedQuery): number 
   if (query.terms.some((term) => !allText.includes(term))) return null;
   let score = 0;
   for (const term of query.terms) {
-    score += title === term ? 18 : title.startsWith(term) ? 12 : title.includes(term) ? 9 : 0;
-    score += Math.min(occurrences(body, term), 8) * 2;
+    score += title === term ? 24 : title.includes(term) ? 18 : title.startsWith(term) ? 16 : 0;
+    score += Math.min(occurrences(body, term), 8);
     score += tags.some((tag) => tag === term) ? 7 : tags.some((tag) => tag.includes(term)) ? 4 : 0;
     if (collection.includes(term)) score += 3;
   }
