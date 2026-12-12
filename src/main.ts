@@ -4,6 +4,7 @@ import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type 
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, validateLocalService } from "./offline-maps";
+import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
@@ -108,6 +109,10 @@ let geoSearchResults: GeoPlace[] = [];
 let geoSearchSequence = 0;
 let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
 let geoResultMarker: L.Marker | null = null;
+let mapOverlayLayers: Array<{ id: string; name: string; layer: L.GeoJSON }> = [];
+let mapMeasurementMode: "distance" | "area" | null = null;
+let mapMeasurementPoints: L.LatLng[] = [];
+let mapMeasurementLayer: L.LayerGroup | null = null;
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 type SecurityProfile = { salt: string; verifier: string; idleMinutes: number };
@@ -480,7 +485,10 @@ function renderMapsPage(): string {
       <div class="map-package-controls"><label class="map-file-button">＋ Import MBTiles<input id="mbtiles-input" type="file" accept=".mbtiles,application/octet-stream" /></label><select id="map-package-select" ${mapPackages.length ? "" : "disabled"}><option value="">Online OpenStreetMap</option>${packageOptions}</select><button class="small-action" data-action="load-map-package" ${mapBusy ? "disabled" : ""}>Load offline</button><button class="small-action danger-action" data-action="delete-map-package" ${activeMapPackageId ? "" : "disabled"}>Delete</button></div>
       <p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
     </section>
-    <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div><div class="map-attribution-note" id="map-attribution-note">Online layer © OpenStreetMap contributors · offline layer uses your imported MBTiles data.</div></section>
+    <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div>
+      <div class="map-advanced-tools"><label class="map-file-button">＋ Import GPX / KML<input id="map-overlay-input" type="file" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml" /></label><button class="small-action" data-action="measure-distance">Measure distance</button><button class="small-action" data-action="measure-area">Measure area</button><button class="small-action" data-action="clear-measurement" disabled>Clear measurement</button><span id="map-measurement-result" class="geocoder-count">Select a measurement tool, then click map points.</span></div>
+      <div id="map-overlay-list" class="map-overlay-list" aria-live="polite"></div>
+      <div class="map-attribution-note" id="map-attribution-note">Online layer © OpenStreetMap contributors · offline layer uses your imported MBTiles data.</div></section>
     <section class="panel geocoder-panel"><div class="panel-heading"><div><h3>Offline place & address search</h3><p>Search a local gazetteer imported from CSV, JSON or GeoJSON. No remote geocoding request is made.</p></div><span class="status-tag">OFFLINE SEARCH</span></div>
       <div class="geocoder-import-row"><label class="map-file-button">＋ Import place dataset<input id="geocoder-file-input" type="file" accept=".csv,.json,.geojson,text/csv,application/json,application/geo+json" /></label><span id="geocoder-count" class="geocoder-count">${geoPlaceCount.toLocaleString()} local places</span></div>
       <label class="field-label" for="geocoder-search">Find a place, street or address</label><input id="geocoder-search" class="map-text-input" type="search" placeholder="Search names, categories or address text…" autocomplete="off" />
@@ -518,6 +526,73 @@ async function initialiseMap(): Promise<void> {
       if (item) { await mapHandle.setPackage(item); setMapAttribution(item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements."); }
     }
   } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not initialise the map."); }
+}
+function renderMapOverlayList(): void {
+  const container = app?.querySelector<HTMLDivElement>("#map-overlay-list");
+  if (!container) return;
+  container.replaceChildren();
+  for (const item of mapOverlayLayers) {
+    const row = document.createElement("div"); row.className = "map-overlay-row";
+    const label = document.createElement("label"); label.className = "map-overlay-label";
+    const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = mapHandle?.map.hasLayer(item.layer) ?? false;
+    toggle.addEventListener("change", () => { if (!mapHandle) return; if (toggle.checked) item.layer.addTo(mapHandle.map); else item.layer.remove(); });
+    const name = document.createElement("span"); name.textContent = item.name;
+    label.append(toggle, name);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "small-action danger-action"; remove.textContent = "Remove";
+    remove.addEventListener("click", () => { item.layer.remove(); mapOverlayLayers = mapOverlayLayers.filter((layer) => layer.id !== item.id); renderMapOverlayList(); });
+    row.append(label, remove); container.append(row);
+  }
+  if (!mapOverlayLayers.length) { const empty = document.createElement("p"); empty.className = "helper-copy"; empty.textContent = "No GPX/KML overlays imported."; container.append(empty); }
+}
+async function importMapOverlay(file: File): Promise<void> {
+  const extension = file.name.toLowerCase().split(".").pop();
+  if (extension !== "gpx" && extension !== "kml") throw new Error("Choose a .gpx or .kml file.");
+  const text = await file.text();
+  const collection = extension === "gpx" ? parseGpx(text) : parseKml(text);
+  if (!mapHandle) throw new Error("The map is not ready yet.");
+  const layer = L.geoJSON(collection as never, {
+    pointToLayer: (_feature, latlng) => L.circleMarker(latlng, { radius: 6, color: "#9b8cff", fillColor: "#9b8cff", fillOpacity: 0.85, weight: 2 }),
+    style: () => ({ color: "#9b8cff", weight: 3, opacity: 0.9, fillColor: "#9b8cff", fillOpacity: 0.12 }),
+    onEachFeature: (feature, featureLayer) => {
+      const name = typeof feature.properties?.name === "string" ? feature.properties.name : "Map feature";
+      featureLayer.bindPopup(name.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char));
+    }
+  });
+  layer.addTo(mapHandle.map);
+  mapOverlayLayers.push({ id: createDocumentId(), name: file.name, layer });
+  renderMapOverlayList();
+  const bounds = layer.getBounds();
+  if (bounds.isValid()) mapHandle.map.fitBounds(bounds.pad(0.12));
+  setMapStatus(`Imported ${collection.features.length} GPX/KML features from ${file.name}.`);
+}
+function setMapMeasurementMode(mode: "distance" | "area" | null): void {
+  mapMeasurementMode = mode; mapMeasurementPoints = [];
+  mapMeasurementLayer?.remove(); mapMeasurementLayer = L.layerGroup();
+  if (mapHandle && mode) mapMeasurementLayer.addTo(mapHandle.map);
+  const result = app?.querySelector<HTMLElement>("#map-measurement-result");
+  if (result) result.textContent = mode ? `Click map points to measure ${mode}. Double-click is not required; use Clear when finished.` : "Select a measurement tool, then click map points.";
+  const clear = app?.querySelector<HTMLButtonElement>('[data-action="clear-measurement"]');
+  if (clear) clear.disabled = true;
+  setMapStatus(mode ? `Measurement mode: ${mode}. Click points on the map.` : "Map measurement cleared.");
+}
+function addMapMeasurementPoint(point: L.LatLng): void {
+  if (!mapHandle || !mapMeasurementLayer || !mapMeasurementMode) return;
+  mapMeasurementPoints.push(point);
+  mapMeasurementLayer.clearLayers();
+  mapMeasurementPoints.forEach((item) => L.circleMarker(item, { radius: 4, color: "#ffbd69", fillColor: "#ffbd69", fillOpacity: 1 }).addTo(mapMeasurementLayer!));
+  const coordinates = mapMeasurementPoints.map((item) => [item.lng, item.lat] as [number, number]);
+  let value = "";
+  if (mapMeasurementMode === "distance") {
+    if (mapMeasurementPoints.length > 1) L.polyline(mapMeasurementPoints, { color: "#ffbd69", weight: 3, dashArray: "6 5" }).addTo(mapMeasurementLayer);
+    value = `Distance: ${formatMapDistance(pathLengthMeters(coordinates))}`;
+  } else {
+    if (mapMeasurementPoints.length > 1) L.polygon(mapMeasurementPoints, { color: "#ffbd69", weight: 2, fillOpacity: 0.15 }).addTo(mapMeasurementLayer);
+    value = mapMeasurementPoints.length >= 3 ? `Area: ${formatMapArea(polygonAreaSquareMeters(coordinates))}` : "Add at least 3 points to calculate area.";
+  }
+  const result = app?.querySelector<HTMLElement>("#map-measurement-result");
+  if (result) result.textContent = value;
+  const clear = app?.querySelector<HTMLButtonElement>('[data-action="clear-measurement"]');
+  if (clear) clear.disabled = false;
 }
 function setMapAttribution(value: string): void {
   const note = app!.querySelector<HTMLDivElement>("#map-attribution-note");
@@ -583,6 +658,18 @@ async function runGeocoderSearch(query: string): Promise<void> {
   } catch (error) { if (sequence === geoSearchSequence && statusElement) statusElement.textContent = error instanceof Error ? error.message : "Local search failed."; }
 }
 function bindMapEvents(): void {
+
+  app!.querySelector<HTMLInputElement>("#map-overlay-input")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget as HTMLInputElement, file = input.files?.[0];
+    if (!file) return;
+    try { await importMapOverlay(file); }
+    catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not import this GPX/KML file."); }
+    finally { input.value = ""; }
+  });
+  app!.querySelector<HTMLButtonElement>('[data-action="measure-distance"]')?.addEventListener("click", () => setMapMeasurementMode("distance"));
+  app!.querySelector<HTMLButtonElement>('[data-action="measure-area"]')?.addEventListener("click", () => setMapMeasurementMode("area"));
+  app!.querySelector<HTMLButtonElement>('[data-action="clear-measurement"]')?.addEventListener("click", () => setMapMeasurementMode(null));
+
   app!.querySelector<HTMLInputElement>("#geocoder-file-input")?.addEventListener("change", async (event) => {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
