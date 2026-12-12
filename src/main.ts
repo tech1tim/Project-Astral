@@ -528,6 +528,8 @@ async function initialiseMap(): Promise<void> {
       setMapStatus(`Selected map point: ${event.latlng.lat.toFixed(5)}, ${event.latlng.lng.toFixed(5)}`);
     });
     renderMapMarkers();
+    await restoreMapOverlays();
+    renderSavedRouteList();
     if (activeMapPackageId) {
       const item = await getMapPackage(activeMapPackageId);
       if (item) { await mapHandle.setPackage(item); setMapAttribution(item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements."); }
@@ -624,7 +626,10 @@ async function importMapOverlay(file: File): Promise<void> {
     }
   });
   layer.addTo(mapHandle.map);
-  mapOverlayLayers.push({ id: createDocumentId(), name: file.name, layer });
+  const record: StoredMapOverlay = { id: createDocumentId(), name: file.name, format: extension === "gpx" ? "GPX" : "KML", content: text, importedAt: Date.now(), visible: true, featureCount: collection.features.length };
+  await saveMapOverlay(record);
+  storedMapOverlays.push(record);
+  mapOverlayLayers.push({ id: record.id, name: file.name, layer });
   renderMapOverlayList();
   const bounds = layer.getBounds();
   if (bounds.isValid()) mapHandle.map.fitBounds(bounds.pad(0.12));
