@@ -19,7 +19,7 @@ export default defineConfig({
           if (id.includes("/pdfjs-dist/")) return "pdf-engine";
           if (id.includes("/leaflet/")) return "map-engine";
           if (id.includes("/sql.js/")) return "offline-sql";
-          if (id.includes("/mammoth/") || id.includes("/jszip/")) return "document-import";
+          if (id.includes("/mammoth/")) return "mammoth-parser";
           return "vendor";
         }
       }

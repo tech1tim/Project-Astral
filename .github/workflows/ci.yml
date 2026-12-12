@@ -25,7 +25,7 @@ jobs:
       - name: Audit dependency tree (report only)
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities ?? {}; console.log('npm audit summary:', JSON.stringify(v));"
+          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities ?? {}; console.log('npm audit summary:', JSON.stringify(v)); for (const [name, item] of Object.entries(a.vulnerabilities ?? {})) console.log('npm advisory:', name, item.severity, item.isDirect ? 'direct' : 'transitive', 'fixAvailable=' + JSON.stringify(item.fixAvailable));"
       - name: Upload dependency audit report
         if: always()
         uses: actions/upload-artifact@v4
