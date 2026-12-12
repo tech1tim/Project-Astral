@@ -89,3 +89,9 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .map-overlay-label input{accent-color:var(--accent)}
 .map-overlay-label span{overflow-wrap:anywhere}
 @media(max-width:620px){.map-advanced-tools{align-items:stretch}.map-advanced-tools .small-action,.map-advanced-tools .map-file-button{flex:1 1 auto;justify-content:center}.map-overlay-row{align-items:flex-start}}
+
+/* Stage 20 — route history and route authoring */
+.map-overlay-row{gap:10px}
+.map-overlay-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.map-advanced-tools [data-action="finish-route"],.map-advanced-tools [data-action="export-route"]{border-color:var(--accent)}
+.map-advanced-tools button:disabled{opacity:.45;cursor:not-allowed}
