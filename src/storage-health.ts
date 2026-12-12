@@ -6,6 +6,22 @@ export interface StorageHealth {
   persistSupported: boolean;
 }
 
+export interface StorageEstimateInput {
+  usage?: number;
+  quota?: number;
+}
+
+export function normaliseStorageEstimate(estimate: StorageEstimateInput): StorageEstimateInput {
+  const result: StorageEstimateInput = {};
+  if (typeof estimate.usage === "number" && Number.isFinite(estimate.usage) && estimate.usage >= 0) {
+    result.usage = estimate.usage;
+  }
+  if (typeof estimate.quota === "number" && Number.isFinite(estimate.quota) && estimate.quota > 0) {
+    result.quota = estimate.quota;
+  }
+  return result;
+}
+
 function getStorageManager(): StorageManager | undefined {
   if (typeof navigator === "undefined") return undefined;
   return navigator.storage;
@@ -26,8 +42,7 @@ export async function readStorageHealth(): Promise<StorageHealth> {
   ]);
 
   if (estimateResult.status === "fulfilled") {
-    health.usage = estimateResult.value.usage;
-    health.quota = estimateResult.value.quota;
+    Object.assign(health, normaliseStorageEstimate(estimateResult.value));
   }
   if (persistedResult.status === "fulfilled" && typeof persistedResult.value === "boolean") {
     health.persisted = persistedResult.value;
@@ -38,9 +53,16 @@ export async function readStorageHealth(): Promise<StorageHealth> {
 export async function requestPersistentStorage(): Promise<StorageHealth> {
   const storage = getStorageManager();
   if (!storage || typeof storage.persist !== "function") return readStorageHealth();
-  const granted = await storage.persist();
-  const health = await readStorageHealth();
-  return { ...health, persisted: granted };
+
+  try {
+    const granted = await storage.persist();
+    const health = await readStorageHealth();
+    return { ...health, persisted: granted };
+  } catch {
+    // Browser policy, permissions or an unavailable storage backend may reject the request.
+    // Preserve the diagnostic snapshot instead of failing the Settings view.
+    return readStorageHealth();
+  }
 }
 
 export function formatStorageBytes(value: number | undefined): string {
