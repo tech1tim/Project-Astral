@@ -379,6 +379,17 @@ Stage 16 strengthens release confidence for the browser and desktop application:
 
 A successful platform compile check is not the same as launching and manually testing the native GUI on physical devices. This workflow does not yet produce signed installers, certify every webview version, or replace hands-on testing of maps, local Ollama, file access, permissions and backup/restore on each operating system. Those remain release-readiness tasks.
 
+## Advanced Knowledge Search (Stage 17)
+
+Stage 17 improves local document discovery without adding a server or external dependency:
+
+- Relevance-ranked results prioritize document titles, then body text and metadata.
+- Quoted exact phrases, excluded terms (for example, `-draft`) and metadata filters are supported: `tag:research`, `collection:books` and `type:pdf`.
+- Search is case-insensitive, Unicode-aware and local. An empty query keeps the newest documents first.
+- Operators can be combined; all positive terms and filters must match.
+
+Search uses text extracted during import. It does not add OCR for scanned documents and does not upload or modify stored files.
+
 ## Technology
 
 - TypeScript and Vite for the web application.
