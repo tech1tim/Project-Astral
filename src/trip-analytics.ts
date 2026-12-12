@@ -36,7 +36,7 @@ export function parseGpxTrip(content:string,id:string,activityType:ActivityType)
   const elevationText=el.getElementsByTagNameNS("*","ele")[0]?.textContent??"";
   const elevationMeters=elevationText.trim()?Number(elevationText):undefined;
   if(elevationMeters!==undefined&&!Number.isFinite(elevationMeters))throw new Error("GPX contains an invalid elevation value.");
-  return {latitude,longitude,timestamp,accuracy:0,speed:null,...(elevationMeters===undefined?{}:{elevationMeters})};
+  return {latitude,longitude,timestamp,accuracy:null,speed:null,...(elevationMeters===undefined?{}:{elevationMeters})};
  });
  if(points.length<2)throw new Error("GPX must contain at least two timestamped track points.");
  points.sort((a,b)=>a.timestamp-b.timestamp);

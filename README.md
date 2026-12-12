@@ -541,3 +541,13 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 - Preserve elevation values in GPX exports and calculate cumulative ascent/descent only when elevation samples are available. Missing elevation is shown as unavailable rather than estimated.
 - Detect stops from consecutive low-speed GPS samples lasting at least two minutes. Stop detection depends on speed samples being supplied by the device or GPX source.
 - All history remains in local IndexedDB. No cloud sync or external analytics service is used.
+
+
+## Stage 25 — Advanced GPS & Map Intelligence
+
+- Import offline points of interest from GeoJSON Point FeatureCollections or CSV files with name, latitude, and longitude columns. Optional category and description fields are supported.
+- Store POIs in the local IndexedDB map database (schema version 4). Search imported places by name/category/description and distance from a chosen map center; results work without an internet connection.
+- Display imported POIs on the map and remove individual entries or clear the local POI dataset.
+- Build a visit-density heat layer from locally recorded trip GPS samples. The heat layer is a simple grid aggregation of recorded points, not a prediction of popularity or a server-generated heatmap.
+- Replay a saved trip along its timestamped track with play/pause and a progress control. Replay uses recorded timestamps and does not simulate live GPS or provide turn-by-turn navigation.
+- No external geocoding or cloud service is used for POI imports, search, heat aggregation or replay. GeoJSON imports accept Point features only; polygon and line features are intentionally rejected.
