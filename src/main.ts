@@ -533,6 +533,7 @@ async function refreshMapData(): Promise<void> {
   try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes, savedTrips, offlinePOIs] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes(), getSavedTrips(), getOfflinePOIs()]); }
   catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
   renderOfflinePOIs();
+  renderPOIMarkers();
 }
 async function initialiseMap(): Promise<void> {
   const container = app!.querySelector<HTMLDivElement>("#astral-map");
