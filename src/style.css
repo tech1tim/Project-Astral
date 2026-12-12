@@ -74,3 +74,7 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .security-lock-card input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
 .security-lock-card small{font-size:10px;line-height:1.5;color:var(--subtext)}
 .security-error{min-height:16px;margin:0;color:var(--danger,#c44);font-size:11px}
+
+/* Stage 18 — advanced local AI controls */
+.ollama-generation-settings{display:grid;grid-template-columns:minmax(130px,1fr) minmax(170px,1fr);gap:8px 14px;align-items:center;margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.ollama-generation-settings .field-label{margin:0;font-size:10px}.ollama-generation-settings input[type=range]{width:100%;accent-color:var(--accent)}.ollama-generation-settings select{width:100%;min-width:0;height:34px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--text);padding:6px 8px;font-size:10px}.ollama-generation-settings .helper-copy{grid-column:1/-1;margin:0}.ai-prompt-presets{display:flex;gap:7px;flex-wrap:wrap;padding:12px 18px 0}.ai-prompt-presets .small-action{font-size:9px}@media(max-width:620px){.ollama-generation-settings{grid-template-columns:1fr}.ollama-generation-settings .helper-copy{grid-column:auto}.ai-prompt-presets{padding:10px 12px 0}}

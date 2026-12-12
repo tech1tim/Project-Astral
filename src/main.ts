@@ -7,6 +7,7 @@ import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHan
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, type MapPackage, type SavedPlace } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
+import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
 import { parseKnowledgeFile } from "./content-parser";
 import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
 import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
@@ -92,6 +93,7 @@ let useKnowledgeContext = true;
 let chatAbortController: AbortController | null = null;
 type ChatEntry = { role: "user" | "assistant"; content: string; timestamp: number };
 let chatHistory: ChatEntry[] = readChatHistory();
+let localAISettings: LocalAISettings = (() => { try { return readLocalAISettings(localStorage); } catch { return normalizeLocalAISettings(undefined); } })();
 let mapHandle: OfflineMapHandle | null = null;
 let mapPackages: MapPackage[] = [];
 let savedPlaces: SavedPlace[] = [];
@@ -699,11 +701,11 @@ function renderAssistantPage(): string {
     <section class="panel ollama-connection"><div class="panel-heading"><div><h3>Ollama connection</h3><p>Ollama must be installed and running locally. Astral does not download models automatically.</p></div><span class="ollama-status"><i class="status-dot ${ollamaModels.length ? "" : "muted-dot"}"></i>${escapeHtml(ollamaStatus)}</span></div>
       <label class="field-label" for="ollama-url">Local Ollama address</label><div class="ollama-connect-row"><input id="ollama-url" type="url" value="${escapeHtml(ollamaBaseUrl)}" placeholder="http://127.0.0.1:11434" /><button class="primary-button" data-action="connect-ollama" ${ollamaBusy ? "disabled" : ""}>${ollamaBusy ? "Connecting…" : "Connect & load models"}</button></div>
       <div class="ollama-model-row"><label class="field-label" for="ollama-model">Installed model</label><select id="ollama-model" ${ollamaModels.length ? "" : "disabled"}><option value="">Select a model…</option>${modelOptions}</select><button class="small-action" data-action="refresh-models" ${ollamaBusy ? "disabled" : ""}>↻ Refresh</button></div>
-      <p class="helper-copy">Local browser access may require Ollama CORS configuration. Set <code>OLLAMA_ORIGINS</code> to the exact Astral origin (for example <code>http://localhost:1420</code>) before starting Ollama. Do not expose the Ollama port to untrusted networks.</p>
+      <div class="ollama-generation-settings"><label class="field-label" for="ai-temperature">Creativity <span id="ai-temperature-value">${localAISettings.temperature.toFixed(1)}</span></label><input id="ai-temperature" type="range" min="0" max="2" step="0.1" value="${localAISettings.temperature}" /><label class="field-label" for="ai-max-tokens">Maximum response length</label><select id="ai-max-tokens"><option value="512" ${localAISettings.maxTokens === 512 ? "selected" : ""}>Short · 512 tokens</option><option value="1024" ${localAISettings.maxTokens === 1024 ? "selected" : ""}>Balanced · 1,024 tokens</option><option value="2048" ${localAISettings.maxTokens === 2048 ? "selected" : ""}>Long · 2,048 tokens</option><option value="4096" ${localAISettings.maxTokens === 4096 ? "selected" : ""}>Very long · 4,096 tokens</option><option value="8192" ${localAISettings.maxTokens === 8192 ? "selected" : ""}>Maximum · 8,192 tokens</option></select><span class="helper-copy">Settings are saved on this device and sent to your local Ollama model.</span></div><p class="helper-copy">Local browser access may require Ollama CORS configuration. Set <code>OLLAMA_ORIGINS</code> to the exact Astral origin (for example <code>http://localhost:1420</code>) before starting Ollama. Do not expose the Ollama port to untrusted networks.</p>
       <div class="ollama-help-links"><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Download Ollama ↗</a><a href="https://github.com/ollama/ollama/blob/main/docs/api.md" target="_blank" rel="noreferrer">Ollama API documentation ↗</a></div>
     </section>
-    <section class="panel ai-chat-panel"><div class="chat-toolbar"><div><p class="eyebrow">PRIVATE CONVERSATION</p><h2>Ask your local model</h2></div><div class="chat-toolbar-actions"><label class="knowledge-toggle"><input id="knowledge-context" type="checkbox" ${useKnowledgeContext ? "checked" : ""}/><span>Use my documents</span></label><button class="small-action" data-action="clear-chat" ${ollamaBusy ? "disabled" : ""}>Clear chat</button></div></div>
-      <div id="chat-history" class="chat-history" aria-live="polite">${renderChatHistory()}</div>
+    <section class="panel ai-chat-panel"><div class="chat-toolbar"><div><p class="eyebrow">PRIVATE CONVERSATION</p><h2>Ask your local model</h2></div><div class="chat-toolbar-actions"><label class="knowledge-toggle"><input id="knowledge-context" type="checkbox" ${useKnowledgeContext ? "checked" : ""}/><span>Use my documents</span></label><button class="small-action" data-action="export-chat" ${chatHistory.length ? "" : "disabled"}>Export chat</button><button class="small-action" data-action="clear-chat" ${ollamaBusy ? "disabled" : ""}>Clear chat</button></div></div>
+      <div class="ai-prompt-presets" aria-label="Prompt templates">${LOCAL_AI_PRESETS.map((preset) => `<button type="button" class="small-action" data-prompt-preset="${preset.id}">${preset.label}</button>`).join("")}</div><div id="chat-history" class="chat-history" aria-live="polite">${renderChatHistory()}</div>
       <form id="chat-form" class="chat-form"><textarea id="chat-prompt" rows="3" maxlength="12000" placeholder="Ask a question about your documents or anything else…" ${ollamaBusy ? "disabled" : ""}></textarea><div class="chat-form-footer"><span>Enter to send · Shift+Enter for a new line</span><div><button type="button" class="small-action stop-generation" data-action="stop-generation" ${ollamaBusy ? "" : "hidden"}>Stop</button><button type="submit" class="primary-button" ${ollamaBusy || !selectedOllamaModel ? "disabled" : ""}>Send to local model ↗</button></div></div></form>
       <p class="ai-privacy-note">Local inference only. Astral sends conversation messages and selected document excerpts to your configured Ollama instance. Model output can be inaccurate; verify important information against the source documents.</p>
     </section>`;
@@ -791,7 +793,7 @@ async function submitChat(prompt: string): Promise<void> {
       { role: "user", content: question }
     ];
     assistantText = await streamOllamaChat({
-      baseUrl: ollamaBaseUrl, model: selectedOllamaModel, messages, signal: chatAbortController.signal,
+      baseUrl: ollamaBaseUrl, model: selectedOllamaModel, messages, signal: chatAbortController.signal, options: { temperature: localAISettings.temperature, num_predict: localAISettings.maxTokens },
       onToken: (token) => { body.textContent = assistantText + token; }
     });
     assistantEntry.content = assistantText;
@@ -813,7 +815,34 @@ async function submitChat(prompt: string): Promise<void> {
     else promptInput?.focus();
   }
 }
+function saveLocalAISettings(): void { try { localStorage.setItem("astral-local-ai-settings", JSON.stringify(localAISettings)); } catch { ollamaStatus = "AI settings could not be saved in browser storage."; } }
+function exportChatHistory(): void {
+  if (!chatHistory.length) return;
+  const payload = { application: "Project Astral", exportedAt: new Date().toISOString(), model: selectedOllamaModel || null,
+    messages: chatHistory.map(({ role, content, timestamp }) => ({ role, content, timestamp: new Date(timestamp).toISOString() })) };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob), link = document.createElement("a"); link.href = url;
+  link.download = "astral-ai-chat-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  document.body.append(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 function bindAssistantEvents(): void {
+
+  app!.querySelector<HTMLInputElement>("#ai-temperature")?.addEventListener("input", (event) => {
+    localAISettings = normalizeLocalAISettings({ ...localAISettings, temperature: Number((event.currentTarget as HTMLInputElement).value) });
+    const value = app!.querySelector<HTMLElement>("#ai-temperature-value"); if (value) value.textContent = localAISettings.temperature.toFixed(1);
+    saveLocalAISettings();
+  });
+  app!.querySelector<HTMLSelectElement>("#ai-max-tokens")?.addEventListener("change", (event) => {
+    localAISettings = normalizeLocalAISettings({ ...localAISettings, maxTokens: Number((event.currentTarget as HTMLSelectElement).value) }); saveLocalAISettings();
+  });
+  app!.querySelectorAll<HTMLButtonElement>("[data-prompt-preset]").forEach((button) => button.addEventListener("click", () => {
+    if (ollamaBusy) return;
+    const preset = LOCAL_AI_PRESETS.find((item) => item.id === button.dataset.promptPreset);
+    const input = app!.querySelector<HTMLTextAreaElement>("#chat-prompt");
+    if (preset && input) { input.value = preset.prompt + "\n\n"; input.focus(); }
+  }));
+  app!.querySelector<HTMLButtonElement>('[data-action="export-chat"]')?.addEventListener("click", exportChatHistory);
+
   app!.querySelector<HTMLButtonElement>('[data-action="connect-ollama"]')?.addEventListener("click", () => void connectOllama());
   app!.querySelector<HTMLButtonElement>('[data-action="refresh-models"]')?.addEventListener("click", () => void connectOllama());
   app!.querySelector<HTMLSelectElement>("#ollama-model")?.addEventListener("change", (event) => {

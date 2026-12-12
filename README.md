@@ -469,3 +469,16 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance. Do not incl
 ## License
 
 Project Astral is distributed under the Apache License 2.0. See [LICENSE](LICENSE).
+
+
+## Advanced Local AI Assistant (Stage 18)
+
+Stage 18 expands the optional Ollama integration with local workflow controls:
+
+- Prompt templates for summaries, beginner-friendly explanations, study questions and source comparisons.
+- Adjustable generation creativity (temperature) and response length (Ollama `num_predict`).
+- Settings are saved in this browser or desktop webview only.
+- Export the current conversation as a portable JSON file with timestamps and selected model name.
+- Existing local document context, semantic retrieval fallback, streaming output and stop-generation controls remain available.
+
+Models must be installed separately and support Ollama chat options. Actual output length and quality depend on the selected model. Exported conversations may contain private prompts and answers; store and share them carefully.
