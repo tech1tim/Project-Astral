@@ -530,3 +530,14 @@ Astral sends route requests only to the configured local OSRM-compatible endpoin
 - Review trip distance, elapsed time, average and maximum reported GPS speed; show tracks on the map or delete them.
 - Export timestamped GPX tracks for compatible mapping tools.
 - Recording requires geolocation permission and a secure context (HTTPS or localhost). Accuracy, speed availability and battery use vary by device. Trips with fewer than two accepted fixes are not saved. Tracks remain on this device and are not synchronized.
+
+
+## Stage 24 — Trip analytics and activity management
+
+- Assign recorded or imported trips an activity type: Walking, Cycling, Driving or Hiking.
+- View an aggregate activity summary, speed profile for the latest trip, per-day activity calendar and compare two selected trips.
+- Import GPX tracks as trip-history entries. GPX imports require at least two timestamped track points; missing GPS accuracy is recorded as unknown.
+- Export individual trips as GPX, CSV or JSON, or export the full history as CSV/JSON.
+- Preserve elevation values in GPX exports and calculate cumulative ascent/descent only when elevation samples are available. Missing elevation is shown as unavailable rather than estimated.
+- Detect stops from consecutive low-speed GPS samples lasting at least two minutes. Stop detection depends on speed samples being supplied by the device or GPX source.
+- All history remains in local IndexedDB. No cloud sync or external analytics service is used.
