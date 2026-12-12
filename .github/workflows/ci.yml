@@ -22,6 +22,18 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Audit dependency tree (report only)
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities ?? {}; console.log('npm audit summary:', JSON.stringify(v));"
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: npm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Unit tests
         run: npm test
       - name: Build
