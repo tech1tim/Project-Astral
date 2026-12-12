@@ -34,6 +34,8 @@ jobs:
           path: npm-audit.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Enforce high and critical dependency audit
+        run: npm audit --audit-level=high
       - name: Unit tests
         run: npm test
       - name: Build
