@@ -18,6 +18,6 @@ export function createTripRecord(id:string,name:string,startedAt:number,points:T
 }
 function escapeXml(v:string):string{return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
 export function tripToGpx(trip:TripRecord):string {
- const points=[...trip.points].sort((a,b)=>a.timestamp-b.timestamp).map(p=>'<trkpt lat="'+p.latitude.toFixed(7)+'" lon="'+p.longitude.toFixed(7)+'"><time>'+new Date(p.timestamp).toISOString()+'</time></trkpt>').join("");
+ const points=[...trip.points].sort((a,b)=>a.timestamp-b.timestamp).map(p=>'<trkpt lat="'+p.latitude.toFixed(7)+'" lon="'+p.longitude.toFixed(7)+'">'+(typeof p.elevationMeters==="number"?"<ele>"+p.elevationMeters.toFixed(2)+"</ele>":"")+'<time>'+new Date(p.timestamp).toISOString()+'</time></trkpt>').join("");
  return '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Project Astral" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+escapeXml(trip.name)+'</name><trkseg>'+points+'</trkseg></trk></gpx>';
 }
