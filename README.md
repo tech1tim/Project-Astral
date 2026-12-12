@@ -496,3 +496,15 @@ Stage 19 adds user-imported map overlays and on-map measurement tools:
 - GPX/KML parsing is local in the browser; imports are limited to 25 MB and are not uploaded.
 
 The imported overlays and measurements are currently session-only; they are not written into the persistent map database. Measurements are geographic approximations and do not follow roads or account for terrain. Existing offline raster MBTiles and optional local OSRM routing remain separate. Vector PBF MBTiles and PMTiles still need a dedicated vector tile renderer and style pipeline and are not supported by this stage.
+
+ 
+## Advanced Data & Navigation (Stage 20)
+
+- GPX and KML overlays are now stored in the local IndexedDB map database and restored when the Maps module is opened again. Visibility choices are persisted.
+- Remove an overlay to delete its locally stored copy. The original file on disk is never modified.
+- Draw a route by enabling **Draw route**, clicking at least two map points, and choosing **Finish route**. Routes are stored locally and appear in route history.
+- Export the current manually drawn route as a GPX track.
+- Route history supports showing a saved route on the map and deleting it.
+- The map database schema upgrades from version 1 to version 2, adding overlay and route stores while preserving existing packages and saved places.
+
+Manual routes are straight-line paths between clicked points; they are not snapped to roads. The GPX export contains the route geometry as a track. Existing local OSRM routing remains a separate service and may be unavailable when no local routing engine is configured. Stored GPX/KML source text consumes local browser storage, so large imports may use significant space.
