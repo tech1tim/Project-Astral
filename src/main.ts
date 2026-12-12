@@ -128,6 +128,7 @@ let activeRouteProfile: RouteProfile = "driving";
 let voiceNavigationEnabled = true;
 let navigationMode = false;
 let lastRerouteAt = 0;
+let lastSpokenStep = -1;
 let currentHeading: number | null = null;
 let navigationGpsMarker: L.CircleMarker | null = null;
 let mapMeasurementMode: "distance" | "area" | null = null;
@@ -671,7 +672,7 @@ async function importMapOverlay(file: File): Promise<void> {
     style: () => ({ color: "#9b8cff", weight: 3, opacity: 0.9, fillColor: "#9b8cff", fillOpacity: 0.12 }),
     onEachFeature: (feature, featureLayer) => {
       const name = typeof feature.properties?.name === "string" ? feature.properties.name : "Map feature";
-      featureLayer.bindPopup(name.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char));
+      featureLayer.bindPopup(name.replace(/[&<>"']/g, (char: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char));
     }
   });
   layer.addTo(mapHandle.map);
@@ -936,7 +937,7 @@ function bindMapEvents(): void {
     if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;button.textContent="Start live GPS";if(tripRecording)void finishTripRecording();return;}
     if(!navigator.geolocation){setMapStatus("Geolocation is unavailable.");return;}
     gpsWatchId=navigator.geolocation.watchPosition(position=>{
-      if(tripRecording){const point:TrackPoint={longitude:position.coords.longitude,latitude:position.coords.latitude,timestamp:position.timestamp||Date.now(),accuracy:position.coords.accuracy,elevationMeters:typeof position.coords.altitude==="number"&&Number.isFinite(position.coords.altitude)?position.coords.altitude:undefined,speed:typeof position.coords.speed==="number"&&Number.isFinite(position.coords.speed)?position.coords.speed:null};const previous=tripTrackPoints[tripTrackPoints.length-1];if(point.accuracy<=100&&(!previous||pathLengthMeters([[previous.longitude,previous.latitude],[point.longitude,point.latitude]])>=5))tripTrackPoints.push(point);}
+      if(tripRecording){const point:TrackPoint={longitude:position.coords.longitude,latitude:position.coords.latitude,timestamp:position.timestamp||Date.now(),accuracy:position.coords.accuracy,elevationMeters:typeof position.coords.altitude==="number"&&Number.isFinite(position.coords.altitude)?position.coords.altitude:undefined,speed:typeof position.coords.speed==="number"&&Number.isFinite(position.coords.speed)?position.coords.speed:null};const previous=tripTrackPoints[tripTrackPoints.length-1];if(point.accuracy!==null&&point.accuracy<=100&&(!previous||pathLengthMeters([[previous.longitude,previous.latitude],[point.longitude,point.latitude]])>=5))tripTrackPoints.push(point);}
       const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
       if(lat)lat.value=position.coords.latitude.toFixed(6);
       if(lon)lon.value=position.coords.longitude.toFixed(6);
@@ -960,7 +961,7 @@ function bindMapEvents(): void {
   });
   app!.querySelector<HTMLButtonElement>('[data-action="save-calculated-route"]')?.addEventListener("click",async()=>{
     if(!lastCalculatedRoute)return;
-    const route:SavedRoute={id:createDocumentId(),name:activeRouteProfile+" route · "+new Date().toLocaleString(),coordinates:lastCalculatedRoute.coordinates.map(([lat,lon])=>[lon,lat]),createdAt:Date.now(),source:"osrm",distanceMeters:lastCalculatedRoute.distance,durationSeconds:lastCalculatedRoute.duration};
+    const route:SavedRoute={id:createDocumentId(),name:activeRouteProfile+" route · "+new Date().toLocaleString(),coordinates:lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate);return [point.lng,point.lat] as [number,number];}),createdAt:Date.now(),source:"osrm",distanceMeters:lastCalculatedRoute.distance,durationSeconds:lastCalculatedRoute.duration};
     await saveRoute(route);savedRoutes.push(route);renderSavedRouteList();setMapStatus("Route saved locally.");
   });
   app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]')?.addEventListener("click",async()=>{
