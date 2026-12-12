@@ -1,0 +1,5 @@
+import { describe, expect, it } from "vitest";
+import { calculateTripStatistics, createTripRecord, tripToGpx } from "../src/trip-recorder";
+import type { TrackPoint } from "../src/map-store";
+const points:TrackPoint[]=[{longitude:0,latitude:0,timestamp:1000,accuracy:5,speed:1},{longitude:0.001,latitude:0,timestamp:61000,accuracy:6,speed:2}];
+describe("trip recorder",()=>{it("calculates distance and timing",()=>{const s=calculateTripStatistics(points);expect(s.distanceMeters).toBeGreaterThan(110);expect(s.distanceMeters).toBeLessThan(112);expect(s.durationSeconds).toBe(60);expect(s.averageSpeedKmh).toBeGreaterThan(6);expect(s.maxSpeedKmh).toBe(7.2);});it("requires two GPS fixes",()=>expect(()=>createTripRecord("x","Test",1000,points.slice(0,1))).toThrow(/two GPS points/));it("exports escaped names and timestamped GPX",()=>{const gpx=tripToGpx(createTripRecord("x","A & B",1000,points));expect(gpx).toContain("A &amp; B");expect(gpx).toContain("<time>1970-01-01T00:00:01.000Z</time>");expect(gpx.match(/<trkpt /g)).toHaveLength(2);});});

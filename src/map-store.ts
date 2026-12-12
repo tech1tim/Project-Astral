@@ -8,6 +8,8 @@ export interface MapPackage {
 }
 export interface StoredMapOverlay { id: string; name: string; format: "GPX" | "KML"; content: string; importedAt: number; visible: boolean; featureCount: number; }
 export interface SavedRoute { id: string; name: string; coordinates: [number, number][]; createdAt: number; source: "manual" | "osrm"; distanceMeters?: number; durationSeconds?: number; }
+export interface TrackPoint { longitude: number; latitude: number; timestamp: number; accuracy: number; speed: number | null; }
+export interface TripRecord { id: string; name: string; startedAt: number; endedAt: number; points: TrackPoint[]; distanceMeters: number; durationSeconds: number; movingSeconds: number; averageSpeedKmh: number; maxSpeedKmh: number; }
 export interface SavedPlace {
   id: string;
   name: string;
@@ -17,7 +19,7 @@ export interface SavedPlace {
   createdAt: number;
 }
 const DB_NAME = "project-astral-maps";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 function openMapDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -27,6 +29,7 @@ function openMapDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("places")) db.createObjectStore("places", { keyPath: "id" });
       if (!db.objectStoreNames.contains("overlays")) db.createObjectStore("overlays", { keyPath: "id" });
       if (!db.objectStoreNames.contains("routes")) db.createObjectStore("routes", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("trips")) db.createObjectStore("trips", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open the local maps database."));
@@ -74,3 +77,7 @@ export async function updateMapOverlayVisibility(id: string, visible: boolean): 
 export async function saveRoute(route: SavedRoute): Promise<void> { await storeRequest("routes", "readwrite", (store) => store.put(route)); }
 export async function getSavedRoutes(): Promise<SavedRoute[]> { return await storeRequest("routes", "readonly", (store) => store.getAll()) as SavedRoute[]; }
 export async function deleteSavedRoute(id: string): Promise<void> { await storeRequest("routes", "readwrite", (store) => store.delete(id)); }
+
+export async function saveTrip(trip: TripRecord): Promise<void> { await storeRequest("trips", "readwrite", (store) => store.put(trip)); }
+export async function getSavedTrips(): Promise<TripRecord[]> { return await storeRequest("trips", "readonly", (store) => store.getAll()) as TripRecord[]; }
+export async function deleteSavedTrip(id: string): Promise<void> { await storeRequest("trips", "readwrite", (store) => store.delete(id)); }

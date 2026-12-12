@@ -5,7 +5,8 @@ import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } fro
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, type OfflineMapHandle, type RouteProfile, validateLocalService } from "./offline-maps";
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
-import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute } from "./map-store";
+import { createTripRecord, tripToGpx } from "./trip-recorder";
+import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute, type TrackPoint, type TripRecord, saveTrip, getSavedTrips, deleteSavedTrip } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
@@ -112,6 +113,10 @@ let geoResultMarker: L.Marker | null = null;
 let mapOverlayLayers: Array<{ id: string; name: string; layer: L.GeoJSON }> = [];
 let storedMapOverlays: StoredMapOverlay[] = [];
 let savedRoutes: SavedRoute[] = [];
+let savedTrips: TripRecord[] = [];
+let tripRecording = false;
+let tripStartedAt = 0;
+let tripTrackPoints: TrackPoint[] = [];
 let manualRoutePoints: L.LatLng[] = [];
 let manualRouteLine: L.Polyline | null = null;
 let manualRouteMode = false;
@@ -510,11 +515,11 @@ function renderMapsPage(): string {
       <p class="helper-copy">Supported CSV columns: name, latitude, longitude (or lat, lon), with optional category, address/details and id. GeoJSON must contain named Point features. Importing a dataset replaces the previous local gazetteer.</p>
     </section>
     <div class="map-tools-grid"><section class="panel"><div class="panel-heading"><div><h3>Save a place</h3><p>Enter coordinates or click a point on the map to fill them.</p></div></div><form id="save-place-form" class="map-form"><label>Name<input id="place-name" required maxlength="100" placeholder="Home, office, landmark…" /></label><div class="coordinate-grid"><label>Latitude<input id="place-lat" type="number" step="any" min="-90" max="90" required placeholder="25.2048" /></label><label>Longitude<input id="place-lon" type="number" step="any" min="-180" max="180" required placeholder="55.2708" /></label></div><label>Note (optional)<input id="place-note" maxlength="240" placeholder="Additional details" /></label><button class="primary-button" type="submit">Save place</button></form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><label class="field-label" for="route-profile">Travel mode</label><select id="route-profile" class="map-text-input"><option value="driving">Car</option><option value="cycling">Bicycle</option><option value="walking">Walking</option></select><div class="map-advanced-tools"><button class="small-action" data-action="start-navigation" disabled>Start navigation</button><button class="small-action" data-action="stop-navigation" disabled>Stop navigation</button><button class="small-action" data-action="toggle-voice">Voice: On</button><button class="small-action" data-action="fullscreen-navigation">Full screen</button><button class="small-action" data-action="use-current-location">Use my location</button><button class="small-action" data-action="toggle-live-gps">Start live GPS</button><button class="small-action" data-action="save-calculated-route" disabled>Save route</button></div><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p><div id="navigation-stats" class="navigation-stats" aria-live="polite">GPS speed: — · Heading: — · Accuracy: —</div><ol id="route-instructions" class="route-instructions"></ol></section></div>
-    <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Route history <span class="count-pill">${savedRoutes.length}</span></h3><p>Routes saved on this device.</p></div></div><div id="saved-route-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
+      <section class="panel"><div class="panel-heading"><div><h3>Local road routing</h3><p>Route requests go only to a routing service on this device.</p></div></div><label class="field-label" for="routing-url">Local OSRM-compatible server</label><input class="map-text-input" id="routing-url" value="${escapeHtml(mapServiceUrl)}" placeholder="http://127.0.0.1:5000" /><label class="field-label" for="route-profile">Travel mode</label><select id="route-profile" class="map-text-input"><option value="driving">Car</option><option value="cycling">Bicycle</option><option value="walking">Walking</option></select><div class="map-advanced-tools"><button class="small-action" data-action="start-navigation" disabled>Start navigation</button><button class="small-action" data-action="stop-navigation" disabled>Stop navigation</button><button class="small-action" data-action="toggle-voice">Voice: On</button><button class="small-action" data-action="fullscreen-navigation">Full screen</button><button class="small-action" data-action="use-current-location">Use my location</button><button class="small-action" data-action="toggle-live-gps">Start live GPS</button><button class="small-action" data-action="toggle-trip-recording">Record trip</button><button class="small-action" data-action="save-calculated-route" disabled>Save route</button></div><div class="coordinate-grid route-coordinates"><label>Start latitude<input id="route-start-lat" type="number" step="any" placeholder="Start latitude" /></label><label>Start longitude<input id="route-start-lon" type="number" step="any" placeholder="Start longitude" /></label><label>End latitude<input id="route-end-lat" type="number" step="any" placeholder="Destination latitude" /></label><label>End longitude<input id="route-end-lon" type="number" step="any" placeholder="Destination longitude" /></label></div><button class="primary-button" data-action="calculate-route" ${mapBusy ? "disabled" : ""}>Calculate local route</button><p id="route-result" class="helper-copy">For offline road routes, install OSRM locally with a compatible regional routing dataset. MBTiles usually contains map imagery, not road-network routing data.</p><div id="navigation-stats" class="navigation-stats" aria-live="polite">GPS speed: — · Heading: — · Accuracy: —</div><ol id="route-instructions" class="route-instructions"></ol></section></div>
+    <section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Route history <span class="count-pill">${savedRoutes.length}</span></h3><p>Routes saved on this device.</p></div></div><div id="saved-route-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Trip history <span class="count-pill">${savedTrips.length}</span></h3><p>GPS tracks saved on this device. Export any trip as GPX.</p></div></div><div id="saved-trip-list" class="map-overlay-list"></div></section><section class="panel saved-places-panel"><div class="panel-heading"><div><h3>Saved places <span class="count-pill">${savedPlaces.length}</span></h3><p>Stored locally on this device.</p></div></div>${placeRows || '<div class="empty-state compact-empty"><strong>No saved places yet</strong><p>Save a place using coordinates or by clicking the map.</p></div>'}</section>`;
 }
 async function refreshMapData(): Promise<void> {
-  try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes()]); }
+  try { [mapPackages, savedPlaces, geoPlaceCount, storedMapOverlays, savedRoutes, savedTrips] = await Promise.all([getMapPackages(), getSavedPlaces(), getGeoPlaceCount(), getMapOverlays(), getSavedRoutes(), getSavedTrips()]); }
   catch (error) { mapStatus = error instanceof Error ? error.message : "Could not load local map data."; }
 }
 async function initialiseMap(): Promise<void> {
@@ -538,6 +543,7 @@ async function initialiseMap(): Promise<void> {
     renderMapMarkers();
     await restoreMapOverlays();
     renderSavedRouteList();
+    renderSavedTrips();
     if (activeMapPackageId) {
       const item = await getMapPackage(activeMapPackageId);
       if (item) { await mapHandle.setPackage(item); setMapAttribution(item.metadata.attribution || "Offline map package loaded. Check the map provider's attribution requirements."); }
@@ -555,6 +561,26 @@ async function restoreMapOverlays(): Promise<void> {
     } catch (error) { setMapStatus(error instanceof Error ? error.message : "A saved map overlay could not be restored."); }
   }
   renderMapOverlayList();
+}
+function renderSavedTrips(): void {
+ const container=app?.querySelector<HTMLDivElement>("#saved-trip-list");if(!container)return;container.replaceChildren();
+ for(const trip of [...savedTrips].sort((a,b)=>b.startedAt-a.startedAt)){
+  const row=document.createElement("div");row.className="map-overlay-row";
+  const title=document.createElement("span");title.textContent=trip.name+" · "+formatMapDistance(trip.distanceMeters)+" · "+Math.round(trip.durationSeconds/60)+" min · avg "+trip.averageSpeedKmh.toFixed(1)+" km/h";
+  const show=document.createElement("button");show.className="small-action";show.textContent="Show";show.addEventListener("click",()=>{if(!mapHandle)return;routeLine?.remove();routeLine=L.polyline(trip.points.map(p=>[p.latitude,p.longitude]),{color:"#35b8a0",weight:4}).addTo(mapHandle.map);mapHandle.map.fitBounds(routeLine.getBounds(),{padding:[28,28]});});
+  const exportButton=document.createElement("button");exportButton.className="small-action";exportButton.textContent="GPX";exportButton.addEventListener("click",()=>downloadTripGpx(trip));
+  const remove=document.createElement("button");remove.className="small-action danger-action";remove.textContent="Delete";remove.addEventListener("click",async()=>{await deleteSavedTrip(trip.id);savedTrips=savedTrips.filter(item=>item.id!==trip.id);renderSavedTrips();});
+  row.append(title,show,exportButton,remove);container.append(row);
+ }
+ if(!savedTrips.length){const empty=document.createElement("p");empty.className="helper-copy";empty.textContent="No recorded trips yet.";container.append(empty);}
+}
+function downloadTripGpx(trip:TripRecord):void{const url=URL.createObjectURL(new Blob([tripToGpx(trip)],{type:"application/gpx+xml"}));const link=document.createElement("a");link.href=url;link.download=trip.name.replace(/[^a-z0-9_-]+/gi,"-").replace(/^-|-$/g,"")+".gpx";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function finishTripRecording():Promise<void>{
+ if(!tripRecording)return;tripRecording=false;
+ const button=app?.querySelector<HTMLButtonElement>('[data-action="toggle-trip-recording"]');if(button)button.textContent="Record trip";
+ try{const trip=createTripRecord(createDocumentId(),"Trip · "+new Date(tripStartedAt).toLocaleString(),tripStartedAt,tripTrackPoints);await saveTrip(trip);savedTrips.push(trip);renderSavedTrips();setMapStatus("Trip saved · "+formatMapDistance(trip.distanceMeters)+" · average "+trip.averageSpeedKmh.toFixed(1)+" km/h.");}
+ catch(error){setMapStatus(error instanceof Error?error.message:"Trip could not be saved.");}
+ tripTrackPoints=[];tripStartedAt=0;
 }
 function renderSavedRouteList(): void {
   const container = app?.querySelector<HTMLDivElement>("#saved-route-list");
@@ -877,11 +903,20 @@ function bindMapEvents(): void {\n  app!.querySelector<HTMLButtonElement>('[data
       setMapStatus("GPS accuracy ±"+Math.round(position.coords.accuracy)+" m");
     }, error => setMapStatus(error.message), {enableHighAccuracy:true,timeout:15000,maximumAge:10000});
   });
+  app!.querySelector<HTMLButtonElement>('[data-action="toggle-trip-recording"]')?.addEventListener("click", async event => {
+    const button=event.currentTarget as HTMLButtonElement;
+    if(tripRecording){await finishTripRecording();return;}
+    if(!navigator.geolocation){setMapStatus("GPS tracking is unavailable.");return;}
+    tripRecording=true;tripStartedAt=Date.now();tripTrackPoints=[];button.textContent="Stop & save trip";
+    if(gpsWatchId===null)app!.querySelector<HTMLButtonElement>('[data-action="toggle-live-gps"]')?.click();
+    setMapStatus("Trip recording started. GPS permission is required.");
+  });
   app!.querySelector<HTMLButtonElement>('[data-action="toggle-live-gps"]')?.addEventListener("click", event => {
     const button=event.currentTarget as HTMLButtonElement;
-    if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;button.textContent="Start live GPS";return;}
+    if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;button.textContent="Start live GPS";if(tripRecording)void finishTripRecording();return;}
     if(!navigator.geolocation){setMapStatus("Geolocation is unavailable.");return;}
     gpsWatchId=navigator.geolocation.watchPosition(position=>{
+      if(tripRecording){const point:TrackPoint={longitude:position.coords.longitude,latitude:position.coords.latitude,timestamp:position.timestamp||Date.now(),accuracy:position.coords.accuracy,speed:typeof position.coords.speed==="number"&&Number.isFinite(position.coords.speed)?position.coords.speed:null};const previous=tripTrackPoints[tripTrackPoints.length-1];if(point.accuracy<=100&&(!previous||pathLengthMeters([[previous.longitude,previous.latitude],[point.longitude,point.latitude]])>=5))tripTrackPoints.push(point);}
       const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
       if(lat)lat.value=position.coords.latitude.toFixed(6);
       if(lon)lon.value=position.coords.longitude.toFixed(6);

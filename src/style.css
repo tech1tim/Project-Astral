@@ -101,3 +101,8 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .route-instructions li{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);line-height:1.45}
 #route-profile{margin-bottom:12px}
 [data-action="save-calculated-route"]:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* Stage 23 — GPS trip recording and history */
+[data-action="toggle-trip-recording"]{border-color:var(--accent)}
+#saved-trip-list .map-overlay-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
