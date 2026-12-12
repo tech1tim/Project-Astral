@@ -101,3 +101,11 @@ html[data-performance="low-resource"] .module-card{padding:14px}
 .route-instructions li{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);line-height:1.45}
 #route-profile{margin-bottom:12px}
 [data-action="save-calculated-route"]:disabled{opacity:.45;cursor:not-allowed}
+
+/* Stage 22 — active navigation presentation */
+.navigation-stats{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--subtext);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+.map-canvas-panel:fullscreen{padding:20px;background:var(--background);display:flex;flex-direction:column}
+.map-canvas-panel:fullscreen #astral-map{flex:1;min-height:60vh}
+.map-canvas-panel:fullscreen .map-panel-heading{position:sticky;top:0;z-index:2;background:var(--panel)}
+[data-action="start-navigation"],[data-action="stop-navigation"]{border-color:var(--accent)}
+[data-action="start-navigation"]:disabled,[data-action="stop-navigation"]:disabled{opacity:.45;cursor:not-allowed}
