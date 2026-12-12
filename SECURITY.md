@@ -26,3 +26,15 @@ The maintainers will review reports as soon as reasonably possible. Please allow
 - Treat imported documents and archives as untrusted input.
 - Request the minimum desktop permissions required for each feature.
 - Keep local services bound to localhost by default.
+
+
+## Dependency audit and release checks
+
+CI publishes the output of `npm audit --json` as a workflow artifact. The audit step is report-only during active development so existing advisories remain visible without hiding test/build results. A successful CI run is not a guarantee that dependencies are vulnerability-free.
+
+Before publishing a release:
+1. Review the dependency audit report and update vulnerable direct or transitive packages.
+2. Run `npm audit` locally with the project's resolved dependency tree.
+3. Run the full test suite and all three native desktop build jobs.
+4. Test installers and permissions on physical Linux, Windows and macOS systems.
+5. Sign Windows/macOS installers and notarize macOS releases where applicable.
