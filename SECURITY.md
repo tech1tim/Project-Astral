@@ -30,7 +30,7 @@ The maintainers will review reports as soon as reasonably possible. Please allow
 
 ## Dependency audit and release checks
 
-CI publishes the output of `npm audit --json` as a workflow artifact. The audit step is report-only during active development so existing advisories remain visible without hiding test/build results. A successful CI run is not a guarantee that dependencies are vulnerability-free.
+CI publishes the output of `npm audit --json` as a workflow artifact. The complete JSON report is uploaded for review, and CI additionally fails when any high or critical advisory remains. A successful CI run is not a guarantee that dependencies are vulnerability-free.
 
 Before publishing a release:
 1. Review the dependency audit report and update vulnerable direct or transitive packages.
