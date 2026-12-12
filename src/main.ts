@@ -124,7 +124,7 @@ let safetyAlerts: SafetyAlert[] = [];
 let geofenceLayers: L.Circle[] = [];
 let lastGpsFix: GeoFix | null = null;
 const safetyAlertThrottle = new Map<string, number>();
-let browserNotificationsEnabled = false;
+let browserNotificationsEnabled = readLocalSetting("astral-safety-notifications","false")==="true";
 let heatLayer: L.LayerGroup | null = null;
 let heatLayerVisible = false;
 let replayTimer: number | null = null;
@@ -586,6 +586,33 @@ async function restoreMapOverlays(): Promise<void> {
   }
   renderMapOverlayList();
 }
+function renderGeofenceLayers():void{
+ if(!mapHandle)return;geofenceLayers.forEach(layer=>layer.remove());geofenceLayers=[];
+ for(const zone of geofences){const layer=L.circle([zone.latitude,zone.longitude],{radius:zone.radiusMeters,color:zone.enabled?"#35b8a0":"#8a8f98",weight:2,fillOpacity:.06,dashArray:zone.enabled?undefined:"5 5"}).bindPopup("<strong>"+escapeHtml(zone.name)+"</strong><br>"+zone.radiusMeters+" m · "+(zone.enabled?"Enabled":"Disabled"));layer.addTo(mapHandle.map);geofenceLayers.push(layer);}
+}
+function renderGeofences():void{
+ const container=app?.querySelector<HTMLDivElement>("#geofence-list"),count=app?.querySelector<HTMLElement>("#geofence-count");if(count)count.textContent=String(geofences.length);if(!container)return;container.replaceChildren();
+ if(!geofences.length){const empty=document.createElement("p");empty.className="helper-copy";empty.textContent="No geofences created. Add one around the current map centre.";container.append(empty);}
+ for(const zone of geofences){const row=document.createElement("div");row.className="geofence-row";const info=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("small");name.textContent=zone.name;meta.textContent=zone.radiusMeters+" m radius · "+(zone.enabled?(zone.lastState??"Waiting for GPS"):"Disabled");info.append(name,meta);const actions=document.createElement("div"),toggle=document.createElement("button"),remove=document.createElement("button");toggle.className="small-action";toggle.textContent=zone.enabled?"Disable":"Enable";toggle.addEventListener("click",async()=>{const updated={...zone,enabled:!zone.enabled,lastState:zone.enabled?zone.lastState:null};await saveGeofence(updated);geofences=geofences.map(item=>item.id===zone.id?updated:item);renderGeofences();renderGeofenceLayers();});remove.className="small-action danger-action";remove.textContent="Delete";remove.addEventListener("click",async()=>{await deleteGeofence(zone.id);geofences=geofences.filter(item=>item.id!==zone.id);renderGeofences();renderGeofenceLayers();});actions.append(toggle,remove);row.append(info,actions);container.append(row);}
+ renderGeofenceLayers();
+}
+function renderSafetyAlerts():void{
+ const container=app?.querySelector<HTMLDivElement>("#safety-alert-list"),count=app?.querySelector<HTMLElement>("#safety-alert-count");if(count)count.textContent=String(safetyAlerts.length);if(!container)return;container.replaceChildren();
+ const items=[...safetyAlerts].sort((a,b)=>b.timestamp-a.timestamp).slice(0,15);if(!items.length){const empty=document.createElement("p");empty.className="helper-copy";empty.textContent="No safety alerts recorded.";container.append(empty);return;}
+ for(const alert of items){const row=document.createElement("div");row.className="safety-alert-row"+(alert.read?"":" unread");const info=document.createElement("div"),title=document.createElement("strong"),message=document.createElement("small");title.textContent=alert.title;message.textContent=alert.message+" · "+new Date(alert.timestamp).toLocaleString();info.append(title,message);row.append(info);container.append(row);}
+}
+async function recordSafetyAlert(type:SafetyAlert["type"],title:string,message:string,geofenceId?:string):Promise<void>{
+ const key=type+(geofenceId??""),now=Date.now(),previous=safetyAlertThrottle.get(key)??0;if(type!=="geofence_enter"&&type!=="geofence_exit"&&now-previous<120000)return;safetyAlertThrottle.set(key,now);
+ const alert:SafetyAlert={id:createDocumentId(),type,title,message,timestamp:now,read:false,...(geofenceId?{geofenceId}:{})};safetyAlerts=[...safetyAlerts,alert].slice(-100);try{await saveSafetyAlert(alert);}catch(error){setMapStatus(error instanceof Error?error.message:"Could not save safety alert.");}renderSafetyAlerts();
+ if(browserNotificationsEnabled&&typeof Notification!=="undefined"&&Notification.permission==="granted"){try{new Notification(title,{body:message,tag:"astral-safety-"+key});}catch{/* notifications may be unavailable in an embedded webview */}}
+}
+async function processGpsSafety(fix:GeoFix):Promise<void>{
+ const quality=classifyGpsAccuracy(fix.accuracy),status=app?.querySelector<HTMLElement>("#gps-quality-status");if(status){status.replaceChildren();const dot=document.createElement("i");dot.className="gps-quality-dot "+quality;const label=document.createElement("span");label.textContent="GPS: "+quality+(fix.accuracy===null?"":" · ±"+Math.round(fix.accuracy)+" m");status.append(dot,label);}
+ if(quality==="poor"||quality==="unusable")await recordSafetyAlert("gps_weak","Weak GPS accuracy",fix.accuracy===null?"The location provider did not report accuracy.":"Reported horizontal accuracy is ±"+Math.round(fix.accuracy)+" m.");
+ const jumped=detectGpsJump(lastGpsFix,fix);if(jumped){await recordSafetyAlert("gps_jump","Unusual GPS position jump","A location sample implied an implausibly fast movement and was ignored for geofence checks.");return;}
+ if(fix.accuracy!==null&&fix.accuracy<=100){for(const zone of geofences){const evaluation=evaluateGeofence(zone,fix);if(evaluation.state!==zone.lastState){const updated={...zone,lastState:evaluation.state};await saveGeofence(updated);geofences=geofences.map(item=>item.id===zone.id?updated:item);if(evaluation.transition==="enter")await recordSafetyAlert("geofence_enter","Entered "+zone.name,"Entered the "+zone.radiusMeters+" m geofence.",zone.id);else if(evaluation.transition==="exit")await recordSafetyAlert("geofence_exit","Left "+zone.name,"Exited the "+zone.radiusMeters+" m geofence.",zone.id);}}renderGeofences();}
+ lastGpsFix=fix;
+}
 function renderSavedTrips(): void {
  const container=app?.querySelector<HTMLDivElement>("#saved-trip-list");if(!container)return;container.replaceChildren();
  for(const trip of [...savedTrips].sort((a,b)=>b.startedAt-a.startedAt)){
@@ -844,6 +871,9 @@ function setNavigationMode(enabled: boolean): void {
   else { window.speechSynthesis?.cancel(); navigationGpsMarker?.remove(); navigationGpsMarker = null; }
 }
 function bindMapEvents(): void {
+  app!.querySelector<HTMLButtonElement>('[data-action="add-geofence"]')?.addEventListener("click",async()=>{if(!mapHandle){setMapStatus("Map is not ready.");return;}const name=app?.querySelector<HTMLInputElement>("#geofence-name")?.value.trim()||"",radius=Number(app?.querySelector<HTMLInputElement>("#geofence-radius")?.value),center=mapHandle.map.getCenter();const candidate={id:createDocumentId(),name,latitude:center.lat,longitude:center.lng,radiusMeters:radius,enabled:true};try{validateGeofence(candidate);const zone:StoredGeofence={...candidate,lastState:null,createdAt:Date.now()};await saveGeofence(zone);geofences.push(zone);const input=app?.querySelector<HTMLInputElement>("#geofence-name");if(input)input.value="";renderGeofences();setMapStatus("Geofence saved locally around the map centre.");}catch(error){setMapStatus(error instanceof Error?error.message:"Could not create geofence.");}});
+  app!.querySelector<HTMLButtonElement>('[data-action="toggle-safety-notifications"]')?.addEventListener("click",async event=>{const button=event.currentTarget as HTMLButtonElement;if(typeof Notification==="undefined"){setMapStatus("Browser notifications are not available in this environment.");return;}if(Notification.permission==="denied"){setMapStatus("Notifications are blocked in browser settings.");return;}const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();browserNotificationsEnabled=permission==="granted";try{localStorage.setItem("astral-safety-notifications",String(browserNotificationsEnabled));}catch{/* optional */}button.textContent=browserNotificationsEnabled?"Browser notifications: On":"Enable browser notifications";setMapStatus(browserNotificationsEnabled?"Safety notifications enabled.":"Notification permission was not granted.");});
+  app!.querySelector<HTMLButtonElement>('[data-action="clear-safety-alerts"]')?.addEventListener("click",async()=>{await clearSafetyAlerts();safetyAlerts=[];renderSafetyAlerts();});
   app!.querySelector<HTMLInputElement>("#poi-import-input")?.addEventListener("change",async event=>{const input=event.currentTarget as HTMLInputElement,file=input.files?.[0];if(!file)return;const status=app?.querySelector<HTMLElement>("#poi-status");try{const format=file.name.toLowerCase().endsWith(".csv")?"csv":"geojson";const parsed=parsePOIDataset(await file.text(),format);const now=Date.now(),items:OfflinePOI[]=parsed.map(p=>({...p,id:createDocumentId(),source:file.name,importedAt:now,category:p.category||"Other",description:p.description||""}));await saveOfflinePOIs(items);offlinePOIs=[...offlinePOIs,...items];renderOfflinePOIs();renderPOIMarkers();if(status)status.textContent="Imported "+items.length+" places from "+file.name+"."; }catch(error){if(status)status.textContent=error instanceof Error?error.message:"Could not import POI data.";}finally{input.value="";}});
   app!.querySelector<HTMLButtonElement>('[data-action="clear-pois"]')?.addEventListener("click",async()=>{await clearOfflinePOIs();offlinePOIs=[];renderOfflinePOIs();renderPOIMarkers();const status=app?.querySelector<HTMLElement>("#poi-status");if(status)status.textContent="Offline POI database cleared.";});
   app!.querySelector<HTMLButtonElement>('[data-action="search-pois"]')?.addEventListener("click",()=>{if(!mapHandle)return;const q=app?.querySelector<HTMLInputElement>("#poi-search-query")?.value||"",radius=Number(app?.querySelector<HTMLSelectElement>("#poi-search-radius")?.value||5000);try{const found=findNearbyPOIs(offlinePOIs,{latitude:mapHandle.map.getCenter().lat,longitude:mapHandle.map.getCenter().lng},radius,q);const results=app?.querySelector<HTMLDivElement>("#poi-results");if(!results)return;results.replaceChildren();for(const poi of found){const item=document.createElement("div");item.className="poi-result";const label=document.createElement("strong");label.textContent=poi.name+" · "+formatMapDistance(poi.distanceMeters);const show=document.createElement("button");show.className="small-action";show.textContent="Show";show.addEventListener("click",()=>mapHandle?.map.setView([poi.latitude,poi.longitude],16));item.append(label,show);results.append(item);}const status=app?.querySelector<HTMLElement>("#poi-status");if(status)status.textContent=found.length+" matching places within "+radius+" m.";}catch(error){setMapStatus(error instanceof Error?error.message:"POI search failed.");}});
@@ -983,6 +1013,7 @@ function bindMapEvents(): void {
     if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;button.textContent="Start live GPS";if(tripRecording)void finishTripRecording();return;}
     if(!navigator.geolocation){setMapStatus("Geolocation is unavailable.");return;}
     gpsWatchId=navigator.geolocation.watchPosition(position=>{
+      void processGpsSafety({latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:Number.isFinite(position.coords.accuracy)?position.coords.accuracy:null,timestamp:position.timestamp||Date.now(),speed:position.coords.speed});
       if(tripRecording){const point:TrackPoint={longitude:position.coords.longitude,latitude:position.coords.latitude,timestamp:position.timestamp||Date.now(),accuracy:position.coords.accuracy,elevationMeters:typeof position.coords.altitude==="number"&&Number.isFinite(position.coords.altitude)?position.coords.altitude:undefined,speed:typeof position.coords.speed==="number"&&Number.isFinite(position.coords.speed)?position.coords.speed:null};const previous=tripTrackPoints[tripTrackPoints.length-1];if(point.accuracy!==null&&point.accuracy<=100&&(!previous||pathLengthMeters([[previous.longitude,previous.latitude],[point.longitude,point.latitude]])>=5))tripTrackPoints.push(point);}
       const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
       if(lat)lat.value=position.coords.latitude.toFixed(6);
@@ -1002,7 +1033,7 @@ function bindMapEvents(): void {
       } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
       updateNavigationStats(position);
       if(!navigationMode)setMapStatus("Live GPS · accuracy ±"+Math.round(position.coords.accuracy)+" m");
-    },error=>setMapStatus(error.message),{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+    },error=>{void recordSafetyAlert("gps_lost","GPS signal unavailable",error.message);setMapStatus(error.message);},{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
     button.textContent="Stop live GPS";
   });
   app!.querySelector<HTMLButtonElement>('[data-action="save-calculated-route"]')?.addEventListener("click",async()=>{
