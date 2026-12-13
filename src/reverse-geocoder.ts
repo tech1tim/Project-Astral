@@ -72,8 +72,22 @@ function validateLongitude(lon: number): void {
 }
 
 /**
+ * Convert a [lat, lon] pair to the [lon, lat] order expected by
+ * `distanceMeters` in `map-tools.ts`. Returns a fresh mutable tuple so the
+ * result is assignable to the `[number, number]` parameter type.
+ */
+function toLonLat(coord: readonly [number, number]): [number, number] {
+  return [coord[1], coord[0]];
+}
+
+/**
  * Pure ranking function: given a query coordinate and a list of places, return
  * the nearest places sorted by ascending distance, each annotated with bearing.
+ *
+ * The `query` parameter and the returned bearings use [lat, lon] order
+ * (latitude first), which is the convention for Astral's public APIs.
+ * Internally, `distanceMeters` from `map-tools.ts` expects [lon, lat] order
+ * (longitude first); the conversion is handled at the call site.
  *
  * Exported so unit tests can exercise the geometry without IndexedDB.
  */
@@ -85,12 +99,14 @@ export function rankPlacesByDistance(
   const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT));
   const maxDistance = options.maxDistanceMeters;
 
+  const queryLonLat = toLonLat(query);
   const ranked: Array<{ place: GeoPlace; distance: number; bearing: number }> = [];
   for (const place of places) {
-    const placeCoord: readonly [number, number] = [place.latitude, place.longitude];
-    const distance = distanceMeters(query, placeCoord);
+    const placeLonLat: [number, number] = [place.longitude, place.latitude];
+    const distance = distanceMeters(queryLonLat, placeLonLat);
     if (!Number.isFinite(distance)) continue;
-    const bearing = bearingDegrees(query, placeCoord);
+    const placeLatLon: [number, number] = [place.latitude, place.longitude];
+    const bearing = bearingDegrees(query, placeLatLon);
     ranked.push({ place, distance, bearing });
   }
   ranked.sort((a, b) => a.distance - b.distance || a.place.name.localeCompare(b.place.name));
