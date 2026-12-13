@@ -98,6 +98,33 @@ describe("rankPlacesByDistance", () => {
     expect(results[0].bearingLabel).toBe("E");
   });
 
+  it("computes correct distance at non-equatorial latitude (lat=60°)", () => {
+    // At lat=60°, 0.001° of longitude eastward is cos(60°) × 111.2 km ≈ 55.6 m,
+    // NOT the full 111.2 m you'd get at the equator. This test catches the
+    // [lat,lon] vs [lon,lat] coordinate-order bug: with the wrong order,
+    // distanceMeters would treat the 0.001° as a latitude change and return
+    // ~111 m regardless of latitude.
+    const place = makePlace("East60", 60, 0.001);
+    const results = rankPlacesByDistance([60, 0], [place]);
+    expect(results).toHaveLength(1);
+    expect(results[0].distanceMeters).toBeGreaterThan(54);
+    expect(results[0].distanceMeters).toBeLessThan(58);
+    expect(results[0].bearingDegrees).toBeCloseTo(90, 5);
+    expect(results[0].bearingLabel).toBe("E");
+  });
+
+  it("computes correct northward distance at non-equatorial latitude (lat=60°)", () => {
+    // Moving 0.001° north is ~111.2 m regardless of latitude. This test
+    // ensures the [lon,lat] swap doesn't break north-south distances.
+    const place = makePlace("North60", 60.001, 0);
+    const results = rankPlacesByDistance([60, 0], [place]);
+    expect(results).toHaveLength(1);
+    expect(results[0].distanceMeters).toBeGreaterThan(110);
+    expect(results[0].distanceMeters).toBeLessThan(112);
+    expect(results[0].bearingDegrees).toBeCloseTo(0, 5);
+    expect(results[0].bearingLabel).toBe("N");
+  });
+
   it("sorts multiple places by ascending distance", () => {
     const near = makePlace("Near", 0, 0.001); // ~111 m east
     const far = makePlace("Far", 0, 0.01);    // ~1110 m east
