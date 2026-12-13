@@ -191,7 +191,14 @@ export async function importGeoDataset(file: File): Promise<number> {
   return places.length;
 }
 
-async function loadPlaces(): Promise<GeoPlace[]> {
+/**
+ * Ensure the in-memory gazetteer cache is populated from IndexedDB, then
+ * return the cached places. Subsequent calls return the cache without I/O.
+ *
+ * Exposed (enhancement #11) so sibling modules such as the reverse geocoder
+ * can reuse the cache without duplicating the loader.
+ */
+export async function loadPlaces(): Promise<GeoPlace[]> {
   if (placeCache) return placeCache;
   const db = await openDatabase();
   placeCache = await new Promise<GeoPlace[]>((resolve, reject) => {
@@ -200,6 +207,19 @@ async function loadPlaces(): Promise<GeoPlace[]> {
     request.onerror = () => reject(request.error ?? new Error("Could not read the local gazetteer."));
   });
   return placeCache;
+}
+
+/**
+ * Synchronous accessor for the in-memory gazetteer cache. Returns an empty
+ * array if the cache has not been populated yet. Call {@link loadPlaces}
+ * first to ensure the cache is populated, or call any of the async search
+ * functions (which populate the cache as a side effect).
+ *
+ * Exposed (enhancement #11) for reverse-geocoder lookups during live GPS,
+ * where the cache is expected to already be warm.
+ */
+export function getCachedPlaces(): readonly GeoPlace[] {
+  return placeCache ?? [];
 }
 
 export async function getGeoPlaceCount(): Promise<number> {
