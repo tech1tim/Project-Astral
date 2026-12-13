@@ -7,7 +7,7 @@
 // reverse-geocoding service.
 
 import { distanceMeters } from "./map-tools";
-import { getCachedPlaces, type GeoPlace } from "./local-geocoder";
+import { getCachedPlaces, loadPlaces, type GeoPlace } from "./local-geocoder";
 
 export type ReverseResult = {
   place: GeoPlace;
@@ -28,8 +28,6 @@ export type ReverseSearchOptions = {
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 25;
 
-const EARTH_RADIUS_METERS = 6_371_008.8;
-
 /**
  * Initial bearing from `from` to `to` in degrees clockwise from north.
  * Inputs are [lat, lon] in degrees. Returns a value in [0, 360).
@@ -48,8 +46,8 @@ export function bearingDegrees(from: readonly [number, number], to: readonly [nu
 
 /**
  * Map a bearing in degrees to one of N/NE/E/SE/S/SW/W/NW.
- * Boundaries belong to the lower octant: [0, 22.5) → N, [22.5, 67.5) → NE, …
- * 22.5 itself maps to N (the start of the N octant when wrapping from 337.5–22.5).
+ * Boundaries belong to the lower octant: [337.5, 22.5) → N, [22.5, 67.5) → NE, …
+ * 22.5 itself maps to NE (the start of the NE octant).
  */
 export function bearingLabel(bearing: number): BearingLabel {
   const normalised = ((bearing % 360) + 360) % 360;
@@ -72,7 +70,20 @@ function validateLongitude(lon: number): void {
   }
 }
 
-function rankPlaces(query: readonly [number, number], places: readonly GeoPlace[]): Array<{ place: GeoPlace; distance: number; bearing: number }> {
+/**
+ * Pure ranking function: given a query coordinate and a list of places, return
+ * the nearest places sorted by ascending distance, each annotated with bearing.
+ *
+ * Exported so unit tests can exercise the geometry without IndexedDB.
+ */
+export function rankPlacesByDistance(
+  query: readonly [number, number],
+  places: readonly GeoPlace[],
+  options: ReverseSearchOptions = {}
+): ReverseResult[] {
+  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT));
+  const maxDistance = options.maxDistanceMeters;
+
   const ranked: Array<{ place: GeoPlace; distance: number; bearing: number }> = [];
   for (const place of places) {
     const placeCoord: readonly [number, number] = [place.latitude, place.longitude];
@@ -82,32 +93,6 @@ function rankPlaces(query: readonly [number, number], places: readonly GeoPlace[
     ranked.push({ place, distance, bearing });
   }
   ranked.sort((a, b) => a.distance - b.distance || a.place.name.localeCompare(b.place.name));
-  return ranked;
-}
-
-/**
- * Reverse-search the imported gazetteer for the nearest places to a coordinate.
- *
- * @returns An array of {@link ReverseResult} sorted by ascending distance.
- *          Empty if no gazetteer is imported or no place is within `maxDistanceMeters`.
- * @throws  if `latitude` or `longitude` is outside the valid range.
- */
-export async function reverseSearch(
-  latitude: number,
-  longitude: number,
-  options: ReverseSearchOptions = {}
-): Promise<ReverseResult[]> {
-  validateLatitude(latitude);
-  validateLongitude(longitude);
-
-  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT));
-  const maxDistance = options.maxDistanceMeters;
-
-  const places = getCachedPlaces();
-  if (places.length === 0) return [];
-
-  const query: readonly [number, number] = [latitude, longitude];
-  const ranked = rankPlaces(query, places);
 
   const out: ReverseResult[] = [];
   for (const entry of ranked) {
@@ -124,6 +109,33 @@ export async function reverseSearch(
 }
 
 /**
+ * Reverse-search the imported gazetteer for the nearest places to a coordinate.
+ *
+ * Loads the gazetteer cache from IndexedDB if it has not been loaded yet, then
+ * delegates to {@link rankPlacesByDistance}.
+ *
+ * @returns An array of {@link ReverseResult} sorted by ascending distance.
+ *          Empty if no gazetteer is imported or no place is within `maxDistanceMeters`.
+ * @throws  if `latitude` or `longitude` is outside the valid range.
+ */
+export async function reverseSearch(
+  latitude: number,
+  longitude: number,
+  options: ReverseSearchOptions = {}
+): Promise<ReverseResult[]> {
+  validateLatitude(latitude);
+  validateLongitude(longitude);
+
+  // Ensure the cache is warm. loadPlaces() is a no-op if the cache is already populated.
+  await loadPlaces();
+  const places = getCachedPlaces();
+  if (places.length === 0) return [];
+
+  const query: readonly [number, number] = [latitude, longitude];
+  return rankPlacesByDistance(query, places, options);
+}
+
+/**
  * Convenience: return the single nearest place, or `null` if none is within
  * `maxDistanceMeters` (or no gazetteer is imported).
  */
@@ -135,10 +147,3 @@ export async function nearestPlace(
   const results = await reverseSearch(latitude, longitude, { limit: 1, maxDistanceMeters });
   return results[0] ?? null;
 }
-
-/**
- * Great-circle distance in metres between two [lat, lon] points.
- * Exposed for callers that want the raw haversine without depending on map-tools.
- * Mirrors the constant used by `map-tools.distanceMeters` for documentation.
- */
-export const EARTH_RADIUS_METERS_CONSTANT = EARTH_RADIUS_METERS;
