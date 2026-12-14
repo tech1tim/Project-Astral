@@ -109,7 +109,11 @@ describe("rankPlacesByDistance", () => {
     expect(results).toHaveLength(1);
     expect(results[0].distanceMeters).toBeGreaterThan(54);
     expect(results[0].distanceMeters).toBeLessThan(58);
-    expect(results[0].bearingDegrees).toBeCloseTo(90, 5);
+    // Note: at non-equatorial latitudes, the initial bearing of a great-circle
+    // eastward path is NOT exactly 90° — it curves toward the pole. At lat=60°
+    // the bearing is ~89.9996°. Use tolerance of 3 decimal places (0.0005°)
+    // to account for this great-circle curvature. The bearingLabel is still "E".
+    expect(results[0].bearingDegrees).toBeCloseTo(90, 3);
     expect(results[0].bearingLabel).toBe("E");
   });
 
