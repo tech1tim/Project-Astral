@@ -1,6 +1,6 @@
 # Project Astral — Enhancement Roadmap
 
-This document indexes twenty-seven proposed enhancements, grouped into five tiers, each with a dedicated technical design under [`docs/enhancements/`](./docs/enhancements/). Every entry ties back to a limitation explicitly documented in the project README's per-stage notes, so nothing here is speculative scope creep — these are the gaps the maintainers already named.
+This document indexes twenty-nine proposed enhancements, grouped into six tiers, each with a dedicated technical design under [`docs/enhancements/`](./docs/enhancements/). Every entry ties back to a limitation explicitly documented in the project README's per-stage notes, so nothing here is speculative scope creep — these are the gaps the maintainers already named.
 
 ## How to read this roadmap
 
@@ -60,6 +60,15 @@ Effort is sized on a rough T-shirt scale for a single contributor familiar with 
 | 26 | [WebAuthn for app unlock](docs/enhancements/26-webauthn-unlock.md) | Stage 13 password-only unlock friction | M | Stage 13 |
 | 27 | [Speech-to-text input (voice prompts for Local AI)](docs/enhancements/27-voice-input.md) | Stage 18 chat is text-only | S | Stage 18, #23 |
 
+## Tier 6 — Content & learning (making Astral useful on day one)
+
+| # | Enhancement | Closes | Effort | Depends on |
+|---|---|---|---|---|
+| 28 | [Curated Offline Knowledge Library (Astral Shelf)](docs/enhancements/28-curated-offline-library.md) | Empty-container problem: no starter content | M | Stage 3, Stage 7 |
+| 29 | [Offline Study Tools (Astral Study)](docs/enhancements/29-offline-study-tools.md) | No active-recall / spaced-repetition / annotation tools | L | Stage 7, Stage 18, #28 |
+
+Tier 6 fills the gap between "Astral is a platform" and "Astral is useful on day one." Tiers 1–5 add capabilities to the container; Tier 6 fills it with curated, freely-licensed content (#28) and gives the user tools to study that content actively (#29). This PR ships the curated book catalog (`docs/shelf-catalog.json` + `docs/shelf-catalog.md`) alongside the two design docs — the catalog is real, with 22 verified entries across 6 categories (survival, automotive, electronics & gadget repair, mechanics & workshop, study & learning, reference) sourced from Project Gutenberg, OpenStax, Wikimedia Commons, iFixit, and Wikibooks.
+
 ## Recommended sequencing
 
 If only one is done first, **#01 (chunk-level RAG)** delivers the most leverage on the project's headline "local AI + your documents" promise. A pragmatic order that respects dependencies:
@@ -82,12 +91,23 @@ The Tier 4 / Tier 5 entries (#11–#27) extend the roadmap with local-intelligen
 - **AI stack:** #20 (tools) → #21 (multi-model) → #22 (branching) → #27 (voice input). #23 (Whisper) is a prerequisite for #27 and unblocks audio knowledge import independently.
 - **Platform stack:** #24 (PWA), #25 (i18n), #26 (WebAuthn) are independent and can be parallelised across contributors.
 
+### Tier 6 sequencing
+
+- **#28 (Astral Shelf)** first — it fills the library with content and has no hard dependency beyond the existing Stage 3/7 import pipeline. The catalog ships in this PR.
+- **#29 (Astral Study)** after #28 — study tools need content to study; the shelf provides it. #29's AI-generated flashcards also depend on #20 (tool calling), but manual flashcards work without it.
+
 ## Status
 
 All entries are **proposed**. Tiers 1–3 (#01–#10) add documentation only — no source code or behavior changes. Each doc is intended to become the basis for a separate implementation PR.
 
-Tier 4 entry **#11 (reverse geocoding)** is shipped as working code in this PR (`src/reverse-geocoder.ts` + `tests/reverse-geocoder.test.ts`), demonstrating the design-doc-to-implementation pipeline. All other Tier 4 / Tier 5 entries remain documentation-only pending separate implementation PRs.
+Tier 4 entry **#11 (reverse geocoding)** is shipped as working code (`src/reverse-geocoder.ts` + `tests/reverse-geocoder.test.ts`), demonstrating the design-doc-to-implementation pipeline.
+
+Tier 6 entry **#28 (Astral Shelf)** ships its curated catalog (`docs/shelf-catalog.json` + `docs/shelf-catalog.md`) in this PR — the 22-book, 6-category manifest is real content, ready for the downloader module to consume. The downloader (`src/shelf/`) and study tools (`src/study/`) remain to be implemented in follow-up PRs.
+
+All other entries remain documentation-only pending separate implementation PRs.
 
 ## Relationship to the README stage notes
 
 The README's per-stage "limitations" sections are the source of truth for the gaps addressed here. These designs do not contradict the documented stage contracts; they propose how to lift specific, named limitations while keeping the project's offline-first, privacy-first, and honesty-about-status principles intact.
+
+Tier 6 (#28–#29) addresses a different kind of gap: not a per-stage limitation, but the platform-level gap that Astral ships as an empty container. The README's goals section names "personal knowledge library, offline reference material" as headline use cases; #28 makes that real on first install, and #29 gives users tools to learn from it.
