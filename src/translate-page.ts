@@ -49,8 +49,8 @@ export function createTranslatePageState(): TranslatePageState {
 export function renderTranslatePage(state: TranslatePageState, escapeHtml: (s: string) => string): string {
   const sourceLangs = supportedSourceLanguages();
   const targetLangs = supportedTargetLanguages();
-  const sourceOptions = sourceLangs.map((code) => `<option value="${code}" ${code === state.sourceLang ? "selected" : "">>${languageName(code)}</option>`).join("");
-  const targetOptions = targetLangs.map((code) => `<option value="${code}" ${code === state.targetLang ? "selected" : "">>${languageName(code)}</option>`).join("");
+  const sourceOptions = sourceLangs.map((code) => `<option value="${code}" ${code === state.sourceLang ? "selected" : ""}>${languageName(code)}</option>`).join("");
+  const targetOptions = targetLangs.map((code) => `<option value="${code}" ${code === state.targetLang ? "selected" : ""}>${languageName(code)}</option>`).join("");
   const engineLabel = state.engineUsed ? `Engine: ${state.engineUsed}${state.engineUsed === "cache" ? " (cached)" : ""}` : "Engine: idle";
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / OFFLINE TRANSLATION \u00b7 ISSUE #38</p><h1>Offline Translation</h1><p class="lead">Translate text and documents privately, on this device. The engine checks a local cache first, then a Bergamot WASM pack if one is installed for the language pair, then your local Ollama model as a fallback. Cached results stay in this device's IndexedDB.</p></div><span class="module-icon large-icon">\u21c4</span></div>
     <section class="panel translate-panel"><div class="panel-heading"><div><h3>Translate</h3><p>Source and target languages follow ISO 639-1 (en, es, fr, de, ja, zh, ar, etc.).</p></div><span class="status-tag">LOCAL</span></div>
