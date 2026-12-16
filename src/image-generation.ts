@@ -17,7 +17,7 @@ export interface GeneratedImage {
 }
 
 const DATABASE_NAME = "project-astral-image-gen";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #47 -- implement ONNX Runtime Web + WebGPU path for the
 // browser build, Tauri sidecar wrapping stable-diffusion.cpp / diffusers

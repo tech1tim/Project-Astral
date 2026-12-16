@@ -24,7 +24,7 @@ export interface Playlist {
 }
 
 const DATABASE_NAME = "project-astral-media";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #42 -- implement IndexedDB-backed media + playlists stores,
 // HTML5 audio/video player with background playback (Tauri), subtitle

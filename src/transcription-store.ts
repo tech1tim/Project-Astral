@@ -13,7 +13,7 @@ export interface Transcription {
 }
 
 const DATABASE_NAME = "project-astral-transcription";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #41 -- implement Whisper.cpp Tauri sidecar, microphone
 // recorder, audio file ingestion, IndexedDB-backed transcripts, and

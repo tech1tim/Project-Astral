@@ -14,7 +14,7 @@ export interface Note {
 }
 
 const DATABASE_NAME = "project-astral-notes";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #40 -- implement IndexedDB-backed notes store, [[wiki-link]]
 // resolver, KaTeX rendering pipeline, daily-note auto-creation, full-text
