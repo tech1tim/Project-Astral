@@ -16,7 +16,7 @@ export interface VaultEntry {
 }
 
 const DATABASE_NAME = "project-astral-password-vault";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #43 -- implement master-password KDF (Argon2 or PBKDF2),
 // per-entry AES-256-GCM encryption on top of vault-level encryption, RFC 6238

@@ -23,7 +23,7 @@ export interface Deck {
 }
 
 const DATABASE_NAME = "project-astral-flashcards";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #39 -- implement IndexedDB-backed decks + cards stores,
 // SM-2 scheduling, daily review queue, and document-to-cloze generation

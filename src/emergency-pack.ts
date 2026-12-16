@@ -13,7 +13,7 @@ export interface EmergencyReference {
 }
 
 const DATABASE_NAME = "project-astral-emergency";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #49 -- implement a curated JSON catalog of emergency ZIM
 // packs (Wikipedia Medical, SAS Survival, Red Cross First Aid, WikEM,
