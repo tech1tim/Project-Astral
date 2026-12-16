@@ -26,7 +26,7 @@ export interface Article {
 }
 
 const DATABASE_NAME = "project-astral-rss";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #51 -- implement OPML import/export, per-feed refresh,
 // Mozilla Readability extraction, full-HTML preservation with cached

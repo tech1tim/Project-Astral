@@ -25,7 +25,7 @@ export interface Album {
 }
 
 const DATABASE_NAME = "project-astral-gallery";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #46 -- implement IndexedDB-backed images + albums stores,
 // EXIF parsing, GPS pin cross-link into Maps module, tesseract.js OCR with

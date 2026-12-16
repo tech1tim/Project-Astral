@@ -20,7 +20,7 @@ export interface DocEntry {
 }
 
 const DATABASE_NAME = "project-astral-cheatsheets";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #50 -- implement downloader for DevDocs offline data
 // (MIT-licensed), per-docset opt-in, integrated search via existing

@@ -21,7 +21,7 @@ export interface SyncConflict {
 }
 
 const DATABASE_NAME = "project-astral-mesh-sync";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #48 -- implement WebRTC (browser) + libp2p (desktop)
 // transport, mDNS LAN discovery, QR-code PAKE pairing, per-module selective

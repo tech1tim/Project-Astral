@@ -26,7 +26,7 @@ export interface CachedTileRegion {
 }
 
 const DATABASE_NAME = "project-astral-topo-gps";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #45 -- extend the existing Maps module with USGS topo +
 // ESRI satellite layer switcher, GPX/KML track import/export, elevation
