@@ -32,7 +32,7 @@ export interface Habit {
 }
 
 const DATABASE_NAME = "project-astral-calendar";
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 // TODO see issue #44 -- implement IndexedDB-backed events / tasks / habits
 // stores, ICS import/export, CalDAV sync (when online), Web Notifications
