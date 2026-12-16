@@ -1,0 +1,268 @@
+// Git Store -- manages cloned git repositories using isomorphic-git + lightning-fs.
+// Repos are stored in an IndexedDB-backed virtual filesystem.
+// Tracking: new module (offline GitHub).
+
+import http from "isomorphic-git/http/web";
+import git from "isomorphic-git";
+import { fs } from "./git-fs";
+
+// lightning-fs doesn't have rm or recursive mkdir. Implement them manually.
+async function rmrf(fsImpl: typeof fs, path: string): Promise<void> {
+  const stat = await fsImpl.promises.stat(path).catch(() => null);
+  if (!stat) return;
+  if (stat.isDirectory()) {
+    const entries = await fsImpl.promises.readdir(path).catch(() => [] as string[]);
+    for (const name of entries) {
+      await rmrf(fsImpl, path + "/" + name);
+    }
+    await fsImpl.promises.rmdir(path).catch(() => { /* ignore */ });
+  } else {
+    await fsImpl.promises.unlink(path).catch(() => { /* ignore */ });
+  }
+}
+
+async function mkdirp(fsImpl: typeof fs, path: string): Promise<void> {
+  const parts = path.split("/").filter(Boolean);
+  let current = "";
+  for (const part of parts) {
+    current = current + "/" + part;
+    await fsImpl.promises.mkdir(current).catch(() => { /* may already exist */ });
+  }
+}
+
+export interface ClonedRepo {
+  id: string;            // "owner/name"
+  owner: string;
+  name: string;
+  url: string;
+  clonedAt: number;
+  defaultBranch: string;
+  branches: string[];
+  fileCount: number;
+  estSizeBytes: number;
+}
+
+const META_STORE = "git-repo-metadata";
+const META_DB = "project-astral-git-meta";
+const META_VERSION = 1;
+
+// -- Metadata storage (separate from lightning-fs which stores the actual git data) --
+
+function openMetaDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB is not supported.")); return; }
+    const req = indexedDB.open(META_DB, META_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(META_STORE)) {
+        db.createObjectStore(META_STORE, { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("Could not open git metadata database."));
+  });
+}
+
+function reqResult<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("A git metadata request failed."));
+  });
+}
+
+export async function listClonedRepos(): Promise<ClonedRepo[]> {
+  const db = await openMetaDb();
+  try {
+    const tx = db.transaction(META_STORE, "readonly");
+    const repos = await reqResult(tx.objectStore(META_STORE).getAll()) as ClonedRepo[];
+    return repos.sort((a, b) => b.clonedAt - a.clonedAt);
+  } finally { db.close(); }
+}
+
+export async function getClonedRepo(id: string): Promise<ClonedRepo | undefined> {
+  const db = await openMetaDb();
+  try {
+    const tx = db.transaction(META_STORE, "readonly");
+    return await reqResult(tx.objectStore(META_STORE).get(id)) as ClonedRepo | undefined;
+  } finally { db.close(); }
+}
+
+async function saveRepoMeta(repo: ClonedRepo): Promise<void> {
+  const db = await openMetaDb();
+  try {
+    const tx = db.transaction(META_STORE, "readwrite");
+    tx.objectStore(META_STORE).put(repo);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not save repo metadata."));
+    });
+  } finally { db.close(); }
+}
+
+export async function deleteRepo(id: string): Promise<void> {
+  try {
+    const dir = `/git/${id}`;
+    await rmrf(fs, dir);
+  } catch { /* ignore fs errors during cleanup */ }
+  const db = await openMetaDb();
+  try {
+    const tx = db.transaction(META_STORE, "readwrite");
+    tx.objectStore(META_STORE).delete(id);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not delete repo metadata."));
+    });
+  } finally { db.close(); }
+}
+
+export async function deleteAllRepos(): Promise<void> {
+  const repos = await listClonedRepos();
+  for (const repo of repos) {
+    await deleteRepo(repo.id);
+  }
+}
+
+export async function getTotalRepoStorage(): Promise<number> {
+  const repos = await listClonedRepos();
+  return repos.reduce((sum, r) => sum + r.estSizeBytes, 0);
+}
+
+// -- Clone operations --
+
+export async function cloneRepo(url: string, owner: string, name: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
+  const id = `${owner}/${name}`;
+  const dir = `/git/${id}`;
+  await rmrf(fs, dir);
+  await mkdirp(fs, dir);
+
+  const defaultBranch = await git.clone({
+    fs,
+    http,
+    dir,
+    url,
+    depth: 500,
+    singleBranch: false,
+    onProgress: (event: { phase: string; loaded: number; total: number | null }) => {
+      onProgress?.(event);
+    },
+  }).then(() => git.currentBranch({ fs, dir, fullname: false }) as Promise<string>).catch(() => "main");
+
+  const branches = await git.listBranches({ fs, dir });
+  const fileCount = await countFiles(dir);
+  const estSizeBytes = await estimateDirSize(dir);
+
+  const repo: ClonedRepo = {
+    id, owner, name, url,
+    clonedAt: Date.now(),
+    defaultBranch: defaultBranch || "main",
+    branches,
+    fileCount,
+    estSizeBytes,
+  };
+  await saveRepoMeta(repo);
+  return repo;
+}
+
+// -- Browsing operations --
+
+export async function listFiles(repoId: string, path: string = ""): Promise<Array<{ name: string; type: "file" | "dir" }>> {
+  const dir = `/git/${repoId}${path ? "/" + path : ""}`;
+  const entries = await fs.promises.readdir(dir).catch(() => [] as string[]);
+  const result: Array<{ name: string; type: "file" | "dir" }> = [];
+  for (const name of entries) {
+    if (name === ".git") continue;
+    const stat = await fs.promises.stat(`${dir}/${name}`).catch(() => null);
+    if (!stat) continue;
+    result.push({ name, type: stat.isDirectory() ? "dir" : "file" });
+  }
+  return result.sort((a, b) => {
+    if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export async function readFile(repoId: string, path: string): Promise<string> {
+  const dir = `/git/${repoId}/${path}`;
+  const content = await fs.promises.readFile(dir);
+  return new TextDecoder().decode(content);
+}
+
+export interface CommitLogEntry {
+  oid: string;
+  message: string;
+  author: { name: string; email: string; timestamp: number };
+  parents: string[];
+}
+
+export async function getCommitLog(repoId: string, maxCount: number = 100): Promise<CommitLogEntry[]> {
+  const dir = `/git/${repoId}`;
+  try {
+    const entries = await git.log({ fs, dir, depth: maxCount }) as Array<{ oid: string; commit: { message: string; author: { name: string; email: string; timestamp: number; timezoneOffset?: number }; parent: string[] } }>;
+    return entries.map((e) => ({
+      oid: e.oid,
+      message: e.commit.message,
+      author: { name: e.commit.author.name, email: e.commit.author.email, timestamp: e.commit.author.timestamp },
+      parents: e.commit.parent ?? [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function getBranches(repoId: string): Promise<string[]> {
+  const dir = `/git/${repoId}`;
+  return git.listBranches({ fs, dir }).catch(() => [] as string[]);
+}
+
+export async function checkoutBranch(repoId: string, branch: string): Promise<void> {
+  const dir = `/git/${repoId}`;
+  await git.checkout({ fs, dir, ref: branch });
+  const repo = await getClonedRepo(repoId);
+  if (repo) { repo.defaultBranch = branch; await saveRepoMeta(repo); }
+}
+
+// -- Helpers --
+
+async function countFiles(dir: string): Promise<number> {
+  let count = 0;
+  async function walk(d: string): Promise<void> {
+    const entries = await fs.promises.readdir(d).catch(() => [] as string[]);
+    for (const name of entries) {
+      if (name === ".git") continue;
+      const stat = await fs.promises.stat(`${d}/${name}`).catch(() => null);
+      if (!stat) continue;
+      if (stat.isDirectory()) await walk(`${d}/${name}`);
+      else count++;
+    }
+  }
+  await walk(dir);
+  return count;
+}
+
+async function estimateDirSize(dir: string): Promise<number> {
+  let size = 0;
+  async function walk(d: string): Promise<void> {
+    const entries = await fs.promises.readdir(d).catch(() => [] as string[]);
+    for (const name of entries) {
+      if (name === ".git") continue;
+      const stat = await fs.promises.stat(`${d}/${name}`).catch(() => null);
+      if (!stat) continue;
+      if (stat.isDirectory()) await walk(`${d}/${name}`);
+      else size += stat.size;
+    }
+  }
+  await walk(dir);
+  const gitDir = `${dir}/.git`;
+  let gitSize = 0;
+  async function walkGit(d: string): Promise<void> {
+    const entries = await fs.promises.readdir(d).catch(() => [] as string[]);
+    for (const name of entries) {
+      const stat = await fs.promises.stat(`${d}/${name}`).catch(() => null);
+      if (!stat) continue;
+      if (stat.isDirectory()) await walkGit(`${d}/${name}`);
+      else gitSize += stat.size;
+    }
+  }
+  await walkGit(gitDir);
+  return size + gitSize;
+}
