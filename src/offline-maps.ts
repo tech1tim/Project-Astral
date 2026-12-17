@@ -34,7 +34,8 @@ function readMetadata(db: Database): Record<string, string> {
   } catch { /* Metadata is optional in some MBTiles exports. */ }
   return result;
 }
-export async function inspectMbtiles(file: File): Promise<{ metadata: Record<string, string>; format: string; tileCount: number }> {
+export interface MapCoverage { west:number;south:number;east:number;north:number; }
+export async function inspectMbtiles(file: File): Promise<{ metadata: Record<string, string>; format: string; tileCount: number; minZoom:number; maxZoom:number; bounds:MapCoverage|null }> {
   if (!file.name.toLowerCase().endsWith(".mbtiles")) throw new Error("Choose an .mbtiles file.");
   if (file.size > 512 * 1024 * 1024) throw new Error("MBTiles packages larger than 512 MB are not supported by this browser importer.");
   const SQL = await loadSql();
@@ -43,13 +44,15 @@ export async function inspectMbtiles(file: File): Promise<{ metadata: Record<str
     const metadata = readMetadata(db);
     const format = (metadata.format || "png").toLowerCase();
     if (!["png", "jpg", "jpeg", "webp"].includes(format)) {
-      throw new Error(`This package uses "${format}" tiles. Astral currently supports raster PNG, JPG and WebP MBTiles; vector PBF tiles need a style renderer.`);
+      throw new Error(`This package uses "${format}" tiles. Astral currently supports raster PNG, JPG and WebP MBTiles; vector PBF/PMTiles need a vector style renderer.`);
     }
-    const result = db.exec("SELECT COUNT(*) AS count FROM tiles");
-    if (!result[0]?.values[0]?.[0]) throw new Error("This MBTiles file contains no raster tiles in a standard tiles table.");
-    const tileCount = Number(result[0].values[0][0]);
-    if (!Number.isFinite(tileCount) || tileCount < 1) throw new Error("This MBTiles file contains no map tiles.");
-    return { metadata, format, tileCount };
+    const result = db.exec("SELECT COUNT(*) AS count, MIN(zoom_level) AS minZoom, MAX(zoom_level) AS maxZoom FROM tiles");
+    const row=result[0]?.values[0];if(!row||!Number(row[0]))throw new Error("This MBTiles file contains no raster tiles in a standard tiles table.");
+    const tileCount=Number(row[0]),minZoom=Number(row[1]),maxZoom=Number(row[2]);
+    if(!Number.isSafeInteger(tileCount)||tileCount<1||!Number.isInteger(minZoom)||!Number.isInteger(maxZoom)||minZoom<0||maxZoom>30||minZoom>maxZoom)throw new Error("MBTiles tile coverage metadata is invalid.");
+    let bounds:MapCoverage|null=null;const values=metadata.bounds?.split(",").map(Number);
+    if(values?.length===4&&values.every(Number.isFinite)&&values[0]>=-180&&values[2]<=180&&values[1]>=-90&&values[3]<=90&&values[0]<values[2]&&values[1]<values[3])bounds={west:values[0],south:values[1],east:values[2],north:values[3]};
+    return {metadata,format,tileCount,minZoom,maxZoom,bounds};
   } finally { db.close(); }
 }
 function makeMbtilesLayer(db: Database, format: string): L.GridLayer {
