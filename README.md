@@ -713,3 +713,12 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Added export/import for an allowlisted set of map and navigation preferences (layer visibility, reduced map updates, voice guidance, local routing URL and last active route). Import validates JSON version, known keys, value types and file size before applying settings.
 - Settings backups do not contain imported MBTiles blobs, POI datasets, saved place records, trip history or geofence records. Those remain in local IndexedDB and need a separate backup.
 - Raster PNG/JPG/WebP MBTiles remains the supported offline map format. PMTiles and vector PBF rendering are not implemented in this stage; no unsupported format is advertised as working.
+
+## Stage 41 — Complete map-data backups and custom places
+
+- Encrypted Vault backups now include all Project Astral map database stores: raster map packages, saved places, GPX/KML overlays, saved routes, recorded trips, offline POIs, geofences and safety alerts.
+- Fixed the map database schema version used by the backup manager (version 5). This avoids attempting to open an existing version-5 map database as version 1.
+- Restore now replaces each backed-up object store instead of merely merging records, so items created after the backup do not silently remain mixed into restored data. Restoring is therefore a replacement operation for the included stores.
+- Backup summaries now report counts for the additional map records. Map display preferences and last active route are included in the encrypted preferences set.
+- Added manual POI creation at the current map centre with a user-defined category and description. Categories remain plain text, so users can create their own category names without a fixed taxonomy.
+- PMTiles/vector rendering is still not implemented; the existing raster MBTiles support is unchanged.
