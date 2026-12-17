@@ -130,6 +130,18 @@ export function validateLocalService(value: string): string {
   return url.toString().replace(/\/$/, "");
 }
 export type RoutePreference = "fastest" | "shortest" | "balanced";
+export async function requestLocalMultiStopRoutes(baseUrl:string,coordinates:[number,number][],profile:RouteProfile="driving",preference:RoutePreference="fastest"):Promise<RouteResult[]>{
+ if(coordinates.length<2||coordinates.length>10)throw new Error("A route needs 2 to 10 valid points, including start, stops and destination.");
+ for(const [latitude,longitude] of coordinates)if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)throw new Error("A route point contains invalid latitude or longitude.");
+ const base=validateLocalService(baseUrl),coordinatePath=coordinates.map(([latitude,longitude])=>longitude+","+latitude).join(";");
+ const url=base+"/route/v1/"+profile+"/"+coordinatePath+"?alternatives="+(coordinates.length===2?"true":"false")+"&overview=full&geometries=geojson&steps=true";
+ let response:Response;try{response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});}catch{throw new Error("Cannot reach the local routing engine. Start a local OSRM-compatible server with offline road data and the selected profile.");}
+ if(!response.ok)throw new Error("Local routing service returned HTTP "+response.status+".");
+ const data=await response.json() as {code?:string;message?:string;routes?:Array<{distance:number;duration:number;geometry:{coordinates:[number,number][]};legs?:Array<{steps?:Array<{distance:number;duration:number;name?:string;maneuver?:{type?:string;modifier?:string}}>}>}>};
+ if(data.code!=="Ok"||!data.routes?.length)throw new Error(data.message||"No "+profile+" route was found. Check that your local routing engine supports all selected waypoints.");
+ const parsed=data.routes.map(route=>{const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]).map(step=>{const type=(step.maneuver?.type||"continue").replace(/_/g," "),modifier=step.maneuver?.modifier?" "+step.maneuver.modifier.replace(/_/g," "):"",name=step.name?.trim();return {instruction:(type==="turn"?"Turn":type.charAt(0).toUpperCase()+type.slice(1))+modifier+(name?" onto "+name:""),distance:step.distance,duration:step.duration,name:name||""};});return {distance:route.distance,duration:route.duration,coordinates:route.geometry.coordinates.map(([longitude,latitude])=>[latitude,longitude] as [number,number]),steps};});
+ const score=(route:RouteResult)=>preference==="shortest"?route.distance:preference==="balanced"?route.distance*0.5+route.duration*12:route.duration;return parsed.sort((a,b)=>score(a)-score(b));
+}
 export async function requestLocalRoutes(baseUrl:string,start:[number,number],end:[number,number],profile:RouteProfile="driving",preference:RoutePreference="fastest"):Promise<RouteResult[]>{
  const base=validateLocalService(baseUrl),url=base+"/route/v1/"+profile+"/"+start[1]+","+start[0]+";"+end[1]+","+end[0]+"?alternatives=true&overview=full&geometries=geojson&steps=true";
  let response:Response;try{response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});}catch{throw new Error("Cannot reach the local routing engine. Start a local OSRM-compatible server with offline road data and the selected profile.");}
