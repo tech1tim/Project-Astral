@@ -21,8 +21,8 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 500;
 
 function safeArchivePath(rawPath: string): string | null {
-  const path = rawPath.replace(/^\.\\//, "");
-  if (!path || path.startsWith("/") || path.includes("\\\\") || path.includes("\\0")) return null;
+  const path = rawPath.replace(/^\.\//, "");
+  if (!path || path.startsWith("/") || path.includes("\0")) return null;
   const check = validatePath(path);
   return check.ok ? path : null;
 }
