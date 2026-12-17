@@ -63,9 +63,9 @@ async function refresh(render: () => void): Promise<void> {
 async function clone(render: () => void): Promise<void> {
   let parsed: URL;
   try { parsed = new URL(state.url.trim()); } catch { state.status = "Enter a valid HTTPS Git URL."; render(); return; }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) { state.status = "Use a credential-free HTTPS URL."; render(); return; }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) { state.status = "Use a credential-free HTTPS URL without query strings or fragments."; render(); return; }
   const parts = parsed.pathname.replace(/\/+$/, "").replace(/\.git$/i, "").split("/").filter(Boolean);
-  if (parts.length < 2) { state.status = "URL must include an owner and repository name."; render(); return; }
+  if (parts.length !== 2) { state.status = "Use a repository clone URL ending in /owner/repository or /owner/repository.git."; render(); return; }
   let owner = "", name = "";
   try { owner = decodeURIComponent(parts[parts.length - 2] ?? ""); name = decodeURIComponent(parts[parts.length - 1] ?? ""); } catch { state.status = "Invalid URL encoding in repository path."; render(); return; }
   if (!/^[a-zA-Z0-9_.-]+$/.test(owner) || !/^[a-zA-Z0-9_.-]+$/.test(name)) { state.status = "Unsupported repository owner or name."; render(); return; }
