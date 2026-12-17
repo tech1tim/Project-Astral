@@ -612,3 +612,14 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - The initial npm audit identified six findings in the old Vitest 2 dependency tree. Vitest is upgraded to the fixed 4.1.12 line; CI publishes the complete audit report and blocks builds on any remaining high or critical dependency advisory.
 - Review the audit artifact for each CI run and update affected packages with compatible versions. Do not use a blind forced major-version upgrade on the release branch.
 - Before public distribution, run manual smoke tests on actual Linux, Windows and macOS machines, verify GPS permissions and local services, and sign/notarize release installers where appropriate.
+
+
+
+## Stage 29 — Configurable voice navigation
+
+- Voice guidance now uses a dedicated, unit-tested module instead of keeping speech construction inside the map page.
+- Speech preferences support a language/voice locale, rate, pitch and volume, with strict bounds and safe defaults.
+- Preferences are stored locally when browser storage is available; storage failures do not prevent navigation from running.
+- The existing Maps voice toggle now persists its enabled/disabled state and continues to cancel queued speech when switched off.
+- Speech uses the browser or desktop WebView Speech Synthesis implementation. Available voices and languages depend on the operating system; Astral does not download voices or claim offline speech support where the platform has none.
+- Voice guidance is supplementary: users must continue to follow road signs and use safe navigation practices. GPS accuracy, local routing availability and device speech support affect guidance quality.
