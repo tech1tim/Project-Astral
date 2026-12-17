@@ -682,3 +682,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Selecting a trip activity now synchronizes the routing profile: Driving → car, Cycling → bicycle, Walking/Hiking → walking. The local routing server must support the selected profile.
 - Trip overview now includes moving time, total ascent/descent when altitude samples exist, and per-activity trip counts and distance.
 - Added unit tests for valid fixes, weak accuracy, invalid coordinates, timestamp ordering and smoothing. Test execution and the full production build still need to be run in CI or a local checkout.
+
+## Stage 37 — Navigation resilience and trip comparison
+
+- Improved GPS error messages for signal timeouts and denied location permissions; the GPS quality indicator now explicitly reports signal loss while the browser waits for another fix.
+- Off-route recalculation now refreshes the guidance instruction, remaining distance and route status, and respects the active route-layer visibility setting.
+- Expanded trip comparison with duration, moving time, average and maximum speed, ascent, descent and stop count.
+- Hardened GPX import for larger tracks: parse track points iteratively, skip exact duplicate samples, reject empty files and provide a clear safety limit of 250,000 track points and 25 MB per file.
+- The current GPX importer still uses the browser XML DOM parser; extremely large files beyond the explicit limits should be split before import.
