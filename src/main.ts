@@ -128,7 +128,7 @@ let savedTrips: TripRecord[] = [];
 let offlinePOIs: OfflinePOI[] = [];
 const announcedNavigationPOIs = new Map<string, number>();
 let lastNavigationPOIAlert = "No nearby-place alerts yet.";
-let poiMarkers: L.CircleMarker[] = [];
+let poiMarkers: L.Marker[] = [];
 let geofences: StoredGeofence[] = [];
 let safetyAlerts: SafetyAlert[] = [];
 let geofenceLayers: L.Circle[] = [];
@@ -571,6 +571,7 @@ async function initialiseMap(): Promise<void> {
   if (!container) return;
   try {
     mapHandle = await createOfflineMap(container);
+    mapHandle.map.on("zoomend moveend",renderPOIMarkers);
     renderPOIMarkers();
     renderGeofenceLayers();
     mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
@@ -702,10 +703,15 @@ function renderOfflinePOIs():void{
 function validPoiColor(value:string|undefined):string{return value&&/^#[0-9a-fA-F]{6}$/.test(value)?value:"#f0a64a";}
 function renderPOIMarkers():void{
  if(!mapHandle)return;poiMarkers.forEach(marker=>marker.remove());poiMarkers=[];
- for(const poi of offlinePOIs){const color=validPoiColor(poi.color),iconText=(poi.icon||"📍").slice(0,8);const marker=L.marker([poi.latitude,poi.longitude],{draggable:true,icon:L.divIcon({className:"astral-poi-marker",html:'<span style="--poi-marker-color:'+color+'">'+escapeHtml(iconText)+'</span>',iconSize:[30,36],iconAnchor:[15,32],popupAnchor:[0,-30]})}).bindPopup("<strong>"+escapeHtml(poi.name)+"</strong><br>"+escapeHtml(poi.category));
- marker.on("dragend",async()=>{const position=marker.getLatLng(),updated={...poi,latitude:position.lat,longitude:position.lng};try{await saveOfflinePOIs([updated]);offlinePOIs=offlinePOIs.map(item=>item.id===poi.id?updated:item);renderOfflinePOIs();setMapStatus("Moved "+poi.name+" and saved its new coordinates.");}catch(error){marker.setLatLng([poi.latitude,poi.longitude]);setMapStatus(error instanceof Error?error.message:"Could not save the moved place.");}});
- if(mapLayerVisibility.pois)marker.addTo(mapHandle.map);poiMarkers.push(marker);
- }renderMapLayerManager();
+ const map=mapHandle.map,zoom=map.getZoom(),groups=new Map<string,OfflinePOI[]>();
+ for(const poi of offlinePOIs){const point=map.latLngToLayerPoint([poi.latitude,poi.longitude]),cell=zoom>=15?poi.id:Math.floor(point.x/72)+":"+Math.floor(point.y/72);const group=groups.get(cell)??[];group.push(poi);groups.set(cell,group);}
+ for(const group of groups.values()){
+  if(group.length>1&&zoom<15){const bounds=L.latLngBounds(group.map(p=>[p.latitude,p.longitude] as L.LatLngTuple)),centre=bounds.getCenter();const cluster=L.marker(centre,{draggable:false,icon:L.divIcon({className:"astral-poi-cluster",html:'<span>'+group.length+'</span>',iconSize:[38,38],iconAnchor:[19,19]})}).bindTooltip(group.length+" places");cluster.on("click",()=>map.fitBounds(bounds.pad(.25),{maxZoom:16}));if(mapLayerVisibility.pois)cluster.addTo(map);poiMarkers.push(cluster);continue;}
+  const poi=group[0],color=validPoiColor(poi.color),iconText=(poi.icon||"📍").slice(0,8);const marker=L.marker([poi.latitude,poi.longitude],{draggable:true,icon:L.divIcon({className:"astral-poi-marker",html:'<span style="--poi-marker-color:'+color+'">'+escapeHtml(iconText)+'</span>',iconSize:[30,36],iconAnchor:[15,32],popupAnchor:[0,-30]})}).bindPopup("<strong>"+escapeHtml(poi.name)+"</strong><br>"+escapeHtml(poi.category));
+  marker.on("dragend",async()=>{const position=marker.getLatLng(),updated={...poi,latitude:position.lat,longitude:position.lng};try{await saveOfflinePOIs([updated]);offlinePOIs=offlinePOIs.map(item=>item.id===poi.id?updated:item);renderOfflinePOIs();setMapStatus("Moved "+poi.name+" and saved its new coordinates.");}catch(error){marker.setLatLng([poi.latitude,poi.longitude]);setMapStatus(error instanceof Error?error.message:"Could not save the moved place.");}});
+  if(mapLayerVisibility.pois)marker.addTo(map);poiMarkers.push(marker);
+ }
+ renderMapLayerManager();
 }
 function showTripHeatmap():void{
  if(!mapHandle)return;if(heatLayer){mapHandle.map.removeLayer(heatLayer);heatLayer=null;}
