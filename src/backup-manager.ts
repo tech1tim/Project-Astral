@@ -7,13 +7,15 @@ const PBKDF2_ITERATIONS = 310_000;
 const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 const DATABASES = [
   { name: "project-astral-knowledge", version: 1, stores: ["documents"], blobField: "blob" },
-  { name: "project-astral-maps", version: 1, stores: ["packages", "places"], blobField: "blob" },
+  { name: "project-astral-maps", version: 5, stores: ["packages", "places", "overlays", "routes", "trips", "pois", "geofences", "safetyAlerts"], blobField: "blob" },
   { name: "project-astral-geocoder", version: 1, stores: ["places"] },
   { name: "project-astral-vectors", version: 1, stores: ["embeddings"] }
 ] as const;
 const PREFERENCE_KEYS = [
   "astral-theme", "astral-kiwix-url", "astral-local-ai-history",
   "astral-embedding-model", "astral-routing-url", "astral-ollama-url",
+  "astral-layer-overlays", "astral-layer-pois", "astral-layer-geofences", "astral-layer-heatmap", "astral-layer-route",
+  "astral-reduced-map-updates", "astral-voice-guidance-v1", "astral-active-route-v1",
   "astral-ollama-model"
 ] as const;
 
@@ -32,6 +34,12 @@ export interface BackupSummary {
   documents: number;
   mapPackages: number;
   savedPlaces: number;
+  mapOverlays: number;
+  savedRoutes: number;
+  recordedTrips: number;
+  offlinePOIs: number;
+  geofences: number;
+  safetyAlerts: number;
   gazetteerPlaces: number;
   vectors: number;
   preferences: number;
@@ -90,6 +98,7 @@ async function writeStore(db: IDBDatabase, storeName: string, records: JsonRecor
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(storeName, "readwrite");
     const store = transaction.objectStore(storeName);
+    store.clear();
     for (const record of records) store.put(record);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error(`Could not restore ${storeName}.`));
@@ -108,6 +117,12 @@ function summarize(manifest: BackupManifest): BackupSummary {
     documents: count(manifest, "project-astral-knowledge", "documents"),
     mapPackages: count(manifest, "project-astral-maps", "packages"),
     savedPlaces: count(manifest, "project-astral-maps", "places"),
+    mapOverlays: count(manifest, "project-astral-maps", "overlays"),
+    savedRoutes: count(manifest, "project-astral-maps", "routes"),
+    recordedTrips: count(manifest, "project-astral-maps", "trips"),
+    offlinePOIs: count(manifest, "project-astral-maps", "pois"),
+    geofences: count(manifest, "project-astral-maps", "geofences"),
+    safetyAlerts: count(manifest, "project-astral-maps", "safetyAlerts"),
     gazetteerPlaces: count(manifest, "project-astral-geocoder", "places"),
     vectors: count(manifest, "project-astral-vectors", "embeddings"),
     preferences: Object.keys(manifest.preferences ?? {}).length
