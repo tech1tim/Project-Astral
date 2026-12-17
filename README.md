@@ -632,3 +632,12 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Off-route detection accounts for GPS accuracy and requires consecutive off-route fixes before requesting a reroute.
 - Rerouting has a cooldown and in-progress guard to avoid overlapping local routing requests. Successful reroutes reset spoken-instruction progress.
 - This feature requires a reachable local OSRM-compatible routing service and enabled GPS. It does not provide live traffic or guarantee turn-by-turn accuracy beyond the available route and device location data.
+
+
+## Stage 31 — Route planning assistance
+
+- Added offline route-corridor search for imported POIs within 500 metres of a calculated route, ordered by distance along the route, with a map focus action.
+- Added estimated arrival time based on the duration returned by the configured local routing engine.
+- Existing GPX/KML overlay import and GPX track export remain available in Maps.
+- POI discovery searches only the user's imported local dataset. ETA does not account for live traffic, stops or delays.
+- Alternative route generation and user-defined avoid areas are not yet implemented: the current OSRM adapter requests and displays the primary route only.
