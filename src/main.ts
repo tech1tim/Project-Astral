@@ -8,6 +8,7 @@ import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMa
 import { createTripRecord, tripToGpx } from "./trip-recorder";
 import { analyseTrip, parseGpxTrip, tripToCsv, tripToJson, type ActivityType } from "./trip-analytics";
 import { recommendRoutes, type RouteOrigin } from "./route-recommendations";
+import { readVoiceSettings, speakGuidance } from "./voice-guidance";
 import { buildTripReportHtml } from "./trip-report";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute, type TrackPoint, type TripRecord, saveTrip, getSavedTrips, deleteSavedTrip, getOfflinePOIs, saveOfflinePOIs, deleteOfflinePOI, clearOfflinePOIs, type OfflinePOI, type StoredGeofence, type SafetyAlert, getGeofences, saveGeofence, deleteGeofence, getSafetyAlerts, saveSafetyAlert, clearSafetyAlerts } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
@@ -140,7 +141,8 @@ let manualRouteMode = false;
 let gpsWatchId: number | null = null;
 let lastCalculatedRoute: Awaited<ReturnType<typeof requestLocalRoute>> | null = null;
 let activeRouteProfile: RouteProfile = "driving";
-let voiceNavigationEnabled = true;
+let voiceSettings = readVoiceSettings(window.localStorage);
+let voiceNavigationEnabled = voiceSettings.enabled;
 let navigationMode = false;
 let lastRerouteAt = 0;
 let lastSpokenStep = -1;
@@ -885,11 +887,8 @@ async function runGeocoderSearch(query: string): Promise<void> {
   } catch (error) { if (sequence === geoSearchSequence && statusElement) statusElement.textContent = error instanceof Error ? error.message : "Local search failed."; }
 }
 function speakNavigation(message: string): void {
-  if (!voiceNavigationEnabled || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(message);
-  utterance.lang = navigator.language || "en-US";
-  window.speechSynthesis.speak(utterance);
+  voiceSettings = { ...voiceSettings, enabled: voiceNavigationEnabled };
+  speakGuidance(message, voiceSettings, window, SpeechSynthesisUtterance, navigator.language || "en-US");
 }
 function updateNavigationStats(position?: GeolocationPosition): void {
   const element = app?.querySelector<HTMLElement>("#navigation-stats");
@@ -1024,7 +1023,7 @@ function bindMapEvents(): void {
 
   app!.querySelector<HTMLButtonElement>('[data-action="start-navigation"]')?.addEventListener("click", () => { if (lastCalculatedRoute) setNavigationMode(true); else setMapStatus("Calculate a route first."); });
   app!.querySelector<HTMLButtonElement>('[data-action="stop-navigation"]')?.addEventListener("click", () => setNavigationMode(false));
-  app!.querySelector<HTMLButtonElement>('[data-action="toggle-voice"]')?.addEventListener("click", event => { voiceNavigationEnabled = !voiceNavigationEnabled; const button = event.currentTarget as HTMLButtonElement; button.textContent = "Voice: " + (voiceNavigationEnabled ? "On" : "Off"); if (voiceNavigationEnabled) speakNavigation("Voice guidance enabled."); else window.speechSynthesis?.cancel(); });
+  app!.querySelector<HTMLButtonElement>('[data-action="toggle-voice"]')?.addEventListener("click", event => { voiceNavigationEnabled = !voiceNavigationEnabled; voiceSettings = { ...voiceSettings, enabled: voiceNavigationEnabled }; try { localStorage.setItem("astral-voice-guidance-v1", JSON.stringify(voiceSettings)); } catch { /* optional storage */ } const button = event.currentTarget as HTMLButtonElement; button.textContent = "Voice: " + (voiceNavigationEnabled ? "On" : "Off"); if (voiceNavigationEnabled) speakNavigation("Voice guidance enabled."); else window.speechSynthesis?.cancel(); });
   app!.querySelector<HTMLButtonElement>('[data-action="fullscreen-navigation"]')?.addEventListener("click", () => { const target = app?.querySelector<HTMLElement>(".map-canvas-panel"); if (!target) return; if (document.fullscreenElement) void document.exitFullscreen(); else if (target.requestFullscreen) void target.requestFullscreen(); });
   window.addEventListener("deviceorientation", event => { if (typeof event.alpha === "number") { currentHeading = (360 - event.alpha) % 360; updateNavigationStats(); } }, { passive: true });
   app!.querySelector<HTMLSelectElement>("#route-profile")?.addEventListener("change", event => { activeRouteProfile = (event.currentTarget as HTMLSelectElement).value as RouteProfile; });
