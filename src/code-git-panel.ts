@@ -1,0 +1,81 @@
+// Astral Code Git panel. Repository data and commit operations remain local.
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges } from "./git-store";
+import type { ClonedRepo, CommitLogEntry, GitFileStatus } from "./git-store";
+
+interface GitPanelState {
+  repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; url: string; message: string;
+  busy: boolean; status: string;
+}
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile." };
+const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
+
+export function renderCodeGitPanel(): string {
+  return `<section class="code-git-panel">
+    <div class="code-git-heading"><div><strong>Git · Version Control</strong><small>Local repositories · branches · commits</small></div><button class="small-action" data-action="git-refresh" ${state.busy ? "disabled" : ""}>Refresh</button></div>
+    <div class="code-git-clone"><input id="git-repo-url" type="url" placeholder="https://github.com/owner/repository.git" value="${esc(state.url)}" aria-label="Git repository HTTPS URL"><button class="small-action" data-action="git-clone" ${state.busy ? "disabled" : ""}>Clone public repo</button></div>
+    <small class="code-git-hint">Public HTTPS repositories only. Private-repository authentication and push are not included in this stage.</small>
+    <div class="code-git-controls"><label>Repository<select id="git-repo-select" ${state.busy ? "disabled" : ""}><option value="">Select repository</option>${state.repos.map((repo) => `<option value="${esc(repo.id)}" ${repo.id === state.selected ? "selected" : ""}>${esc(repo.id)}</option>`).join("")}</select></label>
+    <label>Branch<select id="git-branch-select" ${!state.selected || state.busy ? "disabled" : ""}>${state.branches.map((name) => `<option value="${esc(name)}" ${name === state.current ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+    <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
+    <div class="code-git-changes"><strong>Working tree changes (${state.changes.length})</strong>${state.changes.length ? state.changes.map((item) => `<div class="code-git-file"><span>${esc(item.path)}</span><small class="git-state-${item.state}">${item.state}</small></div>`).join("") : `<small class="code-git-hint">No uncommitted changes, or no repository selected.</small>`}</div>
+    <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
+    <div class="code-git-history"><strong>Recent commits</strong>${state.log.length ? state.log.slice(0, 8).map((entry) => `<div class="code-git-commit-row"><code>${esc(entry.oid.slice(0, 8))}</code><span>${esc(entry.message.split("\n")[0] ?? "")}</span><small>${esc(entry.author.name)}</small></div>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}</div>
+    <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
+  </section>`;
+}
+
+export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLInputElement>("#git-repo-url")?.addEventListener("input", (event) => { state.url = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-commit-message")?.addEventListener("input", (event) => { state.message = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
+  root.querySelector<HTMLSelectElement>("#git-repo-select")?.addEventListener("change", (event) => { state.selected = (event.currentTarget as HTMLSelectElement).value; void refresh(render); });
+  root.querySelector<HTMLButtonElement>('[data-action="git-clone"]')?.addEventListener("click", () => void clone(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-checkout"]')?.addEventListener("click", () => void checkout(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-commit"]')?.addEventListener("click", () => void commit(root, render));
+}
+
+async function refresh(render: () => void): Promise<void> {
+  try {
+    state.repos = await listClonedRepos();
+    if (!state.selected || !state.repos.some((repo) => repo.id === state.selected)) state.selected = state.repos[0]?.id ?? "";
+    if (state.selected) {
+      const [branches, current, changes, log] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30)]);
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log;
+    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; }
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
+  render();
+}
+
+async function clone(render: () => void): Promise<void> {
+  let parsed: URL;
+  try { parsed = new URL(state.url.trim()); } catch { state.status = "Enter a valid HTTPS Git URL."; render(); return; }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) { state.status = "Use a credential-free HTTPS URL."; render(); return; }
+  const parts = parsed.pathname.replace(/\/+$/, "").replace(/\.git$/i, "").split("/").filter(Boolean);
+  if (parts.length < 2) { state.status = "URL must include an owner and repository name."; render(); return; }
+  const owner = parts[parts.length - 2] ?? "", name = parts[parts.length - 1] ?? "";
+  state.busy = true; state.status = "Cloning " + owner + "/" + name + "…"; render();
+  try { const repo = await cloneRepo(state.url.trim(), owner, name); state.selected = repo.id; state.url = ""; state.status = "Cloned " + repo.id + " locally."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Git clone failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+async function checkout(root: HTMLElement, render: () => void): Promise<void> {
+  const branch = root.querySelector<HTMLSelectElement>("#git-branch-select")?.value ?? "";
+  if (!state.selected || !branch) return;
+  if (state.changes.length && !window.confirm("Switching branches may replace uncommitted changes. Continue?")) return;
+  state.busy = true; render();
+  try { await checkoutBranch(state.selected, branch); state.status = "Switched to branch " + branch + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Branch switch failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+async function commit(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected) return;
+  const name = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  state.busy = true; render();
+  try { const oid = await commitChanges(state.selected, state.message, { name, email }); state.message = ""; state.status = "Created commit " + oid.slice(0, 8) + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Commit failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
