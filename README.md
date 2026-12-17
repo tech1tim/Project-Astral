@@ -737,3 +737,9 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - POIs support optional marker icon and hex colour metadata. The create form exposes icon and colour controls; editing allows changing both. Older imported POIs continue to use a default pin and amber colour.
 - Marker colour values are validated as six-digit hexadecimal colours before they are applied or saved.
 - POI category folders and advanced backup integrity verification are not included in this stage; they remain future work.
+
+## Stage 44 — POI folders and backup preflight validation
+
+- Offline POIs now support an optional folder label. New places can be assigned to a folder; existing places can be moved by editing them. A folder filter works together with the category filter. Existing records without a folder appear under `Unfiled`.
+- Encrypted backup inspection and restore now validate the blob index, reject unsafe/duplicate/unreferenced blob paths, verify every referenced payload can be decompressed, and do this before any database store is cleared or restored. JSZip CRC checking is enabled during archive loading, in addition to AES-GCM authentication.
+- This is a preflight integrity check, not a guarantee of atomic restore across multiple IndexedDB databases. PMTiles/vector rendering and route-stop drag editing remain future work.
