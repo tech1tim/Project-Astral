@@ -641,3 +641,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Existing GPX/KML overlay import and GPX track export remain available in Maps.
 - POI discovery searches only the user's imported local dataset. ETA does not account for live traffic, stops or delays.
 - Alternative route generation and user-defined avoid areas are not yet implemented: the current OSRM adapter requests and displays the primary route only.
+
+
+## Stage 32 — Alternative routes and route preferences
+
+- Added an OSRM alternatives request and route preference selector: fastest, shortest, balanced.
+- Available alternatives are ranked locally using returned distance and duration. Selecting an alternative updates the displayed route and the route used by save/navigation.
+- OSRM may return fewer alternatives (including only one) depending on the road network, profile and server configuration. Ranking cannot create routes the engine does not provide.
+- Arbitrary avoid zones and GPX elevation analytics are not included. OSRM exclusion depends on road-tag classes configured in the local routing profile, so unsupported zone-avoidance controls are not exposed.
