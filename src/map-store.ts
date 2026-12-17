@@ -85,7 +85,7 @@ export async function saveTrip(trip: TripRecord): Promise<void> { await storeReq
 export async function getSavedTrips(): Promise<TripRecord[]> { return await storeRequest("trips", "readonly", (store) => store.getAll()) as TripRecord[]; }
 export async function deleteSavedTrip(id: string): Promise<void> { await storeRequest("trips", "readwrite", (store) => store.delete(id)); }
 
-export interface OfflinePOI { id:string; name:string; category:string; latitude:number; longitude:number; description:string; source:string; importedAt:number; }
+export interface OfflinePOI { id:string; name:string; category:string; latitude:number; longitude:number; description:string; source:string; importedAt:number; icon?:string; color?:string; }
 export async function saveOfflinePOIs(items:OfflinePOI[]):Promise<void>{const db=await openMapDatabase();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction("pois","readwrite"),store=tx.objectStore("pois");for(const item of items)store.put(item);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error("Could not save offline places."));tx.onabort=()=>reject(tx.error??new Error("Offline places import was aborted."));});}finally{db.close();}}
 export async function getOfflinePOIs():Promise<OfflinePOI[]>{return await storeRequest("pois","readonly",store=>store.getAll()) as OfflinePOI[];}
 export async function deleteOfflinePOI(id:string):Promise<void>{await storeRequest("pois","readwrite",store=>store.delete(id));}
