@@ -666,3 +666,12 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - The Full screen control now expands the guidance card itself into a simplified, high-visibility navigation view instead of fullscreening the entire map panel.
 - GPX trip analytics now display an elevation profile when at least two valid elevation samples exist. The chart is omitted when the GPX has no usable elevation data; the existing speed profile remains available.
 - The route engine still supplies turn instructions and route distances; this stage does not claim lane-level guidance, map-matched elevation or traffic-aware ETAs.
+
+
+## Stage 35 — Follow mode, compass and arrival alerts
+
+- Added a navigation follow-map toggle. When enabled, live GPS recentres the map on the current fix during navigation; users can turn follow off to inspect the map without it snapping back.
+- Added a heading compass indicator using device heading/orientation values already collected by Astral. The map itself is not rotated because the current Leaflet stack does not provide a reliable bearing-aware renderer.
+- Added an optional high-contrast HUD presentation for the guidance card, plus mobile spacing and touch-target improvements.
+- Added an arrival announcement when GPS is within 35 m of the route endpoint. It rearms only after moving more than 75 m away to reduce repeated alerts.
+- Elevation gain remains based on available GPS/GPX altitude samples; no synthetic elevation values are generated.
