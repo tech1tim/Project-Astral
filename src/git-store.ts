@@ -266,3 +266,35 @@ async function estimateDirSize(dir: string): Promise<number> {
   await walkGit(gitDir);
   return size + gitSize;
 }
+
+// -- Working tree and local commits -------------------------------------------
+
+export interface GitFileStatus { path: string; state: "added" | "modified" | "deleted"; }
+
+export async function getWorkingTreeStatus(repoId: string): Promise<GitFileStatus[]> {
+  const dir = "/git/" + repoId;
+  const matrix = await git.statusMatrix({ fs, dir });
+  return matrix.map(([filepath, head, workdir, stage]) => ({
+    path: filepath,
+    state: workdir === 0 && head !== 0 ? "deleted" as const : head === 0 && workdir !== 0 ? "added" as const : "modified" as const,
+  })).filter((entry, index) => { const row = matrix[index]; return !!row && (row[1] !== row[2] || row[2] !== row[3]); }).sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function getCurrentBranch(repoId: string): Promise<string> {
+  return (await git.currentBranch({ fs, dir: "/git/" + repoId, fullname: false })) ?? "";
+}
+
+export async function commitChanges(repoId: string, message: string, author: { name: string; email: string }): Promise<string> {
+  const trimmed = message.trim();
+  if (!trimmed) throw new Error("Enter a commit message.");
+  if (!author.name.trim() || !author.email.trim()) throw new Error("Enter your Git author name and email.");
+  const dir = "/git/" + repoId;
+  const matrix = await git.statusMatrix({ fs, dir });
+  const changed = matrix.filter((row) => row[1] !== row[2] || row[2] !== row[3]);
+  if (!changed.length) throw new Error("There are no changes to commit.");
+  for (const [filepath, head, workdir] of changed) {
+    if (workdir === 0 && head !== 0) await git.remove({ fs, dir, filepath });
+    else await git.add({ fs, dir, filepath });
+  }
+  return git.commit({ fs, dir, message: trimmed, author: { name: author.name.trim(), email: author.email.trim() } });
+}
