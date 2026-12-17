@@ -218,6 +218,8 @@ async function decryptBackup(file: File, password: string): Promise<{ manifest: 
   if (manifest.format !== "project-astral-vault" || manifest.version !== 1 || !manifest.databases || !manifest.preferences) {
     throw new Error("Unsupported or invalid Project Astral backup format.");
   }
+  if (!Array.isArray(manifest.blobs) || manifest.blobs.some(path => typeof path !== "string" || !path.startsWith("blobs/") || path.includes("..") || path.startsWith("/")) || new Set(manifest.blobs).size !== manifest.blobs.length) throw new Error("Backup blob index is invalid.");
+  const referencedBlobs = new Set<string>();
   for (const definition of DATABASES) {
     const stores = manifest.databases[definition.name];
     if (!stores) continue;
@@ -226,10 +228,13 @@ async function decryptBackup(file: File, password: string): Promise<{ manifest: 
       if (records !== undefined && !Array.isArray(records)) throw new Error(`Invalid records in ${storeName}.`);
       for (const record of records ?? []) {
         if (!record || typeof record !== "object" || typeof record.id !== "string") throw new Error(`Invalid record in ${storeName}.`);
-        if (typeof record.blobPath === "string" && !zip.file(record.blobPath)) throw new Error(`A required file is missing from ${storeName}.`);
+        if (typeof record.blobPath === "string") { if (!manifest.blobs.includes(record.blobPath) || !zip.file(record.blobPath)) throw new Error(`A required file is missing or unindexed in ${storeName}.`); referencedBlobs.add(record.blobPath); }
       }
     }
   }
+  if (referencedBlobs.size !== manifest.blobs.length) throw new Error("Backup contains unreferenced or missing blob entries.");
+  // Read every payload before restore begins; JSZip CRC validation and decompression failures are caught here.
+  for (const path of referencedBlobs) { const entry = zip.file(path); if (!entry) throw new Error(`Missing backup payload: ${path}`); try { await entry.async("uint8array"); } catch { throw new Error(`Backup payload is damaged: ${path}`); } }
   return { manifest, zip };
 }
 export async function inspectEncryptedBackup(file: File, password: string): Promise<BackupSummary> {
