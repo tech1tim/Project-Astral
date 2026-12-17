@@ -30,10 +30,10 @@ from pathlib import Path
 
 MAIN_TS = Path("src/main.ts")
 
-NAV_ENTRY = '  { id: "astral-code", label: "Astral Code", icon: "\\u25c8" }'
+NAV_ENTRY = '  { id: "astral-code", label: "Astral Code", icon: "\u25c8" }'
 
 MODULE_CARD = (
-    '  { id: "astral-code" as const, label: "Astral Code", title: "Offline code editor", icon: "\\u25c8", '
+    '  { id: "astral-code" as const, label: "Astral Code", title: "Offline code editor", icon: "\u25c8", '
     'description: "Write, run and preview code entirely offline", '
     'detail: "A local development environment with an IndexedDB-backed file workspace, CodeMirror syntax '
     'highlighting, a sandboxed JavaScript runner, an SQL engine and a live HTML preview. Nothing leaves '
@@ -98,8 +98,8 @@ def main() -> int:
         )
     else:
         replace_once(
-            '{ id: "monitor", label: "System Monitor", icon: "\\u25a5" }\n];',
-            '{ id: "monitor", label: "System Monitor", icon: "\\u25a5" },\n' + NAV_ENTRY + "\n];",
+            '{ id: "monitor", label: "System Monitor", icon: "\u25a5" }\n];',
+            '{ id: "monitor", label: "System Monitor", icon: "\u25a5" },\n' + NAV_ENTRY + "\n];",
             "navigation monitor entry",
         )
 
