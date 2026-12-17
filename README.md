@@ -690,3 +690,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Expanded trip comparison with duration, moving time, average and maximum speed, ascent, descent and stop count.
 - Hardened GPX import for larger tracks: parse track points iteratively, skip exact duplicate samples, reject empty files and provide a clear safety limit of 250,000 track points and 25 MB per file.
 - The current GPX importer still uses the browser XML DOM parser; extremely large files beyond the explicit limits should be split before import.
+
+## Stage 38 — Route recovery and mobile map controls
+
+- The most recently calculated or automatically recalculated local route is saved in browser-local storage. On reopening Maps, Astral validates and restores its route geometry and turn instructions; the user must explicitly start navigation again.
+- Added a manual Restore last route control. Invalid or malformed saved route data is rejected.
+- Added Reduced map updates mode. It disables automatic map-follow animation and suppresses routine GPS status repainting to reduce UI work. GPS sampling frequency remains controlled by the browser and operating system; this is not a guaranteed device battery-saving mode.
+- Improved touch target sizes and layout of navigation/map controls on narrow screens.
+- Offline raster map display continues to work with imported MBTiles. Road routing still requires a local OSRM-compatible routing engine with regional road data; offline tiles alone do not provide turn-by-turn routing. Astral does not automatically download maps or POI datasets.
