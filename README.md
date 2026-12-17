@@ -743,3 +743,10 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Offline POIs now support an optional folder label. New places can be assigned to a folder; existing places can be moved by editing them. A folder filter works together with the category filter. Existing records without a folder appear under `Unfiled`.
 - Encrypted backup inspection and restore now validate the blob index, reject unsafe/duplicate/unreferenced blob paths, verify every referenced payload can be decompressed, and do this before any database store is cleared or restored. JSZip CRC checking is enabled during archive loading, in addition to AES-GCM authentication.
 - This is a preflight integrity check, not a guarantee of atomic restore across multiple IndexedDB databases. PMTiles/vector rendering and route-stop drag editing remain future work.
+
+## Stage 45 — POI clustering and MBTiles integrity checks
+
+- POI markers are clustered into compact count markers at zoom levels below 15. Clicking a cluster zooms to its bounds; clusters are recalculated after map movement and zoom. At zoom 15 and above individual draggable POI markers are shown.
+- MBTiles inspection now runs SQLite `PRAGMA quick_check` and validates up to 32 tile payload signatures against the declared PNG/JPEG/WebP format before accepting the package. This is a bounded sample check, not a full scan of every tile.
+- The POI marker collection type was corrected to `L.Marker[]`, matching the draggable marker implementation.
+- Draggable route-stop editing and full PMTiles/vector rendering remain future work.
