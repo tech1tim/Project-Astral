@@ -750,3 +750,16 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - MBTiles inspection now runs SQLite `PRAGMA quick_check` and validates up to 32 tile payload signatures against the declared PNG/JPEG/WebP format before accepting the package. This is a bounded sample check, not a full scan of every tile.
 - The POI marker collection type was corrected to `L.Marker[]`, matching the draggable marker implementation.
 - Draggable route-stop editing and full PMTiles/vector rendering remain future work.
+
+## Astral Code project portability (Stage 46)
+
+Astral Code can import and export project ZIP archives entirely on-device:
+
+- **Import ZIP** reads a project archive and restores its relative folder/file structure into the local workspace.
+- **Export ZIP** packages the current workspace into a portable archive.
+- Existing paths are detected before import; replacement requires explicit confirmation.
+- Imported files are validated and written in a single IndexedDB transaction, so a failed transaction is rolled back rather than leaving a partial import.
+- ZIP path traversal, absolute paths, duplicate paths, and `.git` metadata are rejected or skipped. Import is limited to 50 MB compressed/expanded, 500 files, and 10 MB per file; unsupported binary content is skipped.
+- ZIP processing is local. No project files are uploaded to a server.
+
+Only UTF-8 text files can be opened in the current editor workspace. Binary assets are not imported into the editor; keep them in the original project archive or manage them separately until binary workspace support is added.

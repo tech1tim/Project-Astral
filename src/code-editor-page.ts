@@ -12,9 +12,10 @@ import { markdown } from "@codemirror/lang-markdown";
 import { sql } from "@codemirror/lang-sql";
 import { python } from "@codemirror/lang-python";
 
-import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, createWorkspaceFile, deleteWorkspaceFile, seedWorkspaceIfEmpty, validatePath, formatBytes, type WorkspaceFile } from "./code-workspace";
+import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, saveWorkspaceFiles, createWorkspaceFile, deleteWorkspaceFile, seedWorkspaceIfEmpty, validatePath, formatBytes, type WorkspaceFile } from "./code-workspace";
 import { runJavaScript, runSql, formatJson, type RunResult, type SqlRunResult } from "./code-runner";
 import { createTerminalSession, executeCommand, TERMINAL_COMMAND_NAMES, type TerminalSession } from "./astral-code-terminal";
+import { exportProjectArchive, readProjectArchive } from "./code-project-archive";
 
 export interface ConsoleLine {
   kind: "log" | "error" | "info" | "sql" | "system";
@@ -327,6 +328,73 @@ export function destroyEditor(): void {
   if (editorView) { editorView.destroy(); editorView = null; }
 }
 
+
+// -- Project archive portability ------------------------------------------------
+
+async function importProjectArchive(state: CodeEditorState, ctx: CodeEditorContext, archive: File): Promise<void> {
+  if (!archive.name.toLowerCase().endsWith(".zip")) {
+    state.status = "Choose a .zip project archive.";
+    ctx.render();
+    return;
+  }
+  state.busy = true;
+  state.status = `Checking ${archive.name}…`;
+  ctx.render();
+  try {
+    const imported = await readProjectArchive(archive);
+    if (!imported.files.length) throw new Error("The archive contains no supported text files.");
+    const existingByPath = new Map(state.files.map((file) => [file.path, file]));
+    const conflicts = imported.files.filter((file) => existingByPath.has(file.path));
+    if (conflicts.length && !window.confirm(`The archive contains ${conflicts.length} file(s) that already exist. Replace those files? Choose Cancel to keep the current workspace unchanged.`)) {
+      state.status = "Import cancelled. Your workspace was not changed.";
+      return;
+    }
+    const now = Date.now();
+    const records: WorkspaceFile[] = imported.files.map((entry) => {
+      const existing = existingByPath.get(entry.path);
+      return {
+        id: existing?.id ?? `import-${now}-${Math.random().toString(36).slice(2)}`,
+        path: entry.path,
+        content: entry.content,
+        language: entry.language,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+    });
+    await saveWorkspaceFiles(records);
+    await refreshFiles(state, ctx, false);
+    const first = state.files.find((file) => file.path === records[0]?.path);
+    if (first) await openFile(state, first.id, ctx);
+    state.status = `Imported ${records.length} file(s)${conflicts.length ? `; replaced ${conflicts.length}` : ""}${imported.skipped ? `; skipped ${imported.skipped} unsupported/binary file(s)` : ""}. The import was saved atomically.`;
+  } catch (error) {
+    state.status = error instanceof Error ? error.message : "Project import failed.";
+  } finally {
+    state.busy = false;
+    ctx.render();
+  }
+}
+
+async function exportCurrentProject(state: CodeEditorState, ctx: CodeEditorContext): Promise<void> {
+  try {
+    await persistActiveFile(state, true);
+    const files = await listWorkspaceFiles();
+    if (!files.length) { state.status = "There are no files to export."; ctx.render(); return; }
+    const blob = await exportProjectArchive(files);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `astral-code-project-${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    state.status = `Exported ${files.length} file(s) to a ZIP archive.`;
+  } catch (error) {
+    state.status = error instanceof Error ? error.message : "Project export failed.";
+  }
+  ctx.render();
+}
+
 // -- Rendering -----------------------------------------------------------------
 
 export function renderCodeEditorPage(state: CodeEditorState): string {
@@ -364,6 +432,9 @@ export function renderCodeEditorPage(state: CodeEditorState): string {
         <button type="button" class="primary-button" data-action="code-new-file" aria-expanded="${state.newFileOpen}">${state.newFileOpen ? "\u00d7 Cancel" : "+ New file"}</button>
         <button type="button" class="small-action" data-action="code-save" ${file ? "" : "disabled"}>Save</button>
         <button type="button" class="small-action" data-action="code-refresh">Refresh</button>
+        <button type="button" class="small-action" data-action="code-import-project">Import ZIP</button>
+        <button type="button" class="small-action" data-action="code-export-project" ${state.files.length ? "" : "disabled"}>Export ZIP</button>
+        <input id="code-project-import" type="file" accept=".zip,application/zip" hidden />
       </div>
       <input id="code-file-search" type="search" value="${escapeHtml(state.searchFilter)}" placeholder="Filter files\u2026" autocomplete="off" />
       ${state.newFileOpen ? '<div class="code-new-form"><input id="code-new-path" type="text" placeholder="src/app.js" autocomplete="off" spellcheck="false" /><button type="button" class="small-action" data-action="code-create-file">Create</button></div><small class="code-hint">Extensions: .js .ts .html .css .json .md .sql .py</small>' : ""}
@@ -415,6 +486,14 @@ export function bindCodeEditorEvents(state: CodeEditorState, ctx: CodeEditorCont
   });
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-save"]')?.addEventListener("click", () => void handleSave(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-refresh"]')?.addEventListener("click", () => void refreshFiles(state, ctx, false));
+  ctx.app.querySelector<HTMLButtonElement>('[data-action="code-import-project"]')?.addEventListener("click", () => ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.click());
+  ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.addEventListener("change", (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const selected = input.files?.[0];
+    input.value = "";
+    if (selected) void importProjectArchive(state, ctx, selected);
+  });
+  ctx.app.querySelector<HTMLButtonElement>('[data-action="code-export-project"]')?.addEventListener("click", () => void exportCurrentProject(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-run"]')?.addEventListener("click", () => void handleRun(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-format-json"]')?.addEventListener("click", () => void handleFormatJson(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-toggle-preview"]')?.addEventListener("click", () => togglePreview(state, ctx));
