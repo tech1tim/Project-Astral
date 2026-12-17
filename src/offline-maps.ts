@@ -129,21 +129,14 @@ export function validateLocalService(value: string): string {
   url.username = ""; url.password = ""; url.hash = "";
   return url.toString().replace(/\/$/, "");
 }
-export async function requestLocalRoute(baseUrl: string, start: [number, number], end: [number, number], profile: RouteProfile = "driving"): Promise<RouteResult> {
-  const base = validateLocalService(baseUrl);
-  const url = `${base}/route/v1/${profile}/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson&steps=true`;
-  let response: Response;
-  try { response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" }); }
-  catch { throw new Error("Cannot reach the local routing engine. Start a local OSRM-compatible server with offline road data and the selected profile."); }
-  if (!response.ok) throw new Error(`Local routing service returned HTTP ${response.status}.`);
-  const data = await response.json() as { code?: string; message?: string; routes?: Array<{ distance: number; duration: number; geometry: { coordinates: [number, number][] }; legs?: Array<{ steps?: Array<{ distance: number; duration: number; name?: string; maneuver?: { type?: string; modifier?: string } }> }> }> };
-  const route = data.routes?.[0];
-  if (data.code !== "Ok" || !route) throw new Error(data.message || `No ${profile} route was found. Check that your local routing engine has this profile enabled.`);
-  const steps = (route.legs || []).flatMap(leg => leg.steps || []).map(step => {
-    const type = (step.maneuver?.type || "continue").replace(/_/g, " ");
-    const modifier = step.maneuver?.modifier ? " " + step.maneuver.modifier.replace(/_/g, " ") : "";
-    const name = step.name?.trim();
-    return { instruction: (type === "turn" ? "Turn" : type.charAt(0).toUpperCase() + type.slice(1)) + modifier + (name ? " onto " + name : ""), distance: step.distance, duration: step.duration, name: name || "" };
-  });
-  return { distance: route.distance, duration: route.duration, coordinates: route.geometry.coordinates.map(([longitude, latitude]) => [latitude, longitude]), steps };
+export type RoutePreference = "fastest" | "shortest" | "balanced";
+export async function requestLocalRoutes(baseUrl:string,start:[number,number],end:[number,number],profile:RouteProfile="driving",preference:RoutePreference="fastest"):Promise<RouteResult[]>{
+ const base=validateLocalService(baseUrl),url=base+"/route/v1/"+profile+"/"+start[1]+","+start[0]+";"+end[1]+","+end[0]+"?alternatives=true&overview=full&geometries=geojson&steps=true";
+ let response:Response;try{response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});}catch{throw new Error("Cannot reach the local routing engine. Start a local OSRM-compatible server with offline road data and the selected profile.");}
+ if(!response.ok)throw new Error("Local routing service returned HTTP "+response.status+".");
+ const data=await response.json() as {code?:string;message?:string;routes?:Array<{distance:number;duration:number;geometry:{coordinates:[number,number][]};legs?:Array<{steps?:Array<{distance:number;duration:number;name?:string;maneuver?:{type?:string;modifier?:string}}>}>}>};
+ if(data.code!=="Ok"||!data.routes?.length)throw new Error(data.message||"No "+profile+" route was found. Check that your local routing engine has this profile enabled.");
+ const parsed=data.routes.map(route=>{const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]).map(step=>{const type=(step.maneuver?.type||"continue").replace(/_/g," "),modifier=step.maneuver?.modifier?" "+step.maneuver.modifier.replace(/_/g," "):"",name=step.name?.trim();return {instruction:(type==="turn"?"Turn":type.charAt(0).toUpperCase()+type.slice(1))+modifier+(name?" onto "+name:""),distance:step.distance,duration:step.duration,name:name||""};});return {distance:route.distance,duration:route.duration,coordinates:route.geometry.coordinates.map(([longitude,latitude])=>[latitude,longitude] as [number,number]),steps};});
+ const score=(route:RouteResult)=>preference==="shortest"?route.distance:preference==="balanced"?route.distance*0.5+route.duration*12:route.duration;return parsed.sort((a,b)=>score(a)-score(b));
 }
+export async function requestLocalRoute(baseUrl:string,start:[number,number],end:[number,number],profile:RouteProfile="driving"):Promise<RouteResult>{return (await requestLocalRoutes(baseUrl,start,end,profile,"fastest"))[0];}
