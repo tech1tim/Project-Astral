@@ -46,12 +46,14 @@ export async function inspectMbtiles(file: File): Promise<{ metadata: Record<str
     if (!["png", "jpg", "jpeg", "webp"].includes(format)) {
       throw new Error(`This package uses "${format}" tiles. Astral currently supports raster PNG, JPG and WebP MBTiles; vector PBF/PMTiles need a vector style renderer.`);
     }
+    const integrity=db.exec("PRAGMA quick_check");if(integrity[0]?.values?.[0]?.[0]!=="ok")throw new Error("MBTiles SQLite integrity check failed; the database may be damaged.");
     const result = db.exec("SELECT COUNT(*) AS count, MIN(zoom_level) AS minZoom, MAX(zoom_level) AS maxZoom FROM tiles");
     const row=result[0]?.values[0];if(!row||!Number(row[0]))throw new Error("This MBTiles file contains no raster tiles in a standard tiles table.");
     const tileCount=Number(row[0]),minZoom=Number(row[1]),maxZoom=Number(row[2]);
     if(!Number.isSafeInteger(tileCount)||tileCount<1||!Number.isInteger(minZoom)||!Number.isInteger(maxZoom)||minZoom<0||maxZoom>30||minZoom>maxZoom)throw new Error("MBTiles tile coverage metadata is invalid.");
     let bounds:MapCoverage|null=null;const values=metadata.bounds?.split(",").map(Number);
     if(values?.length===4&&values.every(Number.isFinite)&&values[0]>=-180&&values[2]<=180&&values[1]>=-90&&values[3]<=90&&values[0]<values[2]&&values[1]<values[3])bounds={west:values[0],south:values[1],east:values[2],north:values[3]};
+    const samples=db.exec("SELECT tile_data FROM tiles ORDER BY zoom_level, tile_column, tile_row LIMIT 32");for(const sample of samples[0]?.values??[]){const tile=sample[0];if(!(tile instanceof Uint8Array)||tile.length<8)throw new Error("MBTiles contains an empty or invalid tile payload.");const signature=Array.from(tile.slice(0,8));const validPng=signature.join(",")==="137,80,78,71,13,10,26,10",validJpeg=signature[0]===255&&signature[1]===216&&signature[2]===255,validWebp=signature.slice(0,4).join(",")==="82,73,70,70"&&String.fromCharCode(...tile.slice(8,12))==="WEBP";if(format==="png"&&!validPng||["jpg","jpeg"].includes(format)&&!validJpeg||format==="webp"&&!validWebp)throw new Error("MBTiles tile payload does not match its declared "+format+" format.");}
     return {metadata,format,tileCount,minZoom,maxZoom,bounds};
   } finally { db.close(); }
 }
