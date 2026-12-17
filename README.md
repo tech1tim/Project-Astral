@@ -623,3 +623,12 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - The existing Maps voice toggle now persists its enabled/disabled state and continues to cancel queued speech when switched off.
 - Speech uses the browser or desktop WebView Speech Synthesis implementation. Available voices and languages depend on the operating system; Astral does not download voices or claim offline speech support where the platform has none.
 - Voice guidance is supplementary: users must continue to follow road signs and use safe navigation practices. GPS accuracy, local routing availability and device speech support affect guidance quality.
+
+
+## Stage 30 — Smart navigation and rerouting
+
+- Added a pure TypeScript navigation-intelligence module for geographic distance, route progress and upcoming instruction selection.
+- Route progress is measured cumulatively along the route; turn prompts select the next unannounced instruction.
+- Off-route detection accounts for GPS accuracy and requires consecutive off-route fixes before requesting a reroute.
+- Rerouting has a cooldown and in-progress guard to avoid overlapping local routing requests. Successful reroutes reset spoken-instruction progress.
+- This feature requires a reachable local OSRM-compatible routing service and enabled GPS. It does not provide live traffic or guarantee turn-by-turn accuracy beyond the available route and device location data.
