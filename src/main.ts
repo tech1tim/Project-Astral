@@ -9,6 +9,7 @@ import { createTripRecord, tripToGpx } from "./trip-recorder";
 import { analyseTrip, parseGpxTrip, tripToCsv, tripToJson, type ActivityType } from "./trip-analytics";
 import { recommendRoutes, type RouteOrigin } from "./route-recommendations";
 import { readVoiceSettings, speakGuidance } from "./voice-guidance";
+import { evaluateOffRoute, getNavigationProgress, nextInstructionIndex } from "./navigation-intelligence";
 import { buildTripReportHtml } from "./trip-report";
 import { deleteMapPackage, deleteSavedPlace, getMapPackage, getMapPackages, getSavedPlaces, saveMapPackage, savePlace, saveMapOverlay, getMapOverlays, deleteMapOverlay, updateMapOverlayVisibility, saveRoute, getSavedRoutes, deleteSavedRoute, type MapPackage, type SavedPlace, type StoredMapOverlay, type SavedRoute, type TrackPoint, type TripRecord, saveTrip, getSavedTrips, deleteSavedTrip, getOfflinePOIs, saveOfflinePOIs, deleteOfflinePOI, clearOfflinePOIs, type OfflinePOI, type StoredGeofence, type SafetyAlert, getGeofences, saveGeofence, deleteGeofence, getSafetyAlerts, saveSafetyAlert, clearSafetyAlerts } from "./map-store";
 import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } from "./local-geocoder";
@@ -145,6 +146,8 @@ let voiceSettings = readVoiceSettings(window.localStorage);
 let voiceNavigationEnabled = voiceSettings.enabled;
 let navigationMode = false;
 let lastRerouteAt = 0;
+let offRouteSamples = 0;
+let rerouteInProgress = false;
 let lastSpokenStep = -1;
 let currentHeading: number | null = null;
 let navigationGpsMarker: L.CircleMarker | null = null;
@@ -1059,14 +1062,18 @@ function bindMapEvents(): void {
       if(navigationMode && mapHandle && lastCalculatedRoute){
         const here=L.latLng(position.coords.latitude,position.coords.longitude);
         if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
-        let nearest=Infinity,nearestIndex=0; lastCalculatedRoute.coordinates.forEach((coordinate,index)=>{const candidate=L.latLng(coordinate as L.LatLngExpression);const distance=here.distanceTo(candidate);if(distance<nearest){nearest=distance;nearestIndex=index;}});
-        let progress=0; for(let index=1;index<=nearestIndex;index++){const previous=L.latLng(lastCalculatedRoute.coordinates[index-1] as L.LatLngExpression);const current=L.latLng(lastCalculatedRoute.coordinates[index] as L.LatLngExpression);progress+=previous.distanceTo(current);}
-        let stepDistance=0; for(let index=0;index<lastCalculatedRoute.steps.length;index++){stepDistance+=lastCalculatedRoute.steps[index].distance;if(stepDistance>=progress+35 && index!==lastSpokenStep){lastSpokenStep=index;speakNavigation(lastCalculatedRoute.steps[index].instruction+" in "+Math.round(Math.max(0,stepDistance-progress))+" meters.");break;}}
-        if(nearest>60 && Date.now()-lastRerouteAt>15000){
-          lastRerouteAt=Date.now();
+        const routePoints=lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate as L.LatLngExpression);return [point.lat,point.lng] as [number,number];});
+        const progress=getNavigationProgress(routePoints,[here.lat,here.lng]);
+        const stepIndex=nextInstructionIndex(lastCalculatedRoute.steps.map(step=>step.distance),progress.alongRouteMeters,lastSpokenStep,35);
+        if(stepIndex>=0){lastSpokenStep=stepIndex;let remaining=0;for(let i=0;i<=stepIndex;i++)remaining+=lastCalculatedRoute.steps[i].distance;speakNavigation(lastCalculatedRoute.steps[stepIndex].instruction+" in "+Math.round(Math.max(0,remaining-progress.alongRouteMeters))+" meters.");}
+        const offRoute=evaluateOffRoute(progress.nearestDistanceMeters,position.coords.accuracy,Date.now(),{consecutiveSamples:offRouteSamples,lastRerouteAt});
+        offRouteSamples=offRoute.state.consecutiveSamples;lastRerouteAt=offRoute.state.lastRerouteAt;
+        if(offRoute.shouldReroute&&!rerouteInProgress){
           const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
-          speakNavigation("You are off route. Recalculating.");
-          void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);lastSpokenStep=-1;speakNavigation("A new route is ready.");}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed."));
+          if(Number.isFinite(destinationLat)&&Number.isFinite(destinationLon)){
+            rerouteInProgress=true;speakNavigation("You are off route. Recalculating.");
+            void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);lastSpokenStep=-1;offRouteSamples=0;speakNavigation("A new route is ready.");}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed.")).finally(()=>{rerouteInProgress=false;});
+          }
         }
       } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
       updateNavigationStats(position);
