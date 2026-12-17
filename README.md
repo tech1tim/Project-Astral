@@ -705,3 +705,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Intermediate stops are entered as one `latitude,longitude` pair per line. Invalid coordinates and excess stops are rejected before any network request.
 - Multi-stop requests use a single OSRM route through the supplied points and aggregate turn instructions across all route legs. Alternative-route selection remains available for two-point routes; OSRM alternatives are disabled for multi-stop requests.
 - Existing local-only routing privacy policy remains enforced. PMTiles/vector PBF rendering and automatic map downloads are not added in this stage; raster MBTiles remains the supported offline map format.
+
+## Stage 40 — Map coverage inspection and portable settings
+
+- MBTiles import now inspects the tile table once to report tile count and minimum/maximum zoom levels.
+- Valid geographic `bounds` metadata is parsed and shown as a coverage extent; absent or invalid bounds are reported as unavailable rather than guessed. The metadata extent is an advertised package bound, not proof that every tile inside it exists.
+- Added export/import for an allowlisted set of map and navigation preferences (layer visibility, reduced map updates, voice guidance, local routing URL and last active route). Import validates JSON version, known keys, value types and file size before applying settings.
+- Settings backups do not contain imported MBTiles blobs, POI datasets, saved place records, trip history or geofence records. Those remain in local IndexedDB and need a separate backup.
+- Raster PNG/JPG/WebP MBTiles remains the supported offline map format. PMTiles and vector PBF rendering are not implemented in this stage; no unsupported format is advertised as working.
