@@ -25,10 +25,13 @@ export function tripToCsv(trip:TripRecord):string {
 export function tripToJson(trip:TripRecord):string{return JSON.stringify(trip,null,2);}
 export function parseGpxTrip(content:string,id:string,activityType:ActivityType):TripRecord {
  if(content.length>25*1024*1024)throw new Error("GPX files larger than 25 MB are not supported.");
+ if(!content.trim())throw new Error("The GPX file is empty.");
  const doc=new DOMParser().parseFromString(content,"application/xml");
  if(doc.querySelector("parsererror")||doc.documentElement.localName.toLowerCase()!=="gpx")throw new Error("This is not a valid GPX file.");
- const elements=Array.from(doc.getElementsByTagNameNS("*","trkpt"));
- const points:TrackPoint[]=elements.map(el=>{
+ const elements=doc.getElementsByTagNameNS("*","trkpt");
+ if(elements.length>250000)throw new Error("This GPX contains more than 250,000 track points. Split it into smaller trips to import safely.");
+ const points:TrackPoint[]=[];
+ for(let index=0;index<elements.length;index++){const el=elements[index];
   const latAttribute=el.getAttribute("lat"),lonAttribute=el.getAttribute("lon");if(latAttribute===null||lonAttribute===null)throw new Error("GPX track point is missing coordinates.");const latitude=Number(latAttribute),longitude=Number(lonAttribute);
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)throw new Error("GPX contains invalid coordinates.");
   const time=el.getElementsByTagNameNS("*","time")[0]?.textContent??"";
@@ -36,8 +39,9 @@ export function parseGpxTrip(content:string,id:string,activityType:ActivityType)
   const elevationText=el.getElementsByTagNameNS("*","ele")[0]?.textContent??"";
   const elevationMeters=elevationText.trim()?Number(elevationText):undefined;
   if(elevationMeters!==undefined&&!Number.isFinite(elevationMeters))throw new Error("GPX contains an invalid elevation value.");
-  return {latitude,longitude,timestamp,accuracy:null,speed:null,...(elevationMeters===undefined?{}:{elevationMeters})};
- });
+  const previous=points[points.length-1];if(previous&&previous.latitude===latitude&&previous.longitude===longitude&&previous.timestamp===timestamp)continue;
+  points.push({latitude,longitude,timestamp,accuracy:null,speed:null,...(elevationMeters===undefined?{}:{elevationMeters})});
+ }
  if(points.length<2)throw new Error("GPX must contain at least two timestamped track points.");
  points.sort((a,b)=>a.timestamp-b.timestamp);
  for(let i=1;i<points.length;i++){const seconds=(points[i].timestamp-points[i-1].timestamp)/1000;if(seconds>0)points[i].speed=pathLengthMeters([[points[i-1].longitude,points[i-1].latitude],[points[i].longitude,points[i].latitude]])/seconds;}
