@@ -649,3 +649,12 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Available alternatives are ranked locally using returned distance and duration. Selecting an alternative updates the displayed route and the route used by save/navigation.
 - OSRM may return fewer alternatives (including only one) depending on the road network, profile and server configuration. Ranking cannot create routes the engine does not provide.
 - Arbitrary avoid zones and GPX elevation analytics are not included. OSRM exclusion depends on road-tag classes configured in the local routing profile, so unsupported zone-avoidance controls are not exposed.
+
+
+## Stage 33 — Navigation awareness and proximity alerts
+
+- Added local POI proximity detection during active navigation. With GPS accuracy of 50 m or better, Astral can announce the nearest imported offline place within 200 m.
+- Each place is rate-limited to one voice announcement per five minutes to avoid repeated alerts.
+- The latest alert appears in the navigation panel. No remote geocoding or POI lookup is performed.
+- Existing circular geofences remain available for GPS safety alerts; they are not automatically used as routing exclusions. Arbitrary road-avoidance areas require compatible routing-engine data and configuration and are not claimed as implemented.
+- Added unit tests for proximity matching, invalid coordinates, invalid radii and empty datasets.
