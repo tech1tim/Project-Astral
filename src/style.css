@@ -288,3 +288,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .poi-category-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}.poi-category-tools select{min-width:150px;max-width:240px}.poi-category-tools input[type=file]{max-width:220px;font-size:12px}
 
 .astral-poi-marker{background:transparent;border:0}.astral-poi-marker span{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:2px solid #fff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--poi-marker-color);box-shadow:0 2px 7px #0006;font-size:15px}.astral-poi-marker span{line-height:1}.astral-poi-marker span::first-letter{transform:rotate(45deg)}.poi-custom-form input[type=color]{min-width:52px;max-width:64px;height:36px;padding:2px}
+
+.poi-folder-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.poi-folder-tools select{min-width:160px}
