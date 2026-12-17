@@ -698,3 +698,10 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Added Reduced map updates mode. It disables automatic map-follow animation and suppresses routine GPS status repainting to reduce UI work. GPS sampling frequency remains controlled by the browser and operating system; this is not a guaranteed device battery-saving mode.
 - Improved touch target sizes and layout of navigation/map controls on narrow screens.
 - Offline raster map display continues to work with imported MBTiles. Road routing still requires a local OSRM-compatible routing engine with regional road data; offline tiles alone do not provide turn-by-turn routing. Astral does not automatically download maps or POI datasets.
+
+## Stage 39 — Multi-stop routing and mapping controls
+
+- Added local OSRM multi-stop route requests with up to eight intermediate stops (ten total route coordinates including start and destination).
+- Intermediate stops are entered as one `latitude,longitude` pair per line. Invalid coordinates and excess stops are rejected before any network request.
+- Multi-stop requests use a single OSRM route through the supplied points and aggregate turn instructions across all route legs. Alternative-route selection remains available for two-point routes; OSRM alternatives are disabled for multi-stop requests.
+- Existing local-only routing privacy policy remains enforced. PMTiles/vector PBF rendering and automatic map downloads are not added in this stage; raster MBTiles remains the supported offline map format.
