@@ -675,3 +675,10 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Added an optional high-contrast HUD presentation for the guidance card, plus mobile spacing and touch-target improvements.
 - Added an arrival announcement when GPS is within 35 m of the route endpoint. It rearms only after moving more than 75 m away to reduce repeated alerts.
 - Elevation gain remains based on available GPS/GPX altitude samples; no synthetic elevation values are generated.
+
+## Stage 36 — GPS filtering and trip analytics
+
+- Added an accuracy-aware GPS filter that rejects invalid coordinates, poor-accuracy fixes, non-increasing timestamps and implausible position jumps; accepted coordinates are smoothed before navigation and trip recording consume them.
+- Selecting a trip activity now synchronizes the routing profile: Driving → car, Cycling → bicycle, Walking/Hiking → walking. The local routing server must support the selected profile.
+- Trip overview now includes moving time, total ascent/descent when altitude samples exist, and per-activity trip counts and distance.
+- Added unit tests for valid fixes, weak accuracy, invalid coordinates, timestamp ordering and smoothing. Test execution and the full production build still need to be run in CI or a local checkout.
