@@ -12,11 +12,10 @@ import { markdown } from "@codemirror/lang-markdown";
 import { sql } from "@codemirror/lang-sql";
 import { python } from "@codemirror/lang-python";
 
-import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, createWorkspaceFile, deleteWorkspaceFile, seedWorkspaceIfEmpty, validatePath, formatBytes, type WorkspaceFile } from "./code-workspace";
+import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, saveWorkspaceFiles, createWorkspaceFile, deleteWorkspaceFile, seedWorkspaceIfEmpty, validatePath, formatBytes, type WorkspaceFile } from "./code-workspace";
 import { runJavaScript, runSql, formatJson, type RunResult, type SqlRunResult } from "./code-runner";
 import { createTerminalSession, executeCommand, TERMINAL_COMMAND_NAMES, type TerminalSession } from "./astral-code-terminal";
 import { exportProjectArchive, readProjectArchive } from "./code-project-archive";
-import { saveWorkspaceFiles } from "./code-workspace";
 
 export interface ConsoleLine {
   kind: "log" | "error" | "info" | "sql" | "system";
