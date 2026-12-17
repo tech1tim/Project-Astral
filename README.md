@@ -730,3 +730,10 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Added JSON export/import for category-name lists using the versioned `project-astral-poi-categories` format. Imports are size-limited, schema-checked, capped at 200 entries and reject invalid or duplicate names.
 - Category imports add category names to the current selector and custom-category datalist; they do not rename or recategorize existing places.
 - PMTiles/vector rendering remains a separate future integration; no unsupported renderer is claimed here.
+
+## Stage 43 — Draggable POIs and marker styling
+
+- Offline POI markers are now draggable. Dragging a marker persists its new latitude and longitude to IndexedDB; on save failure the marker returns to its previous coordinates.
+- POIs support optional marker icon and hex colour metadata. The create form exposes icon and colour controls; editing allows changing both. Older imported POIs continue to use a default pin and amber colour.
+- Marker colour values are validated as six-digit hexadecimal colours before they are applied or saved.
+- POI category folders and advanced backup integrity verification are not included in this stage; they remain future work.
