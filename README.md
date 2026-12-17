@@ -658,3 +658,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - The latest alert appears in the navigation panel. No remote geocoding or POI lookup is performed.
 - Existing circular geofences remain available for GPS safety alerts; they are not automatically used as routing exclusions. Arbitrary road-avoidance areas require compatible routing-engine data and configuration and are not claimed as implemented.
 - Added unit tests for proximity matching, invalid coordinates, invalid radii and empty datasets.
+
+
+## Stage 34 — Turn-by-turn guidance and elevation profiles
+
+- Added a dedicated navigation guidance card with the current maneuver, distance to the next maneuver, remaining route distance and a progress indicator. Values update from the GPS route-progress calculation while navigation is active.
+- The Full screen control now expands the guidance card itself into a simplified, high-visibility navigation view instead of fullscreening the entire map panel.
+- GPX trip analytics now display an elevation profile when at least two valid elevation samples exist. The chart is omitted when the GPX has no usable elevation data; the existing speed profile remains available.
+- The route engine still supplies turn instructions and route distances; this stage does not claim lane-level guidance, map-matched elevation or traffic-aware ETAs.
