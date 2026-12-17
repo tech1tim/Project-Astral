@@ -130,35 +130,23 @@ export async function getTotalRepoStorage(): Promise<number> {
 // -- Clone operations --
 
 export async function cloneRepo(url: string, owner: string, name: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
-  const id = `${owner}/${name}`;
-  const dir = `/git/${id}`;
+  if (!/^[a-zA-Z0-9_.-]+$/.test(owner) || !/^[a-zA-Z0-9_.-]+$/.test(name)) throw new Error("Repository owner or name contains unsupported characters.");
+  const id = owner + "/" + name;
+  if (await getClonedRepo(id)) throw new Error("This repository is already cloned locally. Select it from the repository list instead of cloning over it.");
+  const dir = "/git/" + id;
   await rmrf(fs, dir);
   await mkdirp(fs, dir);
-
-  const defaultBranch = await git.clone({
-    fs,
-    http,
-    dir,
-    url,
-    depth: 500,
-    singleBranch: false,
-    onProgress: (event: { phase: string; loaded: number; total: number | null }) => {
-      onProgress?.(event);
-    },
-  }).then(() => git.currentBranch({ fs, dir, fullname: false }) as Promise<string>).catch(() => "main");
-
+  try {
+    await git.clone({ fs, http, dir, url, depth: 500, singleBranch: false, onProgress: (event: { phase: string; loaded: number; total: number | null }) => onProgress?.(event) });
+  } catch (error) {
+    await rmrf(fs, dir);
+    throw error;
+  }
+  const defaultBranch = await git.currentBranch({ fs, dir, fullname: false }).catch(() => "main");
   const branches = await git.listBranches({ fs, dir });
   const fileCount = await countFiles(dir);
   const estSizeBytes = await estimateDirSize(dir);
-
-  const repo: ClonedRepo = {
-    id, owner, name, url,
-    clonedAt: Date.now(),
-    defaultBranch: defaultBranch || "main",
-    branches,
-    fileCount,
-    estSizeBytes,
-  };
+  const repo: ClonedRepo = { id, owner, name, url, clonedAt: Date.now(), defaultBranch: defaultBranch || "main", branches, fileCount, estSizeBytes };
   await saveRepoMeta(repo);
   return repo;
 }
@@ -297,4 +285,17 @@ export async function commitChanges(repoId: string, message: string, author: { n
     else await git.add({ fs, dir, filepath });
   }
   return git.commit({ fs, dir, message: trimmed, author: { name: author.name.trim(), email: author.email.trim() } });
+}
+
+export async function getFileDiff(repoId: string, filepath: string): Promise<string> {
+  const dir = "/git/" + repoId;
+  let before = "";
+  try { const oid = await git.resolveRef({ fs, dir, ref: "HEAD" }); const blob = await git.readBlob({ fs, dir, oid, filepath }); before = new TextDecoder("utf-8", { fatal: true }).decode(blob.blob); } catch { /* new file or absent from HEAD */ }
+  let after = "";
+  try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); } catch { /* deleted file */ }
+  if (before.includes("\0") || after.includes("\0")) return "Binary file — text diff is unavailable.";
+  const output = ["--- HEAD", "+++ WORKTREE"];
+  for (const line of before.split("\n").slice(0, 300)) output.push("- " + line);
+  for (const line of after.split("\n").slice(0, 300)) output.push("+ " + line);
+  return output.join("\n");
 }
