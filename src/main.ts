@@ -17,6 +17,7 @@ import { getGeoPlaceCount, importGeoDataset, searchLocalPlaces, type GeoPlace } 
 import { parsePOIDataset, findNearbyPOIs, buildTripHeatmap } from "./map-intelligence";
 import { estimateArrival, findPOIsAlongRoute } from "./route-planning";
 import { findNearbyPlaces } from "./poi-proximity";
+import { parseRouteWaypoints } from "./route-waypoints";
 import { evaluateGeofence, classifyGpsAccuracy, detectGpsJump, validateGeofence, type GeoFix } from "./geofencing";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
@@ -1144,7 +1145,7 @@ function bindMapEvents(): void {
     const value=(id:string)=>Number(app!.querySelector<HTMLInputElement>(id)?.value);
     const start:[number,number]=[value("#route-start-lat"),value("#route-start-lon")],end:[number,number]=[value("#route-end-lat"),value("#route-end-lon")];
     if(![...start,...end].every(Number.isFinite)||Math.abs(start[0])>90||Math.abs(end[0])>90||Math.abs(start[1])>180||Math.abs(end[1])>180){setMapStatus("Enter valid start and destination coordinates.");return;}
-    const waypointText=app!.querySelector<HTMLTextAreaElement>("#route-waypoints")?.value.trim()||"",waypoints:[number,number][]=[];if(waypointText){const lines=waypointText.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(lines.length>8){setMapStatus("Add no more than 8 intermediate stops.");return;}for(const [index,line] of lines.entries()){const pair=line.split(/[;,\s]+/).filter(Boolean).map(Number);if(pair.length!==2||!pair.every(Number.isFinite)||Math.abs(pair[0])>90||Math.abs(pair[1])>180){setMapStatus("Invalid intermediate stop on line "+(index+1)+". Use latitude,longitude.");return;}waypoints.push([pair[0],pair[1]]);}}
+    const waypointText=app!.querySelector<HTMLTextAreaElement>("#route-waypoints")?.value||"";let waypoints:[number,number][];try{waypoints=parseRouteWaypoints(waypointText);}catch(error){setMapStatus(error instanceof Error?error.message:"Invalid intermediate stops.");return;}
     const button=app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]'),result=app!.querySelector<HTMLParagraphElement>("#route-result");
     if(button)button.disabled=true;if(result)result.textContent="Calculating local route…";
     try{
