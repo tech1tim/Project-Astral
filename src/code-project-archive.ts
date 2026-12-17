@@ -45,7 +45,8 @@ export async function readProjectArchive(file: File): Promise<ProjectArchiveRead
     if (!path || path.split("/").includes(".git")) { skipped++; continue; }
     if (seen.has(path)) throw new Error(`The archive contains a duplicate path: ${path}`);
     seen.add(path);
-    const uncompressedSize = entry._data?.uncompressedSize;
+    const zipEntry = entry as unknown as { _data?: { uncompressedSize?: number } | null };
+    const uncompressedSize = zipEntry._data?.uncompressedSize;
     if (typeof uncompressedSize === "number") {
       if (uncompressedSize > MAX_FILE_BYTES) throw new Error(`File exceeds the 10 MB limit: ${path}`);
       totalBytes += uncompressedSize;
