@@ -65,7 +65,8 @@ export function validatePath(path: string): { ok: boolean; error?: string } {
   if (!trimmed) return { ok: false, error: "Enter a file path." };
   if (trimmed.length > 200) return { ok: false, error: "Path is too long." };
   if (!/^[a-zA-Z0-9_\-./]+$/.test(trimmed)) return { ok: false, error: "Path may only contain letters, numbers, _ - . and /" };
-  if (trimmed.startsWith("/") || trimmed.includes("//") || trimmed.endsWith("/")) return { ok: false, error: "Path must not start or end with / and must not contain //." };
+  if (trimmed.startsWith("/") || trimmed.includes("//") || trimmed.endsWith("/") || trimmed.includes("\\\\")) return { ok: false, error: "Path must be relative and must not contain empty segments or backslashes." };
+  if (trimmed.split("/").some((segment) => segment === "." || segment === "..")) return { ok: false, error: "Path must not contain . or .. path segments." };
   if (!trimmed.includes(".")) return { ok: false, error: "Path must include a file extension (e.g. .js)." };
   return { ok: true };
 }
@@ -95,6 +96,29 @@ export async function saveWorkspaceFile(file: WorkspaceFile): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Could not save the file."));
+    });
+  } finally { db.close(); }
+}
+
+
+/** Save a batch of files in one IndexedDB transaction. Either every file is stored or none is. */
+export async function saveWorkspaceFiles(files: WorkspaceFile[]): Promise<void> {
+  const paths = new Set<string>();
+  for (const file of files) {
+    const check = validatePath(file.path);
+    if (!check.ok) throw new Error(check.error ?? "Invalid file path.");
+    if (paths.has(file.path)) throw new Error(`Duplicate path in import: ${file.path}`);
+    paths.add(file.path);
+  }
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(FILE_STORE, "readwrite");
+    const store = tx.objectStore(FILE_STORE);
+    for (const file of files) store.put(file);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("The project import was rolled back."));
+      tx.onerror = () => reject(tx.error ?? new Error("Could not save the imported project."));
     });
   } finally { db.close(); }
 }
