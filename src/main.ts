@@ -18,6 +18,7 @@ import { parsePOIDataset, findNearbyPOIs, buildTripHeatmap } from "./map-intelli
 import { estimateArrival, findPOIsAlongRoute } from "./route-planning";
 import { findNearbyPlaces } from "./poi-proximity";
 import { parseRouteWaypoints } from "./route-waypoints";
+import { createMapSettingsBackup, parseMapSettingsBackup, MAP_SETTINGS_KEYS } from "./map-settings";
 import { evaluateGeofence, classifyGpsAccuracy, detectGpsJump, validateGeofence, type GeoFix } from "./geofencing";
 import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
@@ -540,7 +541,7 @@ function renderMapsPage(): string {
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MAPS / OPENSTREETMAP</p><h1>Offline Maps & Navigation</h1><p class="lead">Explore OpenStreetMap, import raster MBTiles and your own local place/address datasets, search them offline, save places and connect a local routing engine.</p></div><span class="module-icon large-icon">⌖</span></div>
     <section class="panel map-package-panel"><div class="panel-heading"><div><h3>Offline map packages</h3><p>Import a raster .mbtiles file. Packages are stored locally in IndexedDB.</p></div><span class="status-tag">LOCAL STORAGE</span></div>
       <div class="map-package-controls"><label class="map-file-button">＋ Import MBTiles<input id="mbtiles-input" type="file" accept=".mbtiles,application/octet-stream" /></label><select id="map-package-select" ${mapPackages.length ? "" : "disabled"}><option value="">Online OpenStreetMap</option>${packageOptions}</select><button class="small-action" data-action="load-map-package" ${mapBusy ? "disabled" : ""}>Load offline</button><button class="small-action danger-action" data-action="delete-map-package" ${activeMapPackageId ? "" : "disabled"}>Delete</button></div>
-      <p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
+      <div class="map-advanced-tools"><button class="small-action" data-action="export-map-settings">Export map settings</button><label class="small-action" for="map-settings-import">Import map settings</label><input id="map-settings-import" type="file" accept=".json,application/json" /></div><p class="helper-copy">Raster PNG, JPG and WebP MBTiles are supported. Vector PBF/PMTiles, map downloading and automatic package conversion are not included. Imported map files can be large; keep backups.</p>
     </section>
     <section class="panel map-canvas-panel"><div class="map-panel-heading"><div><h3>Map explorer</h3><p id="map-status" role="status">${escapeHtml(mapStatus)}</p></div><button class="small-action" data-action="locate-me">◎ My location</button></div><div id="astral-map" class="astral-map" role="application" aria-label="Interactive OpenStreetMap"></div>
       <div class="map-advanced-tools"><label class="map-file-button">＋ Import GPX / KML<input id="map-overlay-input" type="file" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml" /></label><button class="small-action" data-action="draw-route">Draw route</button><button class="small-action" data-action="finish-route" disabled>Finish route</button><button class="small-action" data-action="export-route" disabled>Export GPX</button><button class="small-action" data-action="measure-distance">Measure distance</button><button class="small-action" data-action="measure-area">Measure area</button><button class="small-action" data-action="clear-measurement" disabled>Clear measurement</button><span id="map-measurement-result" class="geocoder-count">Select a measurement tool, then click map points.</span></div>
@@ -885,7 +886,7 @@ async function importMbtiles(file: File): Promise<void> {
     if (select) select.value = id;
     if (mapHandle) await mapHandle.setPackage(item);
     setMapAttribution(inspected.metadata.attribution || "Offline map imported. Check the map provider's attribution requirements.");
-    setMapStatus(`Imported ${file.name}: ${inspected.tileCount.toLocaleString()} ${inspected.format.toUpperCase()} raster tiles.`);
+    const bounds=inspected.bounds?` · coverage ${inspected.bounds.west.toFixed(3)}, ${inspected.bounds.south.toFixed(3)} to ${inspected.bounds.east.toFixed(3)}, ${inspected.bounds.north.toFixed(3)}`:" · geographic bounds unavailable";setMapStatus(`Imported ${file.name}: ${inspected.tileCount.toLocaleString()} ${inspected.format.toUpperCase()} raster tiles · zoom ${inspected.minZoom}–${inspected.maxZoom}${bounds}.`);
   } catch (error) { setMapStatus(error instanceof Error ? error.message : "Could not import MBTiles."); }
   finally { mapBusy = false; const button = app!.querySelector<HTMLButtonElement>('[data-action="load-map-package"]'); if (button) button.disabled = false; }
 }
@@ -1001,6 +1002,8 @@ function bindMapEvents(): void {
     if (geoSearchTimer) clearTimeout(geoSearchTimer);
     geoSearchTimer = setTimeout(() => { void runGeocoderSearch(query); }, 180);
   });
+  app!.querySelector<HTMLButtonElement>('[data-action="export-map-settings"]')?.addEventListener("click",()=>{try{const settings=createMapSettingsBackup(MAP_SETTINGS_KEYS.map(key=>[key,localStorage.getItem(key)] as const));downloadTripFile("astral-map-settings.json",JSON.stringify({version:1,exportedAt:new Date().toISOString(),settings},null,2),"application/json");setMapStatus("Map and navigation settings exported. Map packages and private route history are not included.");}catch(error){setMapStatus(error instanceof Error?error.message:"Could not export map settings.");}});
+  app!.querySelector<HTMLInputElement>("#map-settings-import")?.addEventListener("change",async event=>{const input=event.currentTarget as HTMLInputElement,file=input.files?.[0];if(!file)return;try{if(file.size>256*1024)throw new Error("Settings file is larger than 256 KB.");const parsed=parseMapSettingsBackup(await file.text());for(const [key,value] of Object.entries(parsed))localStorage.setItem(key,value);setMapStatus("Map settings imported. Reload the Maps page to apply all restored preferences.");}catch(error){setMapStatus(error instanceof Error?error.message:"Could not import map settings.");}finally{input.value="";}});
   app!.querySelector<HTMLInputElement>("#mbtiles-input")?.addEventListener("change", (event) => {
     const file = (event.currentTarget as HTMLInputElement).files?.[0];
     if (file) void importMbtiles(file);
