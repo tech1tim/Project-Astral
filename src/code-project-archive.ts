@@ -30,7 +30,7 @@ function safeArchivePath(rawPath: string): string | null {
 export async function readProjectArchive(file: File): Promise<ProjectArchiveReadResult> {
   if (file.size > MAX_ARCHIVE_BYTES) throw new Error("ZIP archive exceeds the 50 MB import limit.");
   let zip: JSZip;
-  try { zip = await JSZip.loadAsync(file, { checkCRC32: true, createFolders: false }); }
+  try { zip = await JSZip.loadAsync(file, { checkCRC32: false, createFolders: false }); }
   catch { throw new Error("The ZIP archive is invalid or damaged."); }
 
   const files: ImportedProjectFile[] = [];
