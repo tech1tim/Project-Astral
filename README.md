@@ -763,3 +763,15 @@ Astral Code can import and export project ZIP archives entirely on-device:
 - ZIP processing is local. No project files are uploaded to a server.
 
 Only UTF-8 text files can be opened in the current editor workspace. Binary assets are not imported into the editor; keep them in the original project archive or manage them separately until binary workspace support is added.
+
+## Astral Code Git integration (Stage 47)
+
+Astral Code now includes a local Git workflow powered by isomorphic-git and the browser-backed Lightning FS store:
+
+- Clone public repositories using credential-free HTTPS URLs.
+- Inspect local branches and switch branches, with a warning when uncommitted changes exist.
+- Review changed, added and deleted working-tree paths.
+- Create local commits with a user-provided author name, email and commit message.
+- Browse recent commit history.
+
+Repository data stays in the local browser profile. This stage does not implement authenticated private-repository access, push, pull, remote branch publishing, or line-by-line diff rendering. Git operations may require network access for clone; local status, branch switching and commit operations work on-device after cloning.
