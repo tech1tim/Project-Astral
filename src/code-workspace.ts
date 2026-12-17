@@ -65,7 +65,7 @@ export function validatePath(path: string): { ok: boolean; error?: string } {
   if (!trimmed) return { ok: false, error: "Enter a file path." };
   if (trimmed.length > 200) return { ok: false, error: "Path is too long." };
   if (!/^[a-zA-Z0-9_\-./]+$/.test(trimmed)) return { ok: false, error: "Path may only contain letters, numbers, _ - . and /" };
-  if (trimmed.startsWith("/") || trimmed.includes("//") || trimmed.endsWith("/") || trimmed.includes("\\\\")) return { ok: false, error: "Path must be relative and must not contain empty segments or backslashes." };
+  if (trimmed.startsWith("/") || trimmed.includes("//") || trimmed.endsWith("/")) return { ok: false, error: "Path must be relative and must not contain empty segments or backslashes." };
   if (trimmed.split("/").some((segment) => segment === "." || segment === "..")) return { ok: false, error: "Path must not contain . or .. path segments." };
   if (!trimmed.includes(".")) return { ok: false, error: "Path must include a file extension (e.g. .js)." };
   return { ok: true };
