@@ -131,7 +131,7 @@ let geofences: StoredGeofence[] = [];
 let safetyAlerts: SafetyAlert[] = [];
 let geofenceLayers: L.Circle[] = [];
 let lastGpsFix: GeoFix | null = null;
-let gpsFilterState: GpsFilterState = null;
+let gpsFilterState: GpsFilterState | null = null;
 const safetyAlertThrottle = new Map<string, number>();
 let browserNotificationsEnabled = readLocalSetting("astral-safety-notifications","false")==="true";
 let heatLayer: L.LayerGroup | null = null;
@@ -1079,8 +1079,8 @@ function bindMapEvents(): void {
     gpsFilterState=null;gpsWatchId=navigator.geolocation.watchPosition(position=>{
       if(typeof position.coords.heading==="number"&&Number.isFinite(position.coords.heading)&&position.coords.heading>=0)currentHeading=position.coords.heading;
       const rawFix:GeoFix={latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:Number.isFinite(position.coords.accuracy)?position.coords.accuracy:null,timestamp:position.timestamp||Date.now(),speed:position.coords.speed};
+      void processGpsSafety(rawFix);
       const filteredFix=smoothGpsFix(rawFix,gpsFilterState);if(!filteredFix)return;gpsFilterState=filteredFix.state;const fix=filteredFix.fix;
-      void processGpsSafety(fix);
       if(tripRecording){const point:TrackPoint={longitude:fix.longitude,latitude:fix.latitude,timestamp:position.timestamp||Date.now(),accuracy:position.coords.accuracy,elevationMeters:typeof position.coords.altitude==="number"&&Number.isFinite(position.coords.altitude)?position.coords.altitude:undefined,speed:typeof position.coords.speed==="number"&&Number.isFinite(position.coords.speed)?position.coords.speed:null};const previous=tripTrackPoints[tripTrackPoints.length-1];if(point.accuracy!==null&&point.accuracy<=100&&(!previous||pathLengthMeters([[previous.longitude,previous.latitude],[point.longitude,point.latitude]])>=5))tripTrackPoints.push(point);}
       const lat=app!.querySelector<HTMLInputElement>("#route-start-lat"),lon=app!.querySelector<HTMLInputElement>("#route-start-lon");
       if(lat)lat.value=fix.latitude.toFixed(6);
