@@ -772,6 +772,6 @@ Astral Code now includes a local Git workflow powered by isomorphic-git and the 
 - Inspect local branches and switch branches, with a warning when uncommitted changes exist.
 - Review changed, added and deleted working-tree paths.
 - Create local commits with a user-provided author name, email and commit message.
-- Browse recent commit history.
+- Browse recent commit history and inspect a basic text comparison for changed files.
 
-Repository data stays in the local browser profile. This stage does not implement authenticated private-repository access, push, pull, remote branch publishing, or line-by-line diff rendering. Git operations may require network access for clone; local status, branch switching and commit operations work on-device after cloning.
+Repository data stays in the local browser profile. This stage does not implement authenticated private-repository access, push, pull, remote branch publishing, or standard contextual unified diffs (the current preview shows full old/new text with added/removed prefixes). Git operations may require network access for clone; local status, branch switching and commit operations work on-device after cloning.
