@@ -16,6 +16,7 @@ import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, saveWorkspaceF
 import { runJavaScript, runSql, formatJson, type RunResult, type SqlRunResult } from "./code-runner";
 import { createTerminalSession, executeCommand, TERMINAL_COMMAND_NAMES, type TerminalSession } from "./astral-code-terminal";
 import { exportProjectArchive, readProjectArchive } from "./code-project-archive";
+import { renderCodeGitPanel, bindCodeGitPanelEvents } from "./code-git-panel";
 
 export interface ConsoleLine {
   kind: "log" | "error" | "info" | "sql" | "system";
@@ -453,6 +454,7 @@ export function renderCodeEditorPage(state: CodeEditorState): string {
       ${state.activeTabId ? (state.showPreview && file?.language === "html"
         ? `<iframe class="code-preview" sandbox="allow-scripts" title="HTML preview"></iframe>`
         : '<div id="cm-editor" class="code-editor-container"></div>') : '<div class="empty-state"><strong>No file open.</strong><p>Create a file or select one from the sidebar.</p></div>'}
+      ${renderCodeGitPanel()}
       <div class="code-panel">
         <div class="code-panel-tabs" role="tablist">
           <button type="button" class="code-panel-tab ${state.outputTab === "console" ? "active" : ""}" data-action="code-panel-console">Console</button>
@@ -478,6 +480,7 @@ export function renderCodeEditorPage(state: CodeEditorState): string {
 
 export function bindCodeEditorEvents(state: CodeEditorState, ctx: CodeEditorContext): void {
   ensureStyles();
+  bindCodeGitPanelEvents(ctx.app, ctx.render);
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-new-file"]')?.addEventListener("click", () => toggleNewFileForm(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-create-file"]')?.addEventListener("click", () => void handleCreateFile(state, ctx));
   ctx.app.querySelector<HTMLInputElement>("#code-new-path")?.addEventListener("keydown", (e) => {
@@ -608,6 +611,17 @@ function bindFileButtons(state: CodeEditorState, ctx: CodeEditorContext): void {
 // -- Styles ---------------------------------------------------------------------
 
 const STYLES = `
+.code-git-panel{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-color,#33334d);border-radius:12px;background:var(--panel-bg,rgba(128,128,160,.08))}
+.code-git-heading,.code-git-controls,.code-git-clone{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.code-git-heading{justify-content:space-between}.code-git-heading>div{display:flex;flex-direction:column;gap:3px}
+.code-git-hint{color:var(--muted-color,#9a9ab8);font-size:11px}
+.code-git-clone input,.code-git-commit input,.code-git-controls select{min-width:0;padding:8px;border:1px solid var(--border-color,#33334d);border-radius:8px;background:var(--panel-bg);color:inherit;font:inherit}
+.code-git-clone input{flex:1 1 240px}.code-git-controls label{display:flex;flex-direction:column;gap:4px;flex:1 1 150px;font-size:11px;color:var(--muted-color,#9a9ab8)}
+.code-git-controls select{width:100%;font-size:12px}.code-git-commit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.code-git-commit input:nth-child(3){grid-column:1/-1}
+.code-git-changes,.code-git-history{display:flex;flex-direction:column;gap:6px}.code-git-file,.code-git-commit-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:rgba(128,128,160,.08);font-size:11px}
+.code-git-file span,.code-git-commit-row span{flex:1;min-width:0;overflow-wrap:anywhere}.code-git-file small,.code-git-commit-row small{color:var(--muted-color,#9a9ab8)}
+.git-state-added{color:#45b77a}.git-state-modified{color:#d99a38}.git-state-deleted{color:#e46b75}.code-git-commit-row code{color:var(--accent);font-size:10px}
+@media(max-width:600px){.code-git-commit{grid-template-columns:1fr}.code-git-commit input:nth-child(3){grid-column:auto}}
 .code-ide { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; align-items: stretch; }
 .code-sidebar, .code-main { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-color, #33334d); border-radius: 12px; background: var(--panel-bg, rgba(128,128,160,0.08)); min-width: 0; }
 .code-sidebar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
