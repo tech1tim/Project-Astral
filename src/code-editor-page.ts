@@ -16,6 +16,7 @@ import { listWorkspaceFiles, getWorkspaceFile, saveWorkspaceFile, saveWorkspaceF
 import { runJavaScript, runSql, formatJson, type RunResult, type SqlRunResult } from "./code-runner";
 import { createTerminalSession, executeCommand, TERMINAL_COMMAND_NAMES, type TerminalSession } from "./astral-code-terminal";
 import { exportProjectArchive, readProjectArchive } from "./code-project-archive";
+import { exportProjectArchive, readProjectArchive } from "./code-project-archive";
 
 export interface ConsoleLine {
   kind: "log" | "error" | "info" | "sql" | "system";
@@ -486,6 +487,14 @@ export function bindCodeEditorEvents(state: CodeEditorState, ctx: CodeEditorCont
   });
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-save"]')?.addEventListener("click", () => void handleSave(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-refresh"]')?.addEventListener("click", () => void refreshFiles(state, ctx, false));
+  ctx.app.querySelector<HTMLButtonElement>('[data-action="code-import-project"]')?.addEventListener("click", () => ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.click());
+  ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.addEventListener("change", (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const selected = input.files?.[0];
+    input.value = "";
+    if (selected) void importProjectArchive(state, ctx, selected);
+  });
+  ctx.app.querySelector<HTMLButtonElement>('[data-action="code-export-project"]')?.addEventListener("click", () => void exportCurrentProject(state, ctx));
   ctx.app.querySelector<HTMLButtonElement>('[data-action="code-import-project"]')?.addEventListener("click", () => ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.click());
   ctx.app.querySelector<HTMLInputElement>("#code-project-import")?.addEventListener("change", (event) => {
     const input = event.currentTarget as HTMLInputElement;
