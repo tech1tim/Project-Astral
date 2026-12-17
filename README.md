@@ -722,3 +722,11 @@ The CI artifacts are retained for 14 days. Unsigned development builds may displ
 - Backup summaries now report counts for the additional map records. Map display preferences and last active route are included in the encrypted preferences set.
 - Added manual POI creation at the current map centre with a user-defined category and description. Categories remain plain text, so users can create their own category names without a fixed taxonomy.
 - PMTiles/vector rendering is still not implemented; the existing raster MBTiles support is unchanged.
+
+## Stage 42 — POI editing and category management
+
+- Offline POI entries can now be edited, including their name, category, description and coordinates. Coordinate input is validated before saving.
+- Added a category filter to the offline POI list; the available filter values are derived from the imported and user-created data.
+- Added JSON export/import for category-name lists using the versioned `project-astral-poi-categories` format. Imports are size-limited, schema-checked, capped at 200 entries and reject invalid or duplicate names.
+- Category imports add category names to the current selector and custom-category datalist; they do not rename or recategorize existing places.
+- PMTiles/vector rendering remains a separate future integration; no unsupported renderer is claimed here.
