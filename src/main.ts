@@ -855,8 +855,7 @@ function restoreActiveRoute(): boolean {
     const saved=JSON.parse(raw) as {savedAt?:number;profile?:RouteProfile;route?:Awaited<ReturnType<typeof requestLocalRoute>>};
     const route=saved.route;
     if(!route||!Array.isArray(route.coordinates)||route.coordinates.length<2||!Array.isArray(route.steps)||!Number.isFinite(route.distance)||route.distance<=0||!Number.isFinite(route.duration)||route.duration<0||!route.coordinates.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&Math.abs(point[0])<=90&&Math.abs(point[1])<=180)||!route.steps.every(step=>typeof step.instruction==="string"&&Number.isFinite(step.distance)&&step.distance>=0&&Number.isFinite(step.duration)&&step.duration>=0&&typeof step.name==="string")){localStorage.removeItem(ACTIVE_ROUTE_KEY);return false;}
-    lastCalculatedRoute=route;activeRouteProfile=saved.profile==="cycling"||saved.profile==="walking"?"driving"===saved.profile?"driving":saved.profile:"driving";
-    if(saved.profile==="cycling"||saved.profile==="walking"||saved.profile==="driving")activeRouteProfile=saved.profile;
+    lastCalculatedRoute=route;if(saved.profile==="cycling"||saved.profile==="walking"||saved.profile==="driving")activeRouteProfile=saved.profile;
     navigationDisplay={instruction:route.steps[0]?.instruction||"Follow the restored route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();
     const start=app?.querySelector<HTMLButtonElement>('[data-action="start-navigation"]');if(start)start.disabled=false;
     return true;
@@ -946,7 +945,7 @@ function setNavigationMode(enabled: boolean): void {
   const stop = app?.querySelector<HTMLButtonElement>('[data-action="stop-navigation"]');
   if (start) start.disabled = enabled || !lastCalculatedRoute;
   if (stop) stop.disabled = !enabled;
-  if (enabled) { destinationAlerted=false;navigationFollowEnabled=true;announcedNavigationPOIs.clear(); if(lastCalculatedRoute?.steps[0]){navigationDisplay={instruction:lastCalculatedRoute.steps[0].instruction,distanceMeters:lastCalculatedRoute.steps[0].distance,remainingMeters:lastCalculatedRoute.distance};updateNavigationGuidance();} speakNavigation("Navigation started. " + (lastCalculatedRoute?.steps[0]?.instruction || "Follow the route.")); const gpsButton = app?.querySelector<HTMLButtonElement>(`[data-action="toggle-live-gps"]`); if (gpsButton && gpsWatchId === null) gpsButton.click(); }
+  if (enabled) { destinationAlerted=false;navigationFollowEnabled=!reducedMapUpdates;announcedNavigationPOIs.clear(); if(lastCalculatedRoute?.steps[0]){navigationDisplay={instruction:lastCalculatedRoute.steps[0].instruction,distanceMeters:lastCalculatedRoute.steps[0].distance,remainingMeters:lastCalculatedRoute.distance};updateNavigationGuidance();} speakNavigation("Navigation started. " + (lastCalculatedRoute?.steps[0]?.instruction || "Follow the route.")); const gpsButton = app?.querySelector<HTMLButtonElement>(`[data-action="toggle-live-gps"]`); if (gpsButton && gpsWatchId === null) gpsButton.click(); }
   else { window.speechSynthesis?.cancel(); navigationGpsMarker?.remove(); navigationGpsMarker = null;navigationHudEnabled=false;app?.querySelector<HTMLElement>("#navigation-guidance")?.classList.remove("navigation-hud"); }
 }
 function bindMapEvents(): void {
