@@ -11,7 +11,7 @@ export interface SystemDiagnosticInput {
 }
 export interface SystemDiagnosticReport { generatedAt: number; summary: { normal: number; warning: number; critical: number; unknown: number }; findings: SystemDiagnosticFinding[]; }
 const level = (value: DiagnosticLevel): SystemDiagnosticSeverity => value;
-const safePercent = (value: number | null): boolean => value !== null && Number.isFinite(value) && value >= 0 && value <= 100;
+const safePercent = (value: number | null): value is number => value !== null && Number.isFinite(value) && value >= 0 && value <= 100;
 export function createSystemDiagnosticReport(input: SystemDiagnosticInput, generatedAt = input.capturedAt ?? Date.now()): SystemDiagnosticReport {
   const findings: SystemDiagnosticFinding[] = input.hardware.map(item => ({
     id: "hardware-" + item.id, title: item.label, severity: level(item.level), value: item.value, explanation: item.detail,
