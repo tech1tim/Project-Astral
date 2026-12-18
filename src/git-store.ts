@@ -310,7 +310,8 @@ function requireTrustedCorsProxy(value: string): string {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error("Use a trusted HTTPS CORS proxy URL without credentials, query strings or fragments.");
   }
-  return parsed.toString().replace(/\\/$/, "");
+  const normalized = parsed.toString();
+  return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
 }
 // -- Remote synchronization ----------------------------------------------------
 
