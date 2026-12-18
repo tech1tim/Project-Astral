@@ -103,3 +103,8 @@ Alerts are advisory: a SMART FAILED result or a battery-health decrease is not a
 ## SMART attribute interpretation (Stage 102)
 
 Expanded SMART metrics are parsed from the read-only `smartctl -a` output. ATA attribute IDs and raw values are vendor-specific; the UI only labels recognised common attributes and leaves unsupported values unavailable. NVMe counters are displayed in the units reported by smartctl. Do not use a single attribute as a definitive prediction of drive failure or remaining service life. No SMART self-test, write, repair or destructive command is issued.
+
+
+## Stage 103 — system diagnostics and repair guidance
+
+System diagnostics are evaluated locally from telemetry already collected by the app. The report includes advisory thresholds and suggested manual actions only. It does not invoke repair utilities, modify files or settings, change network configuration, or terminate processes. Exported Markdown/JSON reports may contain device names, volume identifiers, hardware status and process counts; review the contents before sharing. Missing browser or hardware telemetry is labelled unavailable rather than inferred. SMART results are read-only and depend on `smartmontools`, device/controller support and operating-system permissions. A SMART `PASSED` status is not a guarantee against future failure; back up important data regularly.

@@ -1415,3 +1415,8 @@ SMART attribute names and raw values vary by manufacturer, firmware and controll
 ## macOS WebView compatibility
 
 The production JavaScript bundle targets Safari 14.1 or newer, including the macOS WebView and Safari browser. This avoids emitting JavaScript that relies on the broken destructuring implementation in older Safari releases. Older Safari/WebView versions below this baseline are not covered by the production build target.
+
+
+## Advanced System Diagnostics & Repair Center
+
+The System Monitor includes an advisory diagnostics center that combines available CPU, memory, swap, disk-capacity and temperature checks with network state, optional battery telemetry and read-only SMART results. It groups findings by critical, warning, normal and unavailable status and provides suggested next steps. Reports can be exported as Markdown or JSON. Browser mode clearly marks native-only hardware telemetry as unavailable instead of estimating it. Recommendations are informational: Astral does not automatically repair disks, change system settings, delete files or terminate processes. SMART results depend on `smartmontools`, device/controller support and permissions; a passing result does not guarantee future drive reliability.
