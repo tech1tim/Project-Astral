@@ -4,7 +4,7 @@ export type SourceGraph = { files: string[]; edges: SourceEdge[]; unresolved: Ar
 export type SnapshotChange = { path: string; kind: "added" | "removed" | "modified"; changedLines: number };
 export type RegressionCandidate = { path: string; score: number; reasons: string[] };
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"];
-function cleanPath(path: string): string { return path.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+/g, "/"); }
+function cleanPath(path: string): string { const parts: string[] = []; for (const part of path.replace(/\\/g, "/").split("/")) { if (!part || part === ".") continue; if (part === "..") parts.pop(); else parts.push(part); } return parts.join("/"); }
 function resolveRelative(from: string, specifier: string, known: Set<string>): string | null {
   const base = cleanPath(from).split("/").slice(0, -1).join("/");
   const joined = cleanPath((base ? base + "/" : "") + specifier);
@@ -12,7 +12,7 @@ function resolveRelative(from: string, specifier: string, known: Set<string>): s
   return candidates.find((candidate) => known.has(candidate)) ?? null;
 }
 export function analyzeSourceGraph(input: SourceFileInput[]): SourceGraph {
-  const files = input.map((file) => ({ path: cleanPath(file.path), content: file.content })).filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes(".."));
+  const files = input.filter((file) => file.path && !file.path.startsWith("/") && !file.path.split(/[\\/]/).includes("..")).map((file) => ({ path: cleanPath(file.path), content: file.content }));
   const known = new Set(files.map((file) => file.path));
   const edges: SourceEdge[] = []; const unresolved: Array<{ file: string; specifier: string }> = [];
   const importPattern = /(?:\bimport\s+(?:[^;]*?\s+from\s*)?|\bexport\s+[^;]*?\s+from\s*|\bimport\s*\(|\brequire\s*\()\s*["\']([^"\']+)["\']/g;
