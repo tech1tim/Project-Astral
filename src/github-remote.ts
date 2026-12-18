@@ -221,17 +221,26 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     openPullRequests = [];
     openIssues = [];
     discussionComments = [];
+    notifications = [];
+    reviewThreads = [];
+    issueLabels = [];
+    issueMilestones = [];
+    openIssues = [];
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
   root.querySelector<HTMLButtonElement>('[data-action="github-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
-    const [prs, issues] = await Promise.all([
+    const [prs, issues, labels, milestones] = await Promise.all([
       api<RemoteItem[]>(`/repos/${slug}/pulls?state=open&per_page=20`),
-      api<RemoteItem[]>(`/repos/${slug}/issues?state=open&per_page=20`),
+      api<RemoteIssue[]>(`/repos/${slug}/issues?state=${issueFilterState}&per_page=100`),
+      api<RepoLabel[]>(`/repos/${slug}/labels?per_page=100`),
+      api<RepoMilestone[]>(`/repos/${slug}/milestones?state=open&per_page=100`),
     ]);
     openPullRequests = prs;
-    openIssues = issues.filter((item) => !("pull_request" in (item as object)));
+    openIssues = issues.filter((item) => !(item as RemoteIssue & { pull_request?: unknown }).pull_request);
+    issueLabels = labels;
+    issueMilestones = milestones;
     statusMessage = `Loaded ${openPullRequests.length} pull request(s) and ${openIssues.length} issue(s) from ${slug}.`;
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-branch"]')?.addEventListener("click", () => void withBusy(render, async () => {
@@ -287,7 +296,15 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const title = root.querySelector<HTMLInputElement>("#github-issue-title")?.value.trim() ?? "";
     const body = root.querySelector<HTMLTextAreaElement>("#github-issue-body")?.value ?? "";
     if (!title) throw new Error("Issue title is required.");
-    const issue = await api<RemoteItem>(`/repos/${slug}/issues`, { method: "POST", body: JSON.stringify({ title, body }) });
+    const labels = (root.querySelector<HTMLInputElement>("#github-issue-labels")?.value ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+    const assignees = (root.querySelector<HTMLInputElement>("#github-issue-assignees")?.value ?? "").split(",").map((value) => value.trim().replace(/^@/, "")).filter(Boolean);
+    const milestone = root.querySelector<HTMLInputElement>("#github-issue-milestone")?.value ?? "";
+    const payload: Record<string, unknown> = { title, body };
+    if (labels.length) payload.labels = labels;
+    if (assignees.length) payload.assignees = assignees;
+    if (milestone) payload.milestone = Number(milestone);
+    const issue = await api<RemoteIssue>(`/repos/${slug}/issues`, { method: "POST", body: JSON.stringify(payload) });
+    openIssues = [issue, ...openIssues];
     statusMessage = "Created issue #" + issue.number + ".";
   }));
 }
