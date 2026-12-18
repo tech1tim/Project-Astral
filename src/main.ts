@@ -2117,6 +2117,11 @@ function render(): void {
       const blob = new Blob([networkReliabilityReportMarkdown(report)], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-network-reliability.md"; link.click(); URL.revokeObjectURL(url);
     });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-infrastructure-observability"]')?.addEventListener("click", () => {
+      const report = buildInfrastructureObservability(networkEndpoints, networkEndpointHistories, networkIncidents);
+      const blob = new Blob([infrastructureObservabilityMarkdown(report)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-infrastructure-observability.md"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="export-network-traffic"]')?.addEventListener("click", () => {
       const report = analyseNetworkTraffic(networkEndpoints, networkEndpointHistories);
       const blob = new Blob([networkTrafficReportMarkdown(report)], { type: "text/markdown;charset=utf-8" });
