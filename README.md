@@ -1018,3 +1018,15 @@ The Projects v2 workspace supports explicit bulk updates for selected project it
 - Clear the current selection without changing GitHub data.
 
 Bulk updates run sequentially through GitHub GraphQL and refresh project data after completion. Each operation requires Projects write permission. A network or permission error can interrupt a batch after some items have been updated; completed GitHub changes are not automatically rolled back. Selection is held in application memory. Automatic rules, scheduled actions, and persistent sprint/iteration management are not included.
+
+
+## GitHub Projects sprint planning (Stage 67)
+
+Projects v2 iteration fields are now loaded alongside the project's other custom fields. When a project has an iteration field with configured iterations, Astral lets you:
+
+- Assign a project item to an existing sprint/iteration or clear its assignment.
+- Filter the project workspace by a specific sprint, all sprints, or unscheduled items.
+- Search sprint names together with the existing title, repository, status, priority, and assignee search.
+- Read Draft Issue content in both personal and organization project queries.
+
+The sprint list and dates come from the existing GitHub Projects iteration configuration. Astral does not create or edit iteration schedules in this stage; that remains managed in GitHub. Existing GitHub Projects write permissions are required to change an item's sprint. Projects without an iteration field continue to work normally and simply have no sprint choices.
