@@ -1030,3 +1030,16 @@ Projects v2 iteration fields are now loaded alongside the project's other custom
 - Read Draft Issue content in both personal and organization project queries.
 
 The sprint list and dates come from the existing GitHub Projects iteration configuration. Astral does not create or edit iteration schedules in this stage; that remains managed in GitHub. Existing GitHub Projects write permissions are required to change an item's sprint. Projects without an iteration field continue to work normally and simply have no sprint choices.
+
+## Native issue dependencies (Stage 68)
+
+GitHub Projects cards now expose GitHub-native issue dependency relationships for Issues included in the loaded project:
+
+- View issues that block the current issue in Kanban and Roadmap cards, and see a compact dependency summary in Table view.
+- Add an existing Issue from the same loaded project as a blocker.
+- Remove a blocker relationship without closing or changing either issue.
+- Refresh project data after each successful dependency change.
+
+Dependencies use GitHub GraphQL `addBlockedBy` and `removeBlockedBy` mutations, so relationships are stored by GitHub rather than in Astral-local metadata. The token needs permission to read and write the relevant issues. Only actual GitHub Issues support these dependency controls; pull requests and Draft Issues remain visible but do not expose the native Issue dependency editor. The blocker picker is limited to Issues currently loaded in the selected project (the existing query loads up to 100 project items). GitHub remains the source of truth for dependency validation and any cycle/permission restrictions.
+
+This stage also fixes a sprint-filter initialization ordering issue: the selected project's iteration field is now resolved before filtering project cards. The personal-project query returns iteration values and remains aligned with the organization query.
