@@ -679,6 +679,7 @@ export interface GitMergeConflictFile {
   ours: string;
   theirs: string;
   resolution: string;
+  resolved: boolean;
 }
 
 export interface GitMergeConflictSession {
@@ -775,7 +776,7 @@ export async function startGitConflictMerge(
       + "=======\n" + ensureNewline(theirText)
       + ">>>>>>> " + theirsName + "\n";
     const existing = session.files.findIndex((file) => file.path === path);
-    const file: GitMergeConflictFile = { path, base, ours: ourText, theirs: theirText, resolution: "" };
+    const file: GitMergeConflictFile = { path, base, ours: ourText, theirs: theirText, resolution: "", resolved: false };
     if (existing >= 0) session.files[existing] = file;
     else session.files.push(file);
     await writeMergeSession(session);
@@ -795,17 +796,22 @@ export async function startGitConflictMerge(
   }
 }
 
+function hasGitConflictMarkers(content: string): boolean {
+  return content.split("\n").some((line) => line.startsWith("<<<<<<< ") || line === "=======" || line.startsWith(">>>>>>> ") || line === "||||||| BASE");
+}
+
 /** Save a manual resolution only for a path recorded in the active merge session. */
 export async function saveGitConflictResolution(repoId: string, filepath: string, content: string): Promise<void> {
   const session = await getGitMergeConflictSession(repoId);
   if (!session) throw new Error("There is no active merge conflict session.");
   const file = session.files.find((entry) => entry.path === filepath);
   if (!file) throw new Error("The selected file is not part of this merge session.");
-  if (/^(<<<<<<< |=======|>>>>>>> |\\|\\|\\|\\|\\|\\|\\| BASE$)/m.test(content)) {
+  if (hasGitConflictMarkers(content)) {
     throw new Error("Remove all unresolved conflict marker lines before saving the resolution.");
   }
   await fs.promises.writeFile("/git/" + repoId + "/" + filepath, content);
   file.resolution = content;
+  file.resolved = true;
   await writeMergeSession(session);
 }
 
@@ -821,10 +827,10 @@ export async function continueGitConflictMerge(
   if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email.");
   if (!message.trim()) throw new Error("Enter a merge commit message.");
   for (const file of session.files) {
-    if (!file.resolution) throw new Error("Resolve and save " + file.path + " before continuing.");
+    if (!file.resolved) throw new Error("Resolve and save " + file.path + " before continuing.");
     const actual = new TextDecoder().decode(await fs.promises.readFile(dir + "/" + file.path));
     if (actual !== file.resolution) throw new Error("The working file changed after saving: " + file.path + ". Save it again.");
-    if (/^(<<<<<<< |=======|>>>>>>> |\\|\\|\\|\\|\\|\\|\\| BASE$)/m.test(actual)) throw new Error("Unresolved conflict markers remain in " + file.path + ".");
+    if (hasGitConflictMarkers(actual)) throw new Error("Unresolved conflict markers remain in " + file.path + ".");
   }
   await git.add({ fs, dir, filepath: "." });
   const oid = await git.commit({
