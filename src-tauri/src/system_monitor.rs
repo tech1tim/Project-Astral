@@ -62,7 +62,8 @@ fn rank_processes(mut processes: Vec<NativeProcess>) -> Vec<NativeProcess> {
 
 #[tauri::command]
 pub fn get_native_system_snapshot() -> Result<NativeSystemSnapshot, String> {
-    let mut system = System::new_all().map_err(|error| format!("Could not initialize system telemetry: {error}"))?;
+    let mut system = System::new_all()
+        .map_err(|error| format!("Could not initialize system telemetry: {error}"))?;
     system.refresh_all();
     thread::sleep(Duration::from_millis(180));
     system.refresh_cpu_usage();
@@ -83,20 +84,30 @@ pub fn get_native_system_snapshot() -> Result<NativeSystemSnapshot, String> {
     );
 
     let disks = Disks::new_with_refreshed_list()
-        .map(|items| items.iter().map(|disk| NativeDisk {
-            name: disk.name().to_string_lossy().into_owned(),
-            mount_point: disk.mount_point().to_string_lossy().into_owned(),
-            file_system: disk.file_system().to_string_lossy().into_owned(),
-            total_bytes: disk.total_space(),
-            available_bytes: disk.available_space(),
-        }).collect())
+        .map(|items| {
+            items
+                .iter()
+                .map(|disk| NativeDisk {
+                    name: disk.name().to_string_lossy().into_owned(),
+                    mount_point: disk.mount_point().to_string_lossy().into_owned(),
+                    file_system: disk.file_system().to_string_lossy().into_owned(),
+                    total_bytes: disk.total_space(),
+                    available_bytes: disk.available_space(),
+                })
+                .collect()
+        })
         .unwrap_or_default();
 
     let temperatures = Components::new_with_refreshed_list()
-        .map(|items| items.iter().map(|component| NativeTemperature {
-            label: component.label().to_owned(),
-            celsius: component.temperature(),
-        }).collect())
+        .map(|items| {
+            items
+                .iter()
+                .map(|component| NativeTemperature {
+                    label: component.label().to_owned(),
+                    celsius: component.temperature(),
+                })
+                .collect()
+        })
         .unwrap_or_default();
 
     Ok(NativeSystemSnapshot {
@@ -128,7 +139,8 @@ pub fn terminate_native_process(pid: u32) -> Result<bool, String> {
         return Err("Refusing to terminate an invalid PID or Project Astral itself.".to_owned());
     }
     let target = Pid::from_u32(pid);
-    let mut system = System::new().map_err(|error| format!("Could not initialize process inspection: {error}"))?;
+    let mut system = System::new()
+        .map_err(|error| format!("Could not initialize process inspection: {error}"))?;
     system.refresh_processes(ProcessesToUpdate::Some(&[target]), true);
     let process = system
         .process(target)
