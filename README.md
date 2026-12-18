@@ -1583,3 +1583,15 @@ The System Monitor now analyses recent local performance snapshots and the lates
 - Exports an advisory Markdown report. The suggested profile can be applied explicitly by the user.
 
 Native CPU, RAM, swap and process telemetry is available in the installed desktop build. Browser mode deliberately does not invent system-wide CPU or process readings. Profiles only affect Project Astral interface behaviour; no operating-system power plan, process, file or hardware setting is changed automatically. Recommendations are heuristics, not guarantees of performance improvement.
+
+
+## Adaptive Workload Scheduling (Stage 121)
+
+System Monitor includes a session-local scheduler for explicitly submitted Astral background work:
+- Queue System Monitor diagnostics with Low, Normal, High or Critical priority.
+- Dispatch queued work by priority while preserving FIFO order within the same priority.
+- Pause and resume dispatch, cancel tasks that have not started, and inspect running/queued/completed/failed task states.
+- Adapt the concurrency ceiling to the active Astral profile: Performance allows three concurrent tasks, Balanced two, and Power Saver / Low Resource one.
+- Continue processing remaining tasks when an individual task fails; export a Markdown queue report.
+
+The current UI submits diagnostics to the scheduler as a concrete workload example. The scheduler API is reusable by additional internal workloads. Queue state and executable callbacks are held in memory for the current app session only; they are not persisted across restarts. Changing the profile does not interrupt tasks already running. The scheduler does not suspend or terminate external processes, change operating-system power settings, or guarantee a performance improvement.
