@@ -1361,3 +1361,8 @@ The desktop System Monitor keeps up to 120 local snapshots from diagnostics scan
 ## Live system performance sampling (Stage 97)
 
 The desktop System Monitor offers opt-in live sampling at 10, 30, or 60 second intervals. Sampling runs only while the System Monitor page is open and the application is visible; it pauses when the user navigates away or the window is hidden. The preference and interval are stored locally. Every sample still goes through the native diagnostics command, and the bounded history remains capped at 120 records.
+
+
+## Native Process Explorer (Stage 98)
+
+The desktop System Monitor process list can be searched by process name, PID, or status and sorted by CPU, resident memory, or name. Search and sorting operate on the up-to-40 processes returned by the native snapshot; this is not a full operating-system process inventory. Ending a process remains an explicit, confirmation-protected action and may fail when the operating system denies permission.

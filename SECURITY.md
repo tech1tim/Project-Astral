@@ -74,3 +74,8 @@ System Monitor performance history is stored in local browser/webview storage on
 ## Live sampling behaviour
 
 Live performance sampling is disabled by default and requires an explicit user action. When enabled, the interval is limited to 10, 30, or 60 seconds and collection pauses while the System Monitor is not the active page or the app is not visible. It records aggregate resource metrics only; it does not collect process command lines, file contents, or transmit telemetry.
+
+
+## Process Explorer controls
+
+Process search and sorting operate locally on the process metadata returned by the native monitor. The application does not expose command-line arguments, environment variables, open file handles, or other sensitive process details in this view. Process termination continues to require explicit confirmation and is constrained by operating-system permissions.

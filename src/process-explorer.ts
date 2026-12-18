@@ -15,7 +15,7 @@ export function filterAndSortProcesses(
   });
   return filtered.sort((a, b) => {
     if (sortMode === "name") {
-      return a.name.localeCompare(b.name) || a.pid - b.pid;
+      return a.name.toLocaleLowerCase().localeCompare(b.name.toLocaleLowerCase()) || a.name.localeCompare(b.name) || a.pid - b.pid;
     }
     if (sortMode === "memory") {
       return b.memory_bytes - a.memory_bytes || b.cpu_percent - a.cpu_percent || a.pid - b.pid;
