@@ -16,7 +16,7 @@ export function analyseResourceOptimization(snapshot:NativeSystemSnapshot|null,h
  const latestMemoryPercent=snapshot?percent(snapshot.used_memory_bytes,snapshot.total_memory_bytes):recent.length?percent(recent[recent.length-1].memoryUsedBytes,recent[recent.length-1].memoryTotalBytes):null;
  const latestSwapPercent=snapshot?percent(snapshot.used_swap_bytes,snapshot.total_swap_bytes):recent.length?percent(recent[recent.length-1].swapUsedBytes,recent[recent.length-1].swapTotalBytes):null;
  const memoryGb=snapshot&&finite(snapshot.total_memory_bytes)?snapshot.total_memory_bytes/1024**3:null;const cores=snapshot&&finite(snapshot.logical_processors)?snapshot.logical_processors:null;
- const topCpu=snapshot?.processes.filter(p=>finite(p.cpu_percent)&&p.cpu_percent<=100).slice().sort((a,b)=>b.cpu_percent-a.cpu_percent)[0]??null;
+ const topCpu=snapshot?.processes.filter(p=>finite(p.cpu_percent)).slice().sort((a,b)=>b.cpu_percent-a.cpu_percent)[0]??null;
  const topMemory=snapshot?.processes.filter(p=>finite(p.memory_bytes)).slice().sort((a,b)=>b.memory_bytes-a.memory_bytes)[0]??null;
  const findings:ResourceFinding[]=[];
  if(snapshot&&snapshot.captured_at_unix_ms<=now&&now-snapshot.captured_at_unix_ms>5*60_000)findings.push({id:"stale-snapshot",severity:"watch",title:"Resource snapshot is stale",evidence:"The latest native snapshot is more than five minutes old.",recommendation:"Run a fresh System Monitor scan before changing settings."});
