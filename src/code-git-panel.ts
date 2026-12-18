@@ -5,10 +5,10 @@ import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-r
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
-  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; url: string; message: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; remoteProxy: string; url: string; message: string;
   busy: boolean; status: string; diffPath: string; diffText: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 export function renderCodeGitPanel(): string {
@@ -21,6 +21,10 @@ export function renderCodeGitPanel(): string {
     <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
     <div class="code-git-sync">
       <div class="code-git-heading"><div><strong>Remote synchronization</strong><small>Fetch · Pull · Push</small></div><span class="code-git-hint">${state.remoteBranches.length} remote branch(es)</span></div>
+      <label class="code-git-proxy-label">Trusted Git CORS proxy
+        <input id="git-cors-proxy" type="url" placeholder="https://your-own-git-proxy.example" value="${esc(state.remoteProxy)}" autocomplete="url">
+      </label>
+      <small class="code-git-hint">GitHub blocks browser Git Smart HTTP CORS. Use only a proxy you operate and trust: GitHub access tokens pass through it. Never use a public proxy with a token.</small>
       <div class="code-git-sync-actions">
         <button class="small-action" data-action="git-fetch" ${!state.selected || state.busy ? "disabled" : ""}>Fetch remote</button>
         <button class="small-action" data-action="git-pull" ${!state.selected || state.busy ? "disabled" : ""}>Pull current branch</button>
@@ -41,6 +45,7 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   bindGitHubRemotePanelEvents(root, render);
   root.querySelector<HTMLInputElement>("#git-repo-url")?.addEventListener("input", (event) => { state.url = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-commit-message")?.addEventListener("input", (event) => { state.message = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-cors-proxy")?.addEventListener("input", (event) => { state.remoteProxy = (event.currentTarget as HTMLInputElement).value; });
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
   root.querySelector<HTMLSelectElement>("#git-repo-select")?.addEventListener("change", (event) => { state.selected = (event.currentTarget as HTMLSelectElement).value; void refresh(render); });
@@ -115,7 +120,7 @@ async function fetchAndRefresh(render: () => void): Promise<void> {
   if (!state.selected) return;
   state.busy = true; state.status = "Fetching remote references…"; render();
   try {
-    const result = await fetchRemote(state.selected);
+    const result = await fetchRemote(state.selected, state.remoteProxy);
     state.remoteBranches = result.branches;
     state.status = "Fetched origin. Found " + result.branches.length + " remote branch(es).";
   } catch (error) { state.status = error instanceof Error ? error.message : "Git fetch failed."; }
@@ -128,7 +133,7 @@ async function pullAndRefresh(root: HTMLElement, render: () => void): Promise<vo
   const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
   state.busy = true; state.status = "Pulling current branch…"; render();
   try {
-    const result = await pullRemote(state.selected, { name, email });
+    const result = await pullRemote(state.selected, { name, email }, state.remoteProxy);
     state.status = "Pulled " + result.branch + " at " + result.oid.slice(0, 8) + ".";
   } catch (error) { state.status = error instanceof Error ? error.message : "Git pull failed."; }
   finally { state.busy = false; await refresh(render); }
@@ -138,7 +143,7 @@ async function pushAndRefresh(render: () => void): Promise<void> {
   if (!state.selected) return;
   state.busy = true; state.status = "Pushing current branch…"; render();
   try {
-    const result = await pushRemote(state.selected);
+    const result = await pushRemote(state.selected, state.remoteProxy);
     state.status = "Pushed " + result.branch + " to origin.";
   } catch (error) { state.status = error instanceof Error ? error.message : "Git push failed."; }
   finally { state.busy = false; await refresh(render); }
