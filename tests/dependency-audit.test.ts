@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyseDependencyFiles, dependencyAuditMarkdown } from "./dependency-audit";
+import { analyseDependencyFiles, dependencyAuditMarkdown } from "../src/dependency-audit";
 
 describe("dependency audit", () => {
   it("joins npm manifest declarations with lockfile versions", () => {

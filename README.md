@@ -1185,3 +1185,12 @@ The GitHub Security Center now groups open Dependabot findings by package, prior
 The Tools workspace includes a local dependency manifest and lockfile analyzer. Import `package.json` with `package-lock.json` (lockfile v2/v3 recommended), or `Cargo.toml` with `Cargo.lock`. Astral inventories direct and locked packages, displays requested and resolved versions, flags repeated package/version entries and applies a deliberately conservative major-version mismatch heuristic. Reports can be exported as Markdown. Files are parsed in the browser and are not uploaded.
 
 **Important limits:** this is not a complete dependency resolver or vulnerability scanner. It does not query registries for latest versions, calculate semantic compatibility, verify licenses, or infer unused packages from the source tree. License fields remain Unknown unless future metadata sources are added; users should verify upstream licenses. Use GitHub Security Center or dedicated ecosystem tools for CVE analysis. Cargo manifest parsing supports common simple version declarations; workspace inheritance, target-specific dependency tables, git/path overrides and complex TOML constructs may require manual review. The analyzer reports these limits rather than presenting guesses as facts.
+
+ 
+## Stage 83 — Software Quality Center
+
+The Tools workspace includes a local source-code quality review panel. Select source files to detect TODO/FIXME/HACK/XXX markers, unusually large files, long functions, repeated normalized lines, and branch-density indicators. Findings can be exported as Markdown. An optional LCOV report can be imported to display measured line coverage.
+
+**Important limits:** this is a text-based heuristic review, not an AST parser, compiler, linter, security scanner, or proof of a defect. Repeated lines and complexity indicators can produce false positives; review each finding manually. Only files explicitly selected by the user are analyzed. Coverage is shown only from a recognized LCOV report and is never inferred from source code. Files are read locally and are not uploaded.
+
+The existing dependency manifest/lockfile inventory remains available in the same Tools workspace. Stage 83 also corrects the Stage 82 test import path so CI can resolve the dependency analyzer module from the tests directory.
