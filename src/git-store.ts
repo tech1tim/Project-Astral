@@ -130,7 +130,7 @@ export async function getTotalRepoStorage(): Promise<number> {
 
 // -- Clone operations --
 
-export async function cloneRepo(url: string, owner: string, name: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
+export async function cloneRepo(url: string, owner: string, name: string, corsProxy: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
   if (!/^[a-zA-Z0-9_.-]+$/.test(owner) || !/^[a-zA-Z0-9_.-]+$/.test(name)) throw new Error("Repository owner or name contains unsupported characters.");
   const id = owner + "/" + name;
   if (await getClonedRepo(id)) throw new Error("This repository is already cloned locally. Select it from the repository list instead of cloning over it.");
@@ -138,7 +138,7 @@ export async function cloneRepo(url: string, owner: string, name: string, onProg
   await rmrf(fs, dir);
   await mkdirp(fs, dir);
   try {
-    await git.clone({ fs, http, dir, url, depth: 500, singleBranch: false, onProgress: (event: { phase: string; loaded: number; total: number | null }) => onProgress?.(event) });
+    await git.clone({ fs, http, dir, url, corsProxy: requireTrustedCorsProxy(corsProxy), depth: 500, singleBranch: false, onProgress: (event: { phase: string; loaded: number; total: number | null }) => onProgress?.(event) });
   } catch (error) {
     await rmrf(fs, dir);
     throw error;
@@ -302,6 +302,17 @@ export async function getFileDiff(repoId: string, filepath: string): Promise<str
 }
 
 
+// GitHub's smart-HTTP endpoints do not expose browser CORS headers. Require a
+// proxy controlled by the user; never silently relay a PAT through a public proxy.
+function requireTrustedCorsProxy(value: string): string {
+  let parsed: URL;
+  try { parsed = new URL(value.trim()); } catch { throw new Error("GitHub Git transport needs a trusted CORS proxy URL. GitHub does not enable browser CORS for Smart HTTP."); }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("Use a trusted HTTPS CORS proxy URL without credentials, query strings or fragments.");
+  }
+  const normalized = parsed.toString();
+  return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
+}
 // -- Remote synchronization ----------------------------------------------------
 
 export interface GitRemoteSummary {
@@ -338,15 +349,15 @@ export async function getRemoteBranches(repoId: string, remote = "origin"): Prom
   return git.listBranches({ fs, dir, remote }).catch(() => [] as string[]);
 }
 
-export async function fetchRemote(repoId: string): Promise<{ branches: string[]; fetched: string[] }> {
+export async function fetchRemote(repoId: string, corsProxy: string): Promise<{ branches: string[] }> {
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
-  const result = await git.fetch({ fs, http, dir, remote: "origin", prune: true, ...authOptions() });
+  await git.fetch({ fs, http, dir, remote: "origin", prune: true, corsProxy: requireTrustedCorsProxy(corsProxy), ...authOptions() });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
-  return { branches, fetched: branches };
+  return { branches };
 }
 
-export async function pushRemote(repoId: string): Promise<{ branch: string; ok: boolean }> {
+export async function pushRemote(repoId: string, corsProxy: string): Promise<{ branch: string; ok: boolean }> {
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   const credentials = getGitHubAuth();
@@ -355,7 +366,7 @@ export async function pushRemote(repoId: string): Promise<{ branch: string; ok: 
   if (!branch) throw new Error("A branch must be checked out before pushing.");
   const result = await git.push({
     fs, http, dir, remote: "origin", ref: branch, remoteRef: branch,
-    force: false, onAuth: () => credentials,
+    force: false, corsProxy: requireTrustedCorsProxy(corsProxy), onAuth: () => credentials,
   });
   if (!result.ok) throw new Error("GitHub rejected the push. Fetch first and check whether the remote branch has new commits.");
   await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
@@ -366,6 +377,7 @@ export async function pushRemote(repoId: string): Promise<{ branch: string; ok: 
 export async function pullRemote(
   repoId: string,
   author: { name: string; email: string },
+  corsProxy: string,
 ): Promise<{ branch: string; oid: string }> {
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
@@ -375,16 +387,18 @@ export async function pullRemote(
   if (changes.length) throw new Error("Commit or discard local changes before pulling. The working tree must be clean.");
   const branch = await git.currentBranch({ fs, dir, fullname: false });
   if (!branch) throw new Error("A branch must be checked out before pulling.");
+  const proxy = requireTrustedCorsProxy(corsProxy);
+  await git.fetch({ fs, http, dir, remote: "origin", prune: true, corsProxy: proxy, onAuth: () => getGitHubAuth()! });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
   if (!branches.includes(branch)) throw new Error("The remote branch '" + branch + "' does not exist. Fetch and select a branch that exists remotely.");
-  const result = await git.pull({
-    fs, http, dir, remote: "origin", ref: branch, singleBranch: true,
-    fastForward: true,
+  await git.pull({
+    fs, http, dir, remote: "origin", ref: branch, remoteRef: branch, singleBranch: true,
+    corsProxy: proxy, fastForwardOnly: true,
     author: { name: author.name.trim(), email: author.email.trim() },
     onAuth: () => getGitHubAuth()!,
   });
   const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
   await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
   await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
-  return { branch, oid: result?.oid ?? oid };
+  return { branch, oid };
 }

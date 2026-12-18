@@ -794,3 +794,30 @@ The token is held only in the JavaScript module's memory. Astral does not write 
 ### Current limitations
 
 This stage does not yet synchronize local working-tree commits with GitHub: Git push, pull, remote commit publishing, merge conflict resolution and OAuth/device authorization are not implemented. Creating a remote branch does not automatically create the same branch in the local Lightning FS repository. The feature requires network access and a valid token with sufficient repository permissions. The browser or desktop webview must allow requests to `https://api.github.com`.
+
+## Git remote synchronization (Stage 49)
+
+Astral Code now supports synchronizing a locally cloned Git repository with its `origin` remote:
+
+- **Fetch** downloads remote refs and prunes stale remote-tracking branches.
+- **Pull** updates the checked-out branch only when the working tree is clean and the remote branch exists. Pull is configured for fast-forward updates; divergent histories are not silently overwritten.
+- **Push** publishes the current local branch without force-pushing.
+- Remote branch names are displayed after fetching, and local branch tracking configuration is recorded after successful push/pull.
+- Git transport reuses the in-memory GitHub token from the Stage 48 connection panel. No credential is written to IndexedDB, localStorage or repository files.
+- Cloning, fetch, pull and push use the user-configured HTTPS CORS proxy because GitHub's Git Smart HTTP endpoints do not provide browser CORS headers.
+
+### Required token permissions
+
+Use a fine-grained token restricted to the target repository. Grant **Contents: read** for fetch/pull and **Contents: read/write** for push. Existing Stage 48 operations may additionally require **Pull requests: read/write** and **Issues: read/write**. Disconnecting GitHub clears the token from application memory.
+
+### Safety and current limits
+
+- Pull refuses to run with uncommitted working-tree changes.
+- Push is non-forced; remote divergence or branch protection can reject it.
+- Fetch/pull/push require the selected clone to have an `origin` remote. Astral initializes it from the clone URL if missing.
+- This stage does not provide an interactive merge-conflict editor, rebase, stash, OAuth/device flow, or multi-remote management.
+- Browser/desktop network policy must allow GitHub's Git transport endpoint as well as the GitHub API.
+
+### CORS proxy configuration
+
+Enter the URL of a self-hosted or otherwise trusted CORS proxy in the Git panel before cloning or synchronizing a GitHub repository. isomorphic-git uses this proxy for Git Smart HTTP. The GitHub REST API panel continues to communicate directly with `api.github.com`. The proxy must support Git Smart HTTP and must be configured to forward Git Basic Authentication securely. The proxy URL is held only in the current panel session and is not persisted.

@@ -635,6 +635,11 @@ const STYLES = `
 .code-github-item{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:6px;background:rgba(128,128,160,.08);color:inherit;text-decoration:none;font-size:11px}
 .code-github-item span{min-width:0;overflow-wrap:anywhere}.code-github-item small{flex-shrink:0;color:var(--muted-color,#9a9ab8)}
 @media(max-width:760px){.code-github-actions{grid-template-columns:1fr}}
+.code-git-sync{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid var(--border-color,#33334d);border-radius:9px;background:rgba(128,128,160,.04)}
+.code-git-proxy-label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted-color,#9a9ab8)}.code-git-proxy-label input{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--border-color,#33334d);border-radius:7px;background:var(--panel-bg);color:inherit;font:inherit;font-size:12px}
+.code-git-sync-actions{display:flex;gap:7px;flex-wrap:wrap}
+.code-git-sync-actions button{flex:1 1 130px}
+@media(max-width:600px){.code-git-sync-actions{display:grid;grid-template-columns:1fr}}
 @media(max-width:600px){.code-github-results{grid-template-columns:1fr}}
 @media(max-width:600px){.code-git-commit{grid-template-columns:1fr}.code-git-commit input:nth-child(3){grid-column:auto}}
 .code-ide { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; align-items: stretch; }

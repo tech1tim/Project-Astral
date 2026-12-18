@@ -163,5 +163,5 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
 
 /** Credentials are exposed only to the Git transport adapter and remain in memory. */
 export function getGitHubAuth(): { username: string; password: string } | undefined {
-  return accessToken ? { username: "x-access-token", password: accessToken } : undefined;
+  return accessToken ? { username: accessToken, password: "" } : undefined;
 }
