@@ -1509,6 +1509,7 @@ function setMonitorSamplingEnabled(enabled: boolean): void {
   try { window.localStorage.setItem("astral-monitor-live-sampling", String(enabled)); } catch { /* Session-only setting when storage is unavailable. */ }
   syncMonitorSampling();
   if (enabled && activeSection === "monitor") void refreshSystemMonitor();
+  else render();
 }
 function renderPerformanceHistory(): string {
   const history = performanceHistory.slice(-60);
