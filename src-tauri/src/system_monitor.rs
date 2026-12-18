@@ -46,6 +46,20 @@ pub struct NativeSystemSnapshot {
     captured_at_unix_ms: u128,
 }
 
+fn is_protected_pid(pid: u32, current_pid: u32) -> bool {
+    pid == 0 || pid == current_pid
+}
+
+fn rank_processes(mut processes: Vec<NativeProcess>) -> Vec<NativeProcess> {
+    processes.sort_by(|a, b| {
+        b.cpu_percent
+            .total_cmp(&a.cpu_percent)
+            .then_with(|| b.memory_bytes.cmp(&a.memory_bytes))
+    });
+    processes.truncate(40);
+    processes
+}
+
 #[tauri::command]
 pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
     let mut system = System::new_all();
@@ -54,24 +68,19 @@ pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
     system.refresh_cpu_usage();
     system.refresh_processes(ProcessesToUpdate::All, true);
 
-    let mut processes: Vec<NativeProcess> = system
-        .processes()
-        .iter()
-        .map(|(pid, process)| NativeProcess {
-            pid: pid.as_u32(),
-            name: process.name().to_string_lossy().into_owned(),
-            cpu_percent: process.cpu_usage(),
-            memory_bytes: process.memory(),
-            status: format!("{:?}", process.status()),
-        })
-        .collect();
-    processes.sort_by(|a, b| {
-        b.cpu_percent
-            .partial_cmp(&a.cpu_percent)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| b.memory_bytes.cmp(&a.memory_bytes))
-    });
-    processes.truncate(40);
+    let processes = rank_processes(
+        system
+            .processes()
+            .iter()
+            .map(|(pid, process)| NativeProcess {
+                pid: pid.as_u32(),
+                name: process.name().to_string_lossy().into_owned(),
+                cpu_percent: process.cpu_usage(),
+                memory_bytes: process.memory(),
+                status: format!("{:?}", process.status()),
+            })
+            .collect(),
+    );
 
     let disks = Disks::new_with_refreshed_list()
         .iter()
@@ -117,7 +126,7 @@ pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
 
 #[tauri::command]
 pub fn terminate_native_process(pid: u32) -> Result<bool, String> {
-    if pid == 0 || pid == std::process::id() {
+    if is_protected_pid(pid, std::process::id()) {
         return Err("Refusing to terminate an invalid PID or Project Astral itself.".to_owned());
     }
     let target = Pid::from_u32(pid);
@@ -126,5 +135,61 @@ pub fn terminate_native_process(pid: u32) -> Result<bool, String> {
     let process = system
         .process(target)
         .ok_or_else(|| format!("Process {pid} no longer exists."))?;
-    Ok(process.kill())
+    if !process.kill() {
+        return Err(format!("The operating system refused to terminate process {pid}."));
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_protected_pid, rank_processes, NativeProcess};
+
+    fn sample_process(pid: u32, cpu_percent: f32, memory_bytes: u64) -> NativeProcess {
+        NativeProcess {
+            pid,
+            name: format!("process-{pid}"),
+            cpu_percent,
+            memory_bytes,
+            status: "Run".to_owned(),
+        }
+    }
+
+    #[test]
+    fn rejects_zero_pid() {
+        assert!(is_protected_pid(0, 42));
+    }
+
+    #[test]
+    fn rejects_current_application_pid() {
+        assert!(is_protected_pid(42, 42));
+    }
+
+    #[test]
+    fn allows_other_nonzero_pids() {
+        assert!(!is_protected_pid(43, 42));
+    }
+
+    #[test]
+    fn ranks_by_cpu_then_memory() {
+        let ranked = rank_processes(vec![
+            sample_process(1, 12.0, 100),
+            sample_process(2, 45.0, 50),
+            sample_process(3, 12.0, 200),
+        ]);
+        assert_eq!(ranked[0].pid, 2);
+        assert_eq!(ranked[1].pid, 3);
+        assert_eq!(ranked[2].pid, 1);
+    }
+
+    #[test]
+    fn caps_process_list_at_forty_entries() {
+        let processes = (1..=45)
+            .map(|pid| sample_process(pid, 1.0, u64::from(pid)))
+            .collect();
+        let ranked = rank_processes(processes);
+        assert_eq!(ranked.len(), 40);
+        assert_eq!(ranked[0].pid, 45);
+        assert_eq!(ranked[39].pid, 6);
+    }
 }
