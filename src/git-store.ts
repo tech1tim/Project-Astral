@@ -670,6 +670,188 @@ export async function mergeLocalBranch(
     alreadyMerged: result.alreadyMerged === true,
     mergeCommit: result.mergeCommit === true,
   };
+}
+
+
+export interface GitMergeConflictFile {
+  path: string;
+  base: string;
+  ours: string;
+  theirs: string;
+  resolution: string;
+  resolved: boolean;
+}
+
+export interface GitMergeConflictSession {
+  repoId: string;
+  ours: string;
+  theirs: string;
+  oursOid: string;
+  theirsOid: string;
+  createdAt: number;
+  files: GitMergeConflictFile[];
+}
+
+const MERGE_DB = "project-astral-git-merge";
+const MERGE_STORE = "sessions";
+
+function openMergeDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB is not supported.")); return; }
+    const request = indexedDB.open(MERGE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(MERGE_STORE)) request.result.createObjectStore(MERGE_STORE, { keyPath: "repoId" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open merge recovery storage."));
+  });
+}
+
+async function writeMergeSession(session: GitMergeConflictSession): Promise<void> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readwrite");
+    tx.objectStore(MERGE_STORE).put(session);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not persist merge recovery state."));
+    });
+  } finally { db.close(); }
+}
+
+async function removeMergeSession(repoId: string): Promise<void> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readwrite");
+    tx.objectStore(MERGE_STORE).delete(repoId);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not clear merge recovery state."));
+    });
+  } finally { db.close(); }
+}
+
+export async function getGitMergeConflictSession(repoId: string): Promise<GitMergeConflictSession | null> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readonly");
+    const value = await reqResult(tx.objectStore(MERGE_STORE).get(repoId)) as GitMergeConflictSession | undefined;
+    return value ?? null;
+  } finally { db.close(); }
+}
+
+/** Start a merge that leaves explicit, recoverable conflict markers for manual resolution. */
+export async function startGitConflictMerge(
+  repoId: string,
+  sourceBranch: string,
+): Promise<GitMergeConflictSession> {
+  const dir = "/git/" + repoId;
+  const ours = await git.currentBranch({ fs, dir, fullname: false });
+  const theirs = sourceBranch.trim();
+  if (!ours || !theirs || ours === theirs) throw new Error("Choose a different source branch.");
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(theirs)) throw new Error("The source branch does not exist locally. Fetch remote branches first.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) {
+    throw new Error("Conflict resolution requires a clean working tree and index. Commit or stash local changes first.");
+  }
+  if (await getGitMergeConflictSession(repoId)) throw new Error("A merge recovery session already exists. Continue or abort it first.");
+  const session: GitMergeConflictSession = {
+    repoId, ours, theirs,
+    oursOid: await git.resolveRef({ fs, dir, ref: ours }),
+    theirsOid: await git.resolveRef({ fs, dir, ref: theirs }),
+    createdAt: Date.now(), files: [],
+  };
+  // Persist before touching the working tree so a reload can still identify an in-progress merge.
+  await writeMergeSession(session);
+  const mergeDriver = async ({ branches: names, contents, path }: { branches: string[]; contents: string[]; path: string }) => {
+    const base = contents[0] ?? "";
+    const ourText = contents[1] ?? "";
+    const theirText = contents[2] ?? "";
+    const oursName = names[1] ?? ours;
+    const theirsName = names[2] ?? theirs;
+    const ensureNewline = (value: string) => value.endsWith("\n") || value.length === 0 ? value : value + "\n";
+    const markerText = "<<<<<<< " + oursName + "\n" + ensureNewline(ourText)
+      + "||||||| BASE\n" + ensureNewline(base)
+      + "=======\n" + ensureNewline(theirText)
+      + ">>>>>>> " + theirsName + "\n";
+    const existing = session.files.findIndex((file) => file.path === path);
+    const file: GitMergeConflictFile = { path, base, ours: ourText, theirs: theirText, resolution: "", resolved: false };
+    if (existing >= 0) session.files[existing] = file;
+    else session.files.push(file);
+    await writeMergeSession(session);
+    return { cleanMerge: false, mergedText: markerText };
+  };
+  try {
+    await git.merge({ fs, dir, ours, theirs, abortOnConflict: false, mergeDriver });
+    await removeMergeSession(repoId);
+    throw new Error("The merge completed without unresolved conflicts. Refresh the repository state.");
+  } catch (error) {
+    if (session.files.length) {
+      await writeMergeSession(session);
+      return session;
+    }
+    await removeMergeSession(repoId);
+    throw error;
+  }
+}
+
+function hasGitConflictMarkers(content: string): boolean {
+  return content.split("\n").some((line) => line.startsWith("<<<<<<< ") || line === "=======" || line.startsWith(">>>>>>> ") || line === "||||||| BASE");
+}
+
+/** Save a manual resolution only for a path recorded in the active merge session. */
+export async function saveGitConflictResolution(repoId: string, filepath: string, content: string): Promise<void> {
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session) throw new Error("There is no active merge conflict session.");
+  const file = session.files.find((entry) => entry.path === filepath);
+  if (!file) throw new Error("The selected file is not part of this merge session.");
+  if (hasGitConflictMarkers(content)) {
+    throw new Error("Remove all unresolved conflict marker lines before saving the resolution.");
+  }
+  await fs.promises.writeFile("/git/" + repoId + "/" + filepath, content);
+  file.resolution = content;
+  file.resolved = true;
+  await writeMergeSession(session);
+}
+
+/** Commit the resolved merge with both original branch tips as parents. */
+export async function continueGitConflictMerge(
+  repoId: string,
+  identity: { name: string; email: string },
+  message: string,
+): Promise<string> {
+  const dir = "/git/" + repoId;
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session || !session.files.length) throw new Error("No recoverable merge conflicts were found.");
+  if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email.");
+  if (!message.trim()) throw new Error("Enter a merge commit message.");
+  for (const file of session.files) {
+    if (!file.resolved) throw new Error("Resolve and save " + file.path + " before continuing.");
+    const actual = new TextDecoder().decode(await fs.promises.readFile(dir + "/" + file.path));
+    if (actual !== file.resolution) throw new Error("The working file changed after saving: " + file.path + ". Save it again.");
+    if (hasGitConflictMarkers(actual)) throw new Error("Unresolved conflict markers remain in " + file.path + ".");
+  }
+  await git.add({ fs, dir, filepath: "." });
+  const oid = await git.commit({
+    fs, dir, ref: session.ours,
+    message: message.trim(),
+    parent: [session.oursOid, session.theirsOid],
+    author: { name: identity.name.trim(), email: identity.email.trim() },
+    committer: { name: identity.name.trim(), email: identity.email.trim() },
+  });
+  await removeMergeSession(repoId);
+  return oid;
+}
+
+/** Abort an active conflict merge and restore the original checked-out branch state. */
+export async function abortGitConflictMerge(repoId: string): Promise<void> {
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session) throw new Error("There is no active merge session to abort.");
+  await git.abortMerge({ fs, dir: "/git/" + repoId });
+  await removeMergeSession(repoId);
+}
+
 /** List local tag names in a cloned repository. */
 export async function listGitTags(repoId: string): Promise<string[]> {
   return git.listTags({ fs, dir: "/git/" + repoId });

@@ -1,19 +1,25 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch } from "./git-store";
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, listGitTags, createGitTag, deleteGitTag } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch, listGitTags, createGitTag, deleteGitTag, startGitConflictMerge, getGitMergeConflictSession, saveGitConflictResolution, continueGitConflictMerge, abortGitConflictMerge } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
-  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; mergeSource: string; mergePreview: string; remoteProxy: string; url: string; message: string;
-  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[];
+  tags: string[]; tagName: string; tagMessage: string; branchName: string; mergeSource: string; mergePreview: string;
+  mergeSession: import("./git-store").GitMergeConflictSession | null; conflictPath: string; conflictDraft: string;
+  remoteProxy: string; url: string; message: string; busy: boolean; status: string;
+  diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null;
+  compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", mergeSource: "", mergePreview: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
-  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; tags: string[]; tagName: string; tagMessage: string; branchName: string; remoteProxy: string; url: string; message: string;
-  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
-}
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], tags: [], tagName: "", tagMessage: "", branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
+const state: GitPanelState = {
+  repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [],
+  tags: [], tagName: "", tagMessage: "", branchName: "", mergeSource: "", mergePreview: "",
+  mergeSession: null, conflictPath: "", conflictDraft: "", remoteProxy: "", url: "", message: "",
+  busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "",
+  selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "",
+  compareText: "", restorePath: "", cherryPickOid: ""
+};
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 
@@ -71,8 +77,30 @@ export function renderCodeGitPanel(): string {
         <button class="small-action" data-action="git-merge-run" ${!state.selected || state.busy ? "disabled" : ""}>Merge branch…</button>
       </div>
       <small class="code-git-hint">Requires a clean working tree. A preview never changes files. If Git detects conflicts, the merge is aborted without changing the index or working files.</small>
-      ${state.mergePreview ? `<pre class="code-git-merge-preview">${esc(state.mergePreview)}</pre>` : ""}
+      ${state.mergePreview ? \`<pre class="code-git-merge-preview">${esc(state.mergePreview)}</pre>\` : ""}
+      <button class="small-action" data-action="git-merge-resolve" ${!state.selected || state.busy || !state.mergeSource ? "disabled" : ""}>Start interactive conflict resolution…</button>
     </div>
+    ${state.mergeSession ? \`<div class="code-git-stash code-git-conflict-resolver">
+      <div class="code-git-heading"><strong>Merge conflict resolver</strong><small>${esc(state.mergeSession.ours)} ← ${esc(state.mergeSession.theirs)}</small></div>
+      ${state.mergeSession.files.length ? \`
+        <div class="code-git-conflict-files">${state.mergeSession.files.map((file) => \`<button type="button" class="small-action ${file.path === state.conflictPath ? "is-selected" : ""}" data-action="git-conflict-select" data-conflict-path="${esc(file.path)}">${esc(file.path)}${file.resolved ? " · saved" : " · unresolved"}</button>\`).join("")}</div>
+        ${(() => { const file = state.mergeSession!.files.find((entry) => entry.path === state.conflictPath) ?? state.mergeSession!.files[0]!; return \`
+          <strong>${esc(file.path)}</strong>
+          <div class="code-git-conflict-columns">
+            <div><strong>BASE</strong><pre>${esc(file.base)}</pre></div>
+            <div><strong>OURS</strong><pre>${esc(file.ours)}</pre><button type="button" class="small-action" data-action="git-conflict-use-ours">Use OURS</button></div>
+            <div><strong>THEIRS</strong><pre>${esc(file.theirs)}</pre><button type="button" class="small-action" data-action="git-conflict-use-theirs">Use THEIRS</button></div>
+          </div>
+          <label>Final merged content<textarea id="git-conflict-editor" rows="12" spellcheck="false">${esc(state.conflictDraft || file.resolution || file.ours)}</textarea></label>
+          <div class="code-git-sync-actions">
+            <button type="button" class="small-action" data-action="git-conflict-use-base">Use BASE</button>
+            <button type="button" class="small-action" data-action="git-conflict-save" ${state.busy ? "disabled" : ""}>Save resolution</button>
+            <button type="button" class="primary-button" data-action="git-conflict-continue" ${state.busy ? "disabled" : ""}>Continue merge</button>
+            <button type="button" class="small-action danger-action" data-action="git-conflict-abort" ${state.busy ? "disabled" : ""}>Abort merge…</button>
+          </div>\`; })()}
+      \` : \`<p>A merge operation was interrupted before conflict details were saved. You can safely abort it to restore the original branch.</p><button type="button" class="small-action danger-action" data-action="git-conflict-abort">Abort interrupted merge…</button>\`}
+      <small class="code-git-hint">The merge session is stored in IndexedDB so it survives reloads. Each file must be saved without conflict-marker lines before continuing.</small>
+    </div>\` : ""}
     <div class="code-git-stash">
       <div class="code-git-heading"><strong>Stash</strong><button class="small-action" data-action="git-stash-create" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Stash changes</button></div>
       <small class="code-git-hint">Stores unstaged working-tree changes locally. Staged changes must be committed or unstaged first.</small>
@@ -113,6 +141,18 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLSelectElement>("#git-merge-source")?.addEventListener("change", (event) => { state.mergeSource = (event.currentTarget as HTMLSelectElement).value; state.mergePreview = ""; });
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-preview"]')?.addEventListener("click", () => void previewMerge(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-run"]')?.addEventListener("click", () => void runMerge(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-merge-resolve"]')?.addEventListener("click", () => void beginConflictMerge(root, render));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="git-conflict-select"]').forEach((button) => button.addEventListener("click", () => {
+    const file = state.mergeSession?.files.find((entry) => entry.path === button.dataset.conflictPath);
+    if (file) { state.conflictPath = file.path; state.conflictDraft = file.resolution || file.ours; render(); }
+  }));
+  root.querySelector<HTMLTextAreaElement>("#git-conflict-editor")?.addEventListener("input", (event) => { state.conflictDraft = (event.currentTarget as HTMLTextAreaElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-use-ours"]')?.addEventListener("click", () => setConflictDraft("ours", render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-use-theirs"]')?.addEventListener("click", () => setConflictDraft("theirs", render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-use-base"]')?.addEventListener("click", () => setConflictDraft("base", render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-save"]')?.addEventListener("click", () => void saveConflictDraft(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-continue"]')?.addEventListener("click", () => void continueConflictMerge(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-conflict-abort"]')?.addEventListener("click", () => void abortConflictMerge(render));
   root.querySelector<HTMLInputElement>("#git-tag-name")?.addEventListener("input", (event) => { state.tagName = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-tag-message")?.addEventListener("input", (event) => { state.tagMessage = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLButtonElement>('[data-action="git-tag-create"]')?.addEventListener("click", () => void createReleaseTag(root, render));
@@ -227,6 +267,64 @@ async function runMerge(root: HTMLElement, render: () => void): Promise<void> {
     state.mergePreview = details ? message + "\nConflicting paths: " + details : message;
     state.status = "Merge stopped safely. No conflict files were written.";
   } finally { state.busy = false; await refresh(render); }
+}
+
+
+function setConflictDraft(side: "base" | "ours" | "theirs", render: () => void): void {
+  const file = state.mergeSession?.files.find((entry) => entry.path === state.conflictPath) ?? state.mergeSession?.files[0];
+  if (!file) return;
+  state.conflictPath = file.path;
+  state.conflictDraft = side === "base" ? file.base : side === "ours" ? file.ours : file.theirs;
+  render();
+}
+async function beginConflictMerge(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected || !state.mergeSource) return;
+  if (!window.confirm("Start an interactive merge of '" + state.mergeSource + "' into '" + state.current + "'? The working tree must be clean. Conflicting files will be written with markers and saved for recovery.")) return;
+  state.busy = true; state.status = "Starting recoverable merge…"; render();
+  try {
+    state.mergeSession = await startGitConflictMerge(state.selected, state.mergeSource);
+    state.conflictPath = state.mergeSession.files[0]?.path ?? "";
+    state.conflictDraft = state.mergeSession.files[0]?.ours ?? "";
+    state.status = state.mergeSession.files.length + " conflict file(s) need review.";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not start conflict resolution."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function saveConflictDraft(render: () => void): Promise<void> {
+  if (!state.selected || !state.conflictPath) return;
+  state.busy = true; state.status = "Saving conflict resolution…"; render();
+  try {
+    await saveGitConflictResolution(state.selected, state.conflictPath, state.conflictDraft);
+    state.mergeSession = await getGitMergeConflictSession(state.selected);
+    state.status = "Saved resolution for " + state.conflictPath + ".";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not save resolution."; }
+  finally { state.busy = false; render(); }
+}
+async function continueConflictMerge(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected || !state.mergeSession) return;
+  const name = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  if (!window.confirm("Create a merge commit using the saved resolutions and both original branch tips?")) return;
+  state.busy = true; state.status = "Validating and completing merge…"; render();
+  try {
+    if (state.conflictPath) await saveGitConflictResolution(state.selected, state.conflictPath, state.conflictDraft);
+    const oid = await continueGitConflictMerge(state.selected, { name, email }, "Merge branch '" + state.mergeSession.theirs + "' into " + state.mergeSession.ours);
+    state.mergeSession = null; state.conflictPath = ""; state.conflictDraft = "";
+    state.status = "Merge completed: " + oid.slice(0, 10) + ".";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not complete merge."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function abortConflictMerge(render: () => void): Promise<void> {
+  if (!state.selected || !state.mergeSession) return;
+  if (!window.confirm("Abort this merge and restore the checked-out branch? Saved conflict edits will be discarded.")) return;
+  state.busy = true; state.status = "Aborting merge…"; render();
+  try {
+    await abortGitConflictMerge(state.selected);
+    state.mergeSession = null; state.conflictPath = ""; state.conflictDraft = "";
+    state.status = "Merge aborted. The original branch has been restored.";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not abort merge."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
 async function createReleaseTag(root: HTMLElement, render: () => void): Promise<void> {
   if (!state.selected) return;
   const name = root.querySelector<HTMLInputElement>("#git-tag-name")?.value.trim() ?? "";
@@ -258,9 +356,9 @@ async function refresh(render: () => void): Promise<void> {
     if (!state.selected || !state.repos.some((repo) => repo.id === state.selected)) state.selected = state.repos[0]?.id ?? "";
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
-      const [branches, current, changes, log, remoteBranches, stashes, tags] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected), listGitTags(state.selected)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes; state.tags = tags;
-    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; state.tags = []; }
+      const [branches, current, changes, log, remoteBranches, stashes, tags, mergeSession] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected), listGitTags(state.selected), getGitMergeConflictSession(state.selected)]);
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes; state.tags = tags; state.mergeSession = mergeSession; if (mergeSession && !mergeSession.files.some((file) => file.path === state.conflictPath)) { state.conflictPath = mergeSession.files[0]?.path ?? ""; state.conflictDraft = mergeSession.files[0]?.resolution || mergeSession.files[0]?.ours || ""; }
+    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; state.tags = []; state.mergeSession = null; state.conflictPath = ""; state.conflictDraft = ""; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();
 }

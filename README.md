@@ -881,3 +881,24 @@ Astral Code now supports local annotated release tags:
 - Tags are local to the browser-backed repository until the user separately pushes them with a Git client that supports tag publishing. Automatic tag push/fetch UI is not included in this stage.
 
 Tags are not a substitute for backups. Local tags and repositories remain in browser storage and can be lost if that storage is cleared.
+
+
+## Advanced Git conflict resolver (Stage 57)
+
+Astral Code now provides a recoverable interactive workflow for local branch merge conflicts:
+
+- Start an interactive merge only from a clean working tree and index.
+- Review the common ancestor (**BASE**), current branch (**OURS**) and incoming branch (**THEIRS**) side by side for each conflicting text file.
+- Start with either branch's content, use the base version, or manually edit the final merged text.
+- Save each resolution to the local working tree and a separate IndexedDB recovery session. The session is restored when the app is reopened.
+- Continue by staging the resolved merge result and creating a merge commit with the original two branch tips as parents.
+- Abort an active merge using the isomorphic-git `abortMerge` operation.
+
+### Safety and limitations
+
+- The interactive resolver is for local branch merges and text conflicts supported by isomorphic-git's merge driver. Binary conflicts and unsupported merge cases are reported rather than converted into editable text.
+- A merge must start with a clean working tree and index. Keep a separate backup of important work before starting.
+- Every conflicted file must be explicitly saved and free of unresolved conflict-marker lines before the merge can continue.
+- The standard **Merge branch…** action remains conservative: it aborts on conflicts without writing conflict markers. Use **Start interactive conflict resolution…** when you want to edit conflicts.
+- If an interrupted session has no saved conflict details, the UI offers abort/recovery rather than guessing at file contents.
+- Rebase is not implemented. The current isomorphic-git API documents manual merge and abort support, but does not provide the rebase workflow required for a safe interactive implementation.
