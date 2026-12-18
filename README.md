@@ -855,3 +855,87 @@ The Git panel colors added, removed and hunk-header lines. This is a focused wor
 Astral Code now displays a selectable recent-commit history with author, timestamp, abbreviated object ID, and parent commit IDs. Selecting a commit loads its full commit metadata from the local repository. The graph is a compact visual history list with colored lane markers; it is not yet a topology-accurate branch/merge graph.
 
 The contextual working-tree diff also normalizes CRLF line endings before splitting lines. Cherry-pick, soft-reset/undo, arbitrary two-commit tree comparison, and restoring historical file versions are not exposed yet; these operations need explicit conflict and recovery handling before being enabled.
+## Git commit comparison and restore (Stage 53)
+
+- Compare a text file between two selected commits in the local repository. The LCS diff is limited to 250,000 line pairs; binary files are not supported.
+- Restore a single file from the selected commit after confirmation. The operation is blocked if staged or unstaged changes exist, preventing accidental loss of user work.
+- Contextual working-tree diff normalizes CRLF line endings.
+- Cherry-pick and reset/undo are not part of this stage.
+
+
+## Safe branch merge and conflict checks (Stage 56)
+
+Astral Code now supports local branch merge previews and guarded merges:
+
+- Preview a merge with isomorphic-git's `dryRun` mode before changing repository data.
+- Merge a selected local branch into the currently checked-out branch.
+- Keep fast-forward merges when possible; create a merge commit when histories have diverged.
+- Require a clean working tree and index before previewing or merging.
+- Use `abortOnConflict: true`: conflicts stop the operation without writing conflict markers, changing tracked files, or leaving a partially merged index.
+- Show the Git error and available conflict-path details when the merge cannot proceed.
+
+This stage deliberately does not offer interactive conflict editing or rebase. Rebase is not exposed by the current isomorphic-git API used by this project. Manual conflict resolution and rebase need a separate implementation with persistent recovery state and dedicated tests. Remote branch merge sources must first be fetched and made available locally; this UI currently selects local branches only.
+## Git release tags (Stage 55)
+
+Astral Code now supports local annotated release tags:
+
+- List tags stored in the selected local repository.
+- Create an annotated tag at the current `HEAD`, with a user-provided release message and Git identity.
+- Refuse invalid names and existing tags; existing tags are never silently overwritten.
+- Delete a local tag only after explicit confirmation. Deleting a tag removes its reference, not the commits it points to.
+- Tags are local to the browser-backed repository until the user separately pushes them with a Git client that supports tag publishing. Automatic tag push/fetch UI is not included in this stage.
+
+Tags are not a substitute for backups. Local tags and repositories remain in browser storage and can be lost if that storage is cleared.
+
+
+## Advanced Git conflict resolver (Stage 57)
+
+Astral Code now provides a recoverable interactive workflow for local branch merge conflicts:
+
+- Start an interactive merge only from a clean working tree and index.
+- Review the common ancestor (**BASE**), current branch (**OURS**) and incoming branch (**THEIRS**) side by side for each conflicting text file.
+- Start with either branch's content, use the base version, or manually edit the final merged text.
+- Save each resolution to the local working tree and a separate IndexedDB recovery session. The session is restored when the app is reopened.
+- Continue by staging the resolved merge result and creating a merge commit with the original two branch tips as parents.
+- Abort an active merge using the isomorphic-git `abortMerge` operation.
+
+### Safety and limitations
+
+- The interactive resolver is for local branch merges and text conflicts supported by isomorphic-git's merge driver. Binary conflicts and unsupported merge cases are reported rather than converted into editable text.
+- A merge must start with a clean working tree and index. Keep a separate backup of important work before starting.
+- Every conflicted file must be explicitly saved and free of unresolved conflict-marker lines before the merge can continue.
+- The standard **Merge branch…** action remains conservative: it aborts on conflicts without writing conflict markers. Use **Start interactive conflict resolution…** when you want to edit conflicts.
+- If an interrupted session has no saved conflict details, the UI offers abort/recovery rather than guessing at file contents.
+- Rebase is not implemented. The current isomorphic-git API documents manual merge and abort support, but does not provide the rebase workflow required for a safe interactive implementation.
+
+
+## Git history manager foundations (Stage 58)
+
+Astral Code adds a read-only local branch history comparison:
+
+- Select another local branch and compare its history with the checked-out branch.
+- Show commits unique to each branch and a shared commit found in the loaded histories. This is a bounded history intersection, not a full merge-base calculation for complex merge graphs.
+- Read up to 1,000 commits per branch; a shallow clone or histories beyond that limit may hide the common ancestor.
+- Keep this operation read-only: it does not check out branches, rewrite commits, move refs, or modify working files.
+
+### Rebase status and safety
+
+Interactive Rebase, Reword, Squash, Fixup, and history rewriting are **not enabled** in this stage. The current application uses isomorphic-git, whose supported command set includes `log` and `cherryPick` but does not expose a complete rebase engine. Reconstructing rewritten history by manually moving refs and replaying commits would not provide equivalent recovery and conflict semantics. Do not treat the branch comparison as a rebase preview, and do not force-push rewritten history.
+
+A future rebase implementation needs a dedicated tested engine with persistent operation state, backup refs, replay conflict handling, and reliable abort/continue recovery before destructive history editing can be enabled.
+
+
+## GitHub Collaboration workspace (Stage 59)
+
+The Code → GitHub remote workspace supports an optional fine-grained personal access token and keeps that token in module memory only (it is cleared when the app is reloaded or disconnected). The workspace can create remote branches, open pull requests and issues, list up to 50 repositories visible to the authenticated account, and inspect the 20 most recent GitHub Actions runs for a selected `owner/repository`.
+
+For repository discovery, grant the token the minimum repository metadata read access required by the repositories you want to list. For Actions run inspection, grant **Actions: read-only** access on the selected repository. Creating branches, issues and pull requests requires the corresponding repository write permissions. GitHub may also require organization approval for fine-grained tokens.
+
+This is token-based authentication, not OAuth. Tokens are not saved to localStorage, IndexedDB, files, or the repository, but they are sent directly to `api.github.com` over HTTPS for each request. Do not paste a token into a shared or untrusted device. Disconnect to clear the in-memory token. Repository and Actions discovery are on-demand; this does not yet provide background notifications, comments/discussions, repository creation, or a hosted OAuth callback service.
+
+
+## Pull request collaboration (Stage 60)
+
+The GitHub remote workspace now includes a pull request discussion and review area. Enter a pull request number to load up to 100 top-level conversation comments, post a new conversation comment, or submit a review using GitHub's `COMMENT`, `APPROVE`, or `REQUEST_CHANGES` actions. Loaded comments are rendered as text content rather than interpreted HTML. The panel refreshes its discussion after posting a comment.
+
+The connected fine-grained token needs **Pull requests: read and write** for review submission and **Issues: read and write** for pull request conversation comments (GitHub represents PR conversation comments through the Issues API). Use the narrowest repository access possible. GitHub permissions and branch/repository protection rules remain authoritative; Astral does not bypass required reviews or restrictions. Inline diff comments, review-thread resolution, and notification subscriptions are not included in this stage.

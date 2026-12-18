@@ -198,6 +198,48 @@ export async function getCommitLog(repoId: string, maxCount: number = 100): Prom
   }
 }
 
+export interface GitBranchHistoryComparison {
+  baseOid: string | null;
+  currentOnly: CommitLogEntry[];
+  targetOnly: CommitLogEntry[];
+  currentRef: string;
+  targetRef: string;
+}
+
+/** Compare two local branch histories without modifying refs or the working tree. */
+export async function compareLocalBranchHistories(
+  repoId: string,
+  currentRef: string,
+  targetRef: string,
+): Promise<GitBranchHistoryComparison> {
+  const dir = "/git/" + repoId;
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(currentRef) || !branches.includes(targetRef)) {
+    throw new Error("Both selected branches must exist locally. Fetch remote branches first.");
+  }
+  if (currentRef === targetRef) throw new Error("Choose two different branches to compare.");
+  const [currentLog, targetLog] = await Promise.all([
+    git.log({ fs, dir, ref: currentRef, depth: 1000 }),
+    git.log({ fs, dir, ref: targetRef, depth: 1000 }),
+  ]) as [Array<{ oid: string; commit: { message: string; author: { name: string; email: string; timestamp: number }; parent: string[] } }>, Array<{ oid: string; commit: { message: string; author: { name: string; email: string; timestamp: number }; parent: string[] } }>];
+  const targetOids = new Set(targetLog.map((entry) => entry.oid));
+  const currentOids = new Set(currentLog.map((entry) => entry.oid));
+  const base = currentLog.find((entry) => targetOids.has(entry.oid))?.oid ?? null;
+  const toEntry = (entry: typeof currentLog[number]): CommitLogEntry => ({
+    oid: entry.oid,
+    message: entry.commit.message,
+    author: { name: entry.commit.author.name, email: entry.commit.author.email, timestamp: entry.commit.author.timestamp },
+    parents: entry.commit.parent ?? [],
+  });
+  return {
+    baseOid: base,
+    currentOnly: currentLog.filter((entry) => !targetOids.has(entry.oid)).map(toEntry),
+    targetOnly: targetLog.filter((entry) => !currentOids.has(entry.oid)).map(toEntry),
+    currentRef,
+    targetRef,
+  };
+}
+
 export async function getCommitDetails(repoId: string, oid: string): Promise<CommitLogEntry> {
   const result = await git.readCommit({ fs, dir: "/git/" + repoId, oid });
   const commit = result.commit;
@@ -215,6 +257,7 @@ export async function getBranches(repoId: string): Promise<string[]> {
 }
 
 export async function checkoutBranch(repoId: string, branch: string): Promise<void> {
+  await assertNoActiveGitMerge(repoId, "switch branches");
   const dir = `/git/${repoId}`;
   await git.checkout({ fs, dir, ref: branch });
   const repo = await getClonedRepo(repoId);
@@ -273,6 +316,7 @@ export async function listStashes(repoId: string): Promise<GitStashEntry[]> {
 }
 
 export async function createStash(repoId: string): Promise<GitStashEntry> {
+  await assertNoActiveGitMerge(repoId, "create a stash");
   const dir = "/git/" + repoId;
   const branch = await git.currentBranch({ fs, dir, fullname: false });
   if (!branch) throw new Error("Check out a branch before creating a stash.");
@@ -281,7 +325,7 @@ export async function createStash(repoId: string): Promise<GitStashEntry> {
   if (!changed.length) throw new Error("There are no working-tree changes to stash.");
   if (changed.some((row) => row[1] !== row[3])) throw new Error("Commit or unstage staged changes first. Stash currently preserves working-tree changes only.");
   const changes: StashChange[] = [];
-  for (const [filepath, head, workdir] of changed) {
+  for (const [filepath, , workdir] of changed) {
     const content = workdir === 0 ? null : new Uint8Array(await fs.promises.readFile(dir + "/" + filepath));
     changes.push({ path: filepath, content });
   }
@@ -299,6 +343,7 @@ export async function createStash(repoId: string): Promise<GitStashEntry> {
 }
 
 export async function applyStash(repoId: string, stashId: string): Promise<void> {
+  await assertNoActiveGitMerge(repoId, "apply a stash");
   const entry = await stashTransaction<GitStashEntry | undefined>("readonly", (store) => store.get(stashId));
   if (!entry || entry.repoId !== repoId) throw new Error("The selected stash does not belong to this repository.");
   const branch = await git.currentBranch({ fs, dir: "/git/" + repoId, fullname: false });
@@ -375,10 +420,10 @@ export interface GitFileStatus { path: string; state: "added" | "modified" | "de
 export async function getWorkingTreeStatus(repoId: string): Promise<GitFileStatus[]> {
   const dir = "/git/" + repoId;
   const matrix = await git.statusMatrix({ fs, dir });
-  return matrix.map(([filepath, head, workdir, stage]) => ({
+  return matrix.map(([filepath, head, workdir]) => ({
     path: filepath,
     state: workdir === 0 && head !== 0 ? "deleted" as const : head === 0 && workdir !== 0 ? "added" as const : "modified" as const,
-  })).filter((entry, index) => { const row = matrix[index]; return !!row && (row[1] !== row[2] || row[2] !== row[3]); }).sort((a, b) => a.path.localeCompare(b.path));
+  })).filter((_, index) => { const row = matrix[index]; return !!row && (row[1] !== row[2] || row[2] !== row[3]); }).sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export async function getCurrentBranch(repoId: string): Promise<string> {
@@ -386,6 +431,7 @@ export async function getCurrentBranch(repoId: string): Promise<string> {
 }
 
 export async function commitChanges(repoId: string, message: string, author: { name: string; email: string }): Promise<string> {
+  await assertNoActiveGitMerge(repoId, "create a regular commit");
   const trimmed = message.trim();
   if (!trimmed) throw new Error("Enter a commit message.");
   if (!author.name.trim() || !author.email.trim()) throw new Error("Enter your Git author name and email.");
@@ -400,6 +446,38 @@ export async function commitChanges(repoId: string, message: string, author: { n
   return git.commit({ fs, dir, message: trimmed, author: { name: author.name.trim(), email: author.email.trim() } });
 }
 
+
+export async function getCommitFileDiff(repoId: string, olderOid: string, newerOid: string, filepath: string): Promise<string> {
+  const dir = "/git/" + repoId;
+  const readText = async (oid: string): Promise<string> => {
+    const blob = await git.readBlob({ fs, dir, oid, filepath });
+    if (blob.blob.includes(0)) throw new Error("Binary file — text comparison is unavailable.");
+    return new TextDecoder("utf-8", { fatal: true }).decode(blob.blob).replace(/\r\n/g, "\n");
+  };
+  const oldLines = (await readText(olderOid)).split("\n");
+  const newLines = (await readText(newerOid)).split("\n");
+  if (oldLines.length * newLines.length > 250000) throw new Error("Comparison exceeds the 250,000 line-pair safety limit.");
+  const cols = newLines.length + 1;
+  const dp = new Uint32Array((oldLines.length + 1) * cols);
+  for (let i = oldLines.length - 1; i >= 0; i--) for (let j = newLines.length - 1; j >= 0; j--) dp[i * cols + j] = oldLines[i] === newLines[j] ? dp[(i + 1) * cols + j + 1] + 1 : Math.max(dp[(i + 1) * cols + j], dp[i * cols + j + 1]);
+  const lines = ["--- " + olderOid.slice(0, 12) + ":" + filepath, "+++ " + newerOid.slice(0, 12) + ":" + filepath];
+  let i = 0, j = 0;
+  while (i < oldLines.length || j < newLines.length) {
+    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) { lines.push(" " + oldLines[i]); i++; j++; }
+    else if (j < newLines.length && (i >= oldLines.length || dp[i * cols + j + 1] >= dp[(i + 1) * cols + j])) lines.push("+" + newLines[j++]);
+    else lines.push("-" + oldLines[i++]);
+  }
+  return lines.join("\n");
+}
+
+export async function restoreFileFromCommit(repoId: string, oid: string, filepath: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) throw new Error("Restore is blocked: commit or stash all working-tree and staged changes first.");
+  if (!filepath || filepath.startsWith("/") || filepath.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("Invalid repository file path.");
+  const blob = await git.readBlob({ fs, dir, oid, filepath });
+  await fs.promises.writeFile(dir + "/" + filepath, blob.blob);
+}
 export async function getFileDiff(repoId: string, filepath: string, context = 3): Promise<string> {
   const dir = "/git/" + repoId;
   let before = "";
@@ -518,6 +596,7 @@ export async function fetchRemote(repoId: string, corsProxy: string): Promise<{ 
 }
 
 export async function pushRemote(repoId: string, corsProxy: string): Promise<{ branch: string; ok: boolean }> {
+  await assertNoActiveGitMerge(repoId, "push the repository");
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   const credentials = getGitHubAuth();
@@ -539,6 +618,7 @@ export async function pullRemote(
   author: { name: string; email: string },
   corsProxy: string,
 ): Promise<{ branch: string; oid: string }> {
+  await assertNoActiveGitMerge(repoId, "pull the repository");
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   if (!getGitHubAuth()) throw new Error("Connect GitHub with a token that has Contents: read permission before pulling.");
@@ -561,4 +641,320 @@ export async function pullRemote(
   await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
   await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
   return { branch, oid };
+}
+
+
+/** Cherry-pick one ordinary commit onto the checked-out branch. */
+export async function cherryPickCommit(repoId: string, oid: string, committer: { name: string; email: string }): Promise<string> {
+  await assertNoActiveGitMerge(repoId, "cherry-pick a commit");
+  const dir = "/git/" + repoId;
+  const target = oid.trim();
+  if (!/^[0-9a-f]{40}$/i.test(target)) throw new Error("Enter a full 40-character commit SHA.");
+  if (!committer.name.trim() || !committer.email.trim()) throw new Error("Enter your Git committer name and email.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("Check out a branch before cherry-picking.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) throw new Error("Cherry-pick requires a clean working tree and index. Commit, stash, or discard local changes first.");
+  const selected = await git.readCommit({ fs, dir, oid: target });
+  if (selected.commit.parent.length === 0) throw new Error("The initial commit cannot be cherry-picked.");
+  if (selected.commit.parent.length > 1) throw new Error("Merge commits are not supported by this cherry-pick workflow.");
+  const identity = { name: committer.name.trim(), email: committer.email.trim() };
+  await git.cherryPick({ fs, dir, oid: target, dryRun: true, abortOnConflict: true, committer: identity });
+  return git.cherryPick({ fs, dir, oid: target, abortOnConflict: true, committer: identity });
+}
+
+
+export interface GitMergePreview {
+  ours: string;
+  theirs: string;
+  fastForward: boolean;
+  alreadyMerged: boolean;
+  mergeCommit: boolean;
+}
+
+/** Simulate a merge without changing the working tree, index, or branch refs. */
+export async function previewBranchMerge(repoId: string, sourceBranch: string): Promise<GitMergePreview> {
+  const dir = "/git/" + repoId;
+  const ours = await git.currentBranch({ fs, dir, fullname: false });
+  const theirs = sourceBranch.trim();
+  if (!ours || !theirs) throw new Error("Select a current branch and a source branch.");
+  if (ours === theirs) throw new Error("The source branch is already checked out.");
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(theirs)) throw new Error("The selected source branch does not exist locally. Fetch remote branches first.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) {
+    throw new Error("Merge preview requires a clean working tree and index. Commit or stash local changes first.");
+  }
+  const result = await git.merge({ fs, dir, ours, theirs, dryRun: true, abortOnConflict: true });
+  return {
+    ours,
+    theirs,
+    fastForward: result.fastForward === true,
+    alreadyMerged: result.alreadyMerged === true,
+    mergeCommit: result.mergeCommit === true,
+  };
+}
+
+/** Merge a local branch only after a clean-tree check; conflicts abort without touching files or index. */
+export async function mergeLocalBranch(
+  repoId: string,
+  sourceBranch: string,
+  identity: { name: string; email: string },
+): Promise<{ oid: string; fastForward: boolean; alreadyMerged: boolean; mergeCommit: boolean }> {
+  await assertNoActiveGitMerge(repoId, "start another merge");
+  const dir = "/git/" + repoId;
+  const preview = await previewBranchMerge(repoId, sourceBranch);
+  if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email before merging.");
+  const result = await git.merge({
+    fs, dir, ours: preview.ours, theirs: preview.theirs,
+    abortOnConflict: true,
+    fastForward: true,
+    message: "Merge branch '" + preview.theirs.replace(/'/g, "") + "' into " + preview.ours,
+    author: { name: identity.name.trim(), email: identity.email.trim() },
+    committer: { name: identity.name.trim(), email: identity.email.trim() },
+  });
+  const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  return {
+    oid,
+    fastForward: result.fastForward === true,
+    alreadyMerged: result.alreadyMerged === true,
+    mergeCommit: result.mergeCommit === true,
+  };
+}
+
+
+export interface GitMergeConflictFile {
+  path: string;
+  base: string;
+  ours: string;
+  theirs: string;
+  resolution: string;
+  resolved: boolean;
+}
+
+export interface GitMergeConflictSession {
+  repoId: string;
+  ours: string;
+  theirs: string;
+  oursOid: string;
+  theirsOid: string;
+  createdAt: number;
+  files: GitMergeConflictFile[];
+}
+
+const MERGE_DB = "project-astral-git-merge";
+const MERGE_STORE = "sessions";
+
+function openMergeDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB is not supported.")); return; }
+    const request = indexedDB.open(MERGE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(MERGE_STORE)) request.result.createObjectStore(MERGE_STORE, { keyPath: "repoId" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open merge recovery storage."));
+  });
+}
+
+async function writeMergeSession(session: GitMergeConflictSession): Promise<void> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readwrite");
+    tx.objectStore(MERGE_STORE).put(session);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not persist merge recovery state."));
+    });
+  } finally { db.close(); }
+}
+
+async function removeMergeSession(repoId: string): Promise<void> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readwrite");
+    tx.objectStore(MERGE_STORE).delete(repoId);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not clear merge recovery state."));
+    });
+  } finally { db.close(); }
+}
+
+export async function getGitMergeConflictSession(repoId: string): Promise<GitMergeConflictSession | null> {
+  const db = await openMergeDb();
+  try {
+    const tx = db.transaction(MERGE_STORE, "readonly");
+    const value = await reqResult(tx.objectStore(MERGE_STORE).get(repoId)) as GitMergeConflictSession | undefined;
+    return value ?? null;
+  } finally { db.close(); }
+}
+
+async function assertNoActiveGitMerge(repoId: string, operation: string): Promise<void> {
+  if (await getGitMergeConflictSession(repoId)) {
+    throw new Error("Cannot " + operation + " while a merge conflict session is active. Continue or abort the merge first.");
+  }
+}
+
+/** Start a merge that leaves explicit, recoverable conflict markers for manual resolution. */
+export async function startGitConflictMerge(
+  repoId: string,
+  sourceBranch: string,
+): Promise<GitMergeConflictSession | null> {
+  const dir = "/git/" + repoId;
+  const ours = await git.currentBranch({ fs, dir, fullname: false });
+  const theirs = sourceBranch.trim();
+  if (!ours || !theirs || ours === theirs) throw new Error("Choose a different source branch.");
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(theirs)) throw new Error("The source branch does not exist locally. Fetch remote branches first.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) {
+    throw new Error("Conflict resolution requires a clean working tree and index. Commit or stash local changes first.");
+  }
+  if (await getGitMergeConflictSession(repoId)) throw new Error("A merge recovery session already exists. Continue or abort it first.");
+  const session: GitMergeConflictSession = {
+    repoId, ours, theirs,
+    oursOid: await git.resolveRef({ fs, dir, ref: ours }),
+    theirsOid: await git.resolveRef({ fs, dir, ref: theirs }),
+    createdAt: Date.now(), files: [],
+  };
+  // Persist before touching the working tree so a reload can still identify an in-progress merge.
+  await writeMergeSession(session);
+  const mergeDriver = async ({ branches: names, contents, path }: { branches: string[]; contents: string[]; path: string }) => {
+    const base = contents[0] ?? "";
+    const ourText = contents[1] ?? "";
+    const theirText = contents[2] ?? "";
+    const oursName = names[1] ?? ours;
+    const theirsName = names[2] ?? theirs;
+    const ensureNewline = (value: string) => value.endsWith("\n") || value.length === 0 ? value : value + "\n";
+    const markerText = "<<<<<<< " + oursName + "\n" + ensureNewline(ourText)
+      + "||||||| BASE\n" + ensureNewline(base)
+      + "=======\n" + ensureNewline(theirText)
+      + ">>>>>>> " + theirsName + "\n";
+    const existing = session.files.findIndex((file) => file.path === path);
+    const file: GitMergeConflictFile = { path, base, ours: ourText, theirs: theirText, resolution: "", resolved: false };
+    if (existing >= 0) session.files[existing] = file;
+    else session.files.push(file);
+    await writeMergeSession(session);
+    return { cleanMerge: false, mergedText: markerText };
+  };
+  try {
+    await git.merge({ fs, dir, ours, theirs, abortOnConflict: false, mergeDriver });
+    await removeMergeSession(repoId);
+    return null;
+  } catch (error) {
+    if (session.files.length) {
+      await writeMergeSession(session);
+      return session;
+    }
+    await removeMergeSession(repoId);
+    throw error;
+  }
+}
+
+function hasGitConflictMarkers(content: string): boolean {
+  return content.split("\n").some((line) => line.startsWith("<<<<<<< ") || line === "=======" || line.startsWith(">>>>>>> ") || line === "||||||| BASE");
+}
+
+/** Save a manual resolution only for a path recorded in the active merge session. */
+export async function saveGitConflictResolution(repoId: string, filepath: string, content: string): Promise<void> {
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session) throw new Error("There is no active merge conflict session.");
+  if (!filepath || filepath.startsWith("/") || filepath.split("/").includes("..") || filepath.split("/").includes(".git")) {
+    throw new Error("The conflict file path is not a safe repository-relative path.");
+  }
+  const file = session.files.find((entry) => entry.path === filepath);
+  if (!file) throw new Error("The selected file is not part of this merge session.");
+  if (hasGitConflictMarkers(content)) {
+    throw new Error("Remove all unresolved conflict marker lines before saving the resolution.");
+  }
+  await fs.promises.writeFile("/git/" + repoId + "/" + filepath, content);
+  file.resolution = content;
+  file.resolved = true;
+  await writeMergeSession(session);
+}
+
+/** Commit the resolved merge with both original branch tips as parents. */
+export async function continueGitConflictMerge(
+  repoId: string,
+  identity: { name: string; email: string },
+  message: string,
+): Promise<string> {
+  const dir = "/git/" + repoId;
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session || !session.files.length) throw new Error("No recoverable merge conflicts were found.");
+  if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email.");
+  if (!message.trim()) throw new Error("Enter a merge commit message.");
+  for (const file of session.files) {
+    if (!file.resolved) throw new Error("Resolve and save " + file.path + " before continuing.");
+    const actual = new TextDecoder().decode(await fs.promises.readFile(dir + "/" + file.path));
+    if (actual !== file.resolution) throw new Error("The working file changed after saving: " + file.path + ". Save it again.");
+    if (hasGitConflictMarkers(actual)) throw new Error("Unresolved conflict markers remain in " + file.path + ".");
+  }
+  await git.add({ fs, dir, filepath: "." });
+  const oid = await git.commit({
+    fs, dir, ref: session.ours,
+    message: message.trim(),
+    parent: [session.oursOid, session.theirsOid],
+    author: { name: identity.name.trim(), email: identity.email.trim() },
+    committer: { name: identity.name.trim(), email: identity.email.trim() },
+  });
+  await removeMergeSession(repoId);
+  return oid;
+}
+
+/** Abort an active conflict merge and restore the original checked-out branch state. */
+export async function abortGitConflictMerge(repoId: string): Promise<void> {
+  const session = await getGitMergeConflictSession(repoId);
+  if (!session) throw new Error("There is no active merge session to abort.");
+  await git.abortMerge({ fs, dir: "/git/" + repoId });
+  await removeMergeSession(repoId);
+}
+
+/** List local tag names in a cloned repository. */
+export async function listGitTags(repoId: string): Promise<string[]> {
+  return git.listTags({ fs, dir: "/git/" + repoId });
+}
+
+function validateGitTagName(value: string): string {
+  const name = value.trim();
+  const segments = name.split("/");
+  if (!name || name.length > 120 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)
+    || name.includes("..") || name.includes("@{") || name.includes("//")
+    || name.endsWith("/") || name.endsWith(".")
+    || segments.some((part) => !part || part.startsWith(".") || part.endsWith(".lock"))) {
+    throw new Error("Enter a valid tag name, for example v1.5.0 or release/1.5.0.");
+  }
+  return name;
+}
+
+/** Create an annotated tag at the current commit; existing tags are never overwritten. */
+export async function createGitTag(
+  repoId: string,
+  value: string,
+  message: string,
+  tagger: { name: string; email: string },
+): Promise<void> {
+  const dir = "/git/" + repoId;
+  const name = validateGitTagName(value);
+  if (!message.trim()) throw new Error("A tag message is required.");
+  if (!tagger.name.trim() || !tagger.email.trim()) throw new Error("Git author name and email are required.");
+  const existing = await git.listTags({ fs, dir });
+  if (existing.includes(name)) throw new Error("Tag '" + name + "' already exists. Existing tags are not overwritten.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("Check out a branch before creating a release tag.");
+  const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  await git.tag({
+    fs, dir, ref: name, object: oid, message: message.trim(),
+    tagger: { name: tagger.name.trim(), email: tagger.email.trim(), timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 },
+  });
+}
+
+/** Delete a local tag reference without changing any commit or branch. */
+export async function deleteGitTag(repoId: string, value: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const name = validateGitTagName(value);
+  const existing = await git.listTags({ fs, dir });
+  if (!existing.includes(name)) throw new Error("Tag '" + name + "' does not exist in this local repository.");
+  await git.deleteRef({ fs, dir, ref: "refs/tags/" + name });
 }
