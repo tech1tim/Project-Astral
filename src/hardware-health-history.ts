@@ -13,7 +13,7 @@ const validPercent = (value: unknown, max = 150): value is number => typeof valu
 function cleanSample(value: unknown): HardwareHealthHistorySample | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
-  if (typeof item.capturedAt !== "number" || !Number.isFinite(item.capturedAt) || item.capturedAt <= 0 || typeof item.batteryPresent !== "boolean") return null;
+  if (typeof item.capturedAt !== "number" || !Number.isFinite(item.capturedAt) || item.capturedAt <= 0 || item.capturedAt > 8640000000000000 || typeof item.batteryPresent !== "boolean") return null;
   const devices = Array.isArray(item.smartDevices) ? item.smartDevices.slice(0, 16).flatMap(device => {
     if (!device || typeof device !== "object") return [];
     const entry = device as Record<string, unknown>;
