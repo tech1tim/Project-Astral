@@ -27,7 +27,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
+      - name: Detect dependency lockfile
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
+            echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install locked dependencies
+        if: steps.lockfile.outputs.available == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Bootstrap install until lockfile is merged
+        if: steps.lockfile.outputs.available != 'true'
         run: npm install --no-audit --no-fund
       - name: TypeScript type-check
         run: npm run typecheck
@@ -57,34 +72,30 @@ jobs:
   dependency-audit:
     name: Dependency security audit
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Detect committed lockfile
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate temporary lockfile if repository lockfile is absent
         id: lockfile
         shell: bash
         run: |
           if [[ -f package-lock.json ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
           else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Dependency audit skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "No committed package-lock.json exists. npm audit requires a lockfile; add and commit one to enable this gate." >> "$GITHUB_STEP_SUMMARY"
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            echo "generated=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Set up Node.js
-        if: steps.lockfile.outputs.available == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Install locked dependencies
-        if: steps.lockfile.outputs.available == 'true'
+      - name: Install exact resolved dependency tree
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Generate dependency audit report
-        if: steps.lockfile.outputs.available == 'true'
         run: npm audit --json > npm-audit.json || true
       - name: Upload dependency audit report
-        if: always() && steps.lockfile.outputs.available == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-audit-${{ github.run_id }}-${{ github.run_attempt }}
@@ -92,8 +103,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Enforce high and critical dependency audit
-        if: steps.lockfile.outputs.available == 'true'
         run: npm audit --audit-level=high
+      - name: Explain temporary lockfile
+        if: steps.lockfile.outputs.generated == 'true'
+        run: |
+          echo "## Reproducibility follow-up required" >> "$GITHUB_STEP_SUMMARY"
+          echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged." >> "$GITHUB_STEP_SUMMARY"
 
   native-desktop-build:
     name: Desktop installer (${{ matrix.os }})
@@ -121,7 +136,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install frontend dependencies
+      - name: Detect dependency lockfile
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
+            echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install locked frontend dependencies
+        if: steps.lockfile.outputs.available == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Bootstrap frontend install until lockfile is merged
+        if: steps.lockfile.outputs.available != 'true'
         run: npm install --no-audit --no-fund
       - name: TypeScript type-check
         run: npm run typecheck
