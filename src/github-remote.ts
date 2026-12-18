@@ -165,3 +165,16 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
 export function getGitHubAuth(): { username: string; password: string } | undefined {
   return accessToken ? { username: accessToken, password: "" } : undefined;
 }
+
+
+/** List repositories visible to the connected account. Results are not persisted. */
+export async function listAccessibleGitHubRepositories(): Promise<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>> {
+  return api<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>>("/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member");
+}
+
+/** Read recent Actions runs for the selected repository. */
+export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }>> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
+  const result = await api<{ workflow_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }> }>("/repos/" + slug + "/actions/runs?per_page=20");
+  return result.workflow_runs ?? [];
+}
