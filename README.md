@@ -1154,3 +1154,12 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Rerun all failed jobs in a failed run, or rerun an individual failed/cancelled job. Each rerun requires an explicit confirmation and GitHub Actions write permission.
 - The panel is read-only until a rerun is explicitly requested. It does not cancel runs, edit workflow files, create workflow dispatch events, or change repository secrets.
 - GitHub limits the Actions API by token permissions and rate limits. Workflows/runs/jobs are limited to the first API page in this version; log access may require permission to view Actions.
+
+
+## Stage 79 — CI/CD Deployments & Artifacts
+
+- Selecting a workflow run now loads its first page of up to 100 GitHub Actions artifacts, showing artifact name, ZIP size, expiration and expired state.
+- Non-expired artifacts link to the selected workflow run's GitHub artifact area for authenticated download. Astral does not proxy or persist artifact bytes.
+- The Actions dashboard refresh also loads the latest 30 GitHub deployment records and their latest statuses, including environment, ref, short commit SHA, status description, environment URL and log URL when provided.
+- Deployment history is read-only; this stage does not create, update or delete deployments, trigger production releases, or change environments.
+- Artifact and deployment visibility depends on the connected GitHub token's repository Actions and deployments permissions. Artifact and deployment history use the first API page only.
