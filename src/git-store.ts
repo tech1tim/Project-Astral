@@ -281,7 +281,7 @@ export async function createStash(repoId: string): Promise<GitStashEntry> {
   if (!changed.length) throw new Error("There are no working-tree changes to stash.");
   if (changed.some((row) => row[1] !== row[3])) throw new Error("Commit or unstage staged changes first. Stash currently preserves working-tree changes only.");
   const changes: StashChange[] = [];
-  for (const [filepath, head, workdir] of changed) {
+  for (const [filepath, , workdir] of changed) {
     const content = workdir === 0 ? null : new Uint8Array(await fs.promises.readFile(dir + "/" + filepath));
     changes.push({ path: filepath, content });
   }
@@ -375,10 +375,10 @@ export interface GitFileStatus { path: string; state: "added" | "modified" | "de
 export async function getWorkingTreeStatus(repoId: string): Promise<GitFileStatus[]> {
   const dir = "/git/" + repoId;
   const matrix = await git.statusMatrix({ fs, dir });
-  return matrix.map(([filepath, head, workdir, stage]) => ({
+  return matrix.map(([filepath, head, workdir]) => ({
     path: filepath,
     state: workdir === 0 && head !== 0 ? "deleted" as const : head === 0 && workdir !== 0 ? "added" as const : "modified" as const,
-  })).filter((entry, index) => { const row = matrix[index]; return !!row && (row[1] !== row[2] || row[2] !== row[3]); }).sort((a, b) => a.path.localeCompare(b.path));
+  })).filter((_, index) => { const row = matrix[index]; return !!row && (row[1] !== row[2] || row[2] !== row[3]); }).sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export async function getCurrentBranch(repoId: string): Promise<string> {
