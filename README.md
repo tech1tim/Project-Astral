@@ -1502,3 +1502,18 @@ A dependency-sequence match is a candidate explanation, not proof of causation. 
 System Monitor can generate local response plans from current root-cause findings and active incident records. Plans include a priority (P1–P3), suspected cause and confidence, affected services, a rationale, and ordered human-reviewed steps for impact verification, dependency/network inspection, evidence preservation, owner coordination, containment review, recovery approval and post-recovery verification.
 
 Operators can track each step as Pending, In progress, Completed or Skipped. The app retains up to 50 plans locally and exports the plan history as Markdown. Plans are advisory checklists, not executable runbooks. The app does not run shell commands, change configuration, restart services or carry out recovery. Medium/high-risk containment and recovery steps are explicitly flagged for approval by an authorised operator and must follow the organisation's runbook and rollback process.
+
+
+## Guided Incident Recovery Workflows (Stage 115)
+
+Stage 115 adds local, operator-led recovery workflows built from saved incident response plans:
+
+- Five starter templates: service unavailable, high latency, dependency failure, network connectivity and general incident.
+- Create a workflow from a saved response plan and retain its source reference.
+- Explicit approval records for steps marked medium/high risk by the response plan; approval is required before those steps can start.
+- Dependency gates for containment and recovery steps. A gate is ready only when every configured upstream dependency has a recent (within ten minutes) reachable/slow observation. Failed, disabled, missing, stale or inconclusive dependencies block the step until checks are refreshed.
+- Operator-controlled lifecycle: pending → approved (where required) → in progress → verified. Unfinished workflows can be cancelled; cancelled workflows cannot be resumed.
+- A bounded local action log (100 events per workflow), bounded workflow history (50 records) and Markdown export.
+- Unit tests for templates, dependency gates, approval, state transitions, cancellation, storage validation and export.
+
+**Important:** this is a checklist and local audit record, not a remote orchestration engine. Astral does not run shell commands, restart services, change configuration, call remediation APIs, or independently perform/verify external checks. Approval is recorded in the local UI and is not an operating-system permission boundary. Dependency status is only as reliable as the latest retained local observations. Local browser/webview storage is not encrypted by this feature.
