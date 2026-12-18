@@ -1043,3 +1043,20 @@ GitHub Projects cards now expose GitHub-native issue dependency relationships fo
 Dependencies use GitHub GraphQL `addBlockedBy` and `removeBlockedBy` mutations, so relationships are stored by GitHub rather than in Astral-local metadata. The token needs permission to read and write the relevant issues. Only actual GitHub Issues support these dependency controls; pull requests and Draft Issues remain visible but do not expose the native Issue dependency editor. The blocker picker is limited to Issues currently loaded in the selected project (the existing query loads up to 100 project items). GitHub remains the source of truth for dependency validation and any cycle/permission restrictions.
 
 This stage also fixes a sprint-filter initialization ordering issue: the selected project's iteration field is now resolved before filtering project cards. The personal-project query returns iteration values and remains aligned with the organization query.
+
+## Project item archive and task templates (Stage 69)
+
+### Archive and restore
+- Switch the Projects view between active and archived items.
+- Archive or restore an item from Kanban, Table, or Roadmap.
+- Archiving is non-destructive: it uses GitHub Projects v2 archive/unarchive mutations and does not close or delete the underlying issue or pull request.
+- The project query explicitly requests both archived states; the current per-project loading limit remains 100 items.
+
+### Reusable task templates
+- Save a named task template with a title, description, optional priority, and optional due date.
+- Create a new GitHub Projects Draft Issue from a saved template.
+- When matching Priority and Due date fields exist in the selected project, the template values are applied after the Draft Issue is created.
+- Templates are stored in browser local storage, scoped to the connected GitHub login and selected project. They are not synchronized to GitHub or other browsers/devices.
+- The GitHub access token remains in module memory and is not included in template storage.
+
+Task template creation uses GitHub's `addProjectV2DraftIssue` mutation. Archive/restore uses `archiveProjectV2Item` and `unarchiveProjectV2Item`. See the official [GitHub Projects GraphQL reference](https://docs.github.com/en/graphql/reference/projects).
