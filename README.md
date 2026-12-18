@@ -1115,3 +1115,13 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Show 7-day and 30-day counts of activity entries recorded by Astral locally.
 - Team roster and capacity settings are stored in browser local storage, scoped to the signed-in GitHub login and selected project. They are not synchronized across devices and do not enforce GitHub-side workload limits.
 - Reports and recommendations use only the project items currently loaded by the GitHub integration (up to 100). Activity counts include only actions recorded by Astral in this browser, not the complete GitHub audit history. Assignment requires a token with permission to read users and update the relevant Issue/PR.
+
+
+## Stage 75 — Team collaboration and project control center
+
+- Add a portfolio overview for all personal or organization GitHub Projects loaded by the current owner query, with active, blocked, and overdue task counts. Select a project card to switch the active workspace.
+- Add a dependency graph view showing loaded blocker-to-blocked-task relationships from GitHub Projects. Links to blocker Issues are provided when GitHub returns their URLs; this view is read-only.
+- Add a team deadline calendar/list for active project items with a date field named Due date, Target date, or Deadline, including assignees and priority.
+- Export a consolidated CSV portfolio report across all loaded projects.
+- Generate a printable portfolio report that can be saved as PDF using the browser print dialog.
+- The dashboard uses the projects and items already loaded by the GitHub integration (up to 50 projects per owner and 100 items per project). It is not a live cross-organization sync or a full calendar service; date lists depend on the recognized project date field. PDF output is produced through browser printing and may vary by browser.
