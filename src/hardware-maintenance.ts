@@ -1,4 +1,3 @@
-import type { HardwareHealthHistorySample } from "./hardware-health-history";
 export type MaintenanceEventType = "inspection" | "cleaning" | "battery-replacement" | "storage-replacement" | "firmware-update" | "thermal-service" | "repair" | "other";
 export type MaintenancePlanStatus = "active" | "paused" | "completed";
 export interface MaintenanceEvent { id:string; device:string; component:string; type:MaintenanceEventType; performedAt:number; summary:string; replacedPart:string|null; cost:number|null; warrantyUntil:number|null; provider:string|null; sourceFindingId:string|null; }
