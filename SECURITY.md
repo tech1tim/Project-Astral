@@ -186,3 +186,12 @@ Operational change records and preventive action records are entered by the oper
 The correlation engine compares only manually recorded changes marked Applied with incident opening timestamps. A match requires the change to precede the incident within the configured analysis window and to reference the same endpoint or one of its directly configured dependencies. This is a temporal association, not proof of causation. The timestamp of an incident is the time it was detected by configured checks, not necessarily when the underlying fault began. Unrecorded changes, indirect dependencies, shared infrastructure, sparse observations and incomplete incident retention reduce coverage.
 
 Preventive action status, including Completed, is an operator-entered tracking value. Astral does not independently verify that a control was implemented or that recurrence risk was reduced. Exported Markdown may expose operational details; review it before sharing. Protect access to the device because local browser/webview storage is not encrypted by this feature.
+
+
+## Predictive maintenance telemetry (Stage 118)
+
+Battery and SMART measurements are read locally by the desktop app and retained in browser/webview local storage, capped at 120 snapshots. The history may contain device identifiers, power-on hours, endurance counters, temperature, battery health and capacity values. This feature does not upload telemetry. Local storage is not encrypted by this feature; protect access to the device and review exported CSV/Markdown files before sharing.
+
+Maintenance analysis uses manually initiated read-only snapshots. It requires at least three samples over seven days for a trend and may show simple linear extrapolations to general screening thresholds. These are not calibrated failure probabilities or guarantees. SMART fields can be vendor-specific, unavailable or interpreted differently by firmware and controllers. A missing metric is not a healthy result. General thresholds must not override manufacturer-specific limits or service advice.
+
+No disk self-tests, write tests, stress tests, repair, replacement, process termination, configuration changes or automatic maintenance are performed by this feature. A SMART FAILED result is surfaced as a device-reported status; verify it using the manufacturer's tools and maintain independent backups.
