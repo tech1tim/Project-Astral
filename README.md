@@ -902,3 +902,19 @@ Astral Code now provides a recoverable interactive workflow for local branch mer
 - The standard **Merge branch…** action remains conservative: it aborts on conflicts without writing conflict markers. Use **Start interactive conflict resolution…** when you want to edit conflicts.
 - If an interrupted session has no saved conflict details, the UI offers abort/recovery rather than guessing at file contents.
 - Rebase is not implemented. The current isomorphic-git API documents manual merge and abort support, but does not provide the rebase workflow required for a safe interactive implementation.
+
+
+## Git history manager foundations (Stage 58)
+
+Astral Code adds a read-only local branch history comparison:
+
+- Select another local branch and compare its history with the checked-out branch.
+- Show commits unique to each branch and the latest common ancestor found in the loaded history.
+- Read up to 1,000 commits per branch; a shallow clone or histories beyond that limit may hide the common ancestor.
+- Keep this operation read-only: it does not check out branches, rewrite commits, move refs, or modify working files.
+
+### Rebase status and safety
+
+Interactive Rebase, Reword, Squash, Fixup, and history rewriting are **not enabled** in this stage. The current application uses isomorphic-git, whose supported command set includes `log` and `cherryPick` but does not expose a complete rebase engine. Reconstructing rewritten history by manually moving refs and replaying commits would not provide equivalent recovery and conflict semantics. Do not treat the branch comparison as a rebase preview, and do not force-push rewritten history.
+
+A future rebase implementation needs a dedicated tested engine with persistent operation state, backup refs, replay conflict handling, and reliable abort/continue recovery before destructive history editing can be enabled.
