@@ -4,6 +4,12 @@ type RemoteItem = { number: number; title: string; html_url: string; state: stri
 type RemoteIssue = RemoteItem & { body?: string | null; labels?: Array<{ name: string }>; assignees?: Array<{ login: string }>; milestone?: { number: number; title: string } | null };
 type RepoLabel = { name: string; color?: string; description?: string | null };
 type RepoMilestone = { number: number; title: string; state: string; description?: string | null; due_on?: string | null; open_issues?: number; closed_issues?: number };
+type ProjectFieldOption = { id: string; name: string };
+type ProjectSingleSelectField = { id: string; name: string; options: ProjectFieldOption[] };
+type ProjectCard = { id: string; content?: { number?: number; title?: string; state?: string; url?: string; repository?: { nameWithOwner?: string } } | null; fieldValues?: { nodes?: Array<{ name?: string; field?: { name?: string } }> } };
+type GitHubProject = { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean; fields: { nodes: ProjectSingleSelectField[] }; items: { nodes: ProjectCard[] } };
+let githubProjects: GitHubProject[] = [];
+let selectedProjectId = "";
 
 let accessToken = "";
 let authenticatedUser: GitHubUser | null = null;
@@ -41,6 +47,34 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error(response.status === 401 ? "GitHub rejected this token. Check it and try again." : detail);
   }
   return payload as T;
+}
+
+async function githubGraphQL<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  if (!accessToken) throw new Error("Connect your GitHub account first.");
+  const response = await fetch("https://api.github.com/graphql", { method: "POST", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) });
+  const payload = await response.json().catch(() => ({})) as { data?: T; errors?: Array<{ message?: string }> };
+  if (!response.ok || payload.errors?.length) throw new Error(payload.errors?.[0]?.message || "GitHub Projects request failed. Check the token Projects permission.");
+  if (!payload.data) throw new Error("GitHub returned no Projects data.");
+  return payload.data;
+}
+
+async function loadGitHubProjects(): Promise<void> {
+  if (!authenticatedUser) throw new Error("Connect GitHub before loading Projects.");
+  const query = `query($login:String!){user(login:$login){projectsV2(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title shortDescription url closed fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100){nodes{id content{... on Issue{number title state url repository{nameWithOwner}} ... on PullRequest{number title state url repository{nameWithOwner}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}}`;
+  const data = await githubGraphQL<{ user?: { projectsV2?: { nodes?: GitHubProject[] } | null } | null }>(query, { login: authenticatedUser.login });
+  githubProjects = data.user?.projectsV2?.nodes ?? [];
+  if (!githubProjects.some((project) => project.id === selectedProjectId)) selectedProjectId = githubProjects[0]?.id ?? "";
+}
+
+function renderGitHubProjectItems(): string {
+  const project = githubProjects.find((item) => item.id === selectedProjectId);
+  if (!project) return `<small class="code-git-hint">Load your Projects to see the board. Projects are user-owned GitHub Projects v2.</small>`;
+  const statusField = project.fields.nodes.find((field) => field.name.toLowerCase() === "status");
+  const cards = project.items.nodes.filter((item) => item.content?.title);
+  const currentStatus = (card: ProjectCard) => card.fieldValues?.nodes?.find((value) => value.field?.name === statusField?.name)?.name ?? "No status";
+  const columns = statusField?.options.length ? statusField.options.map((option) => ({ name: option.name, cards: cards.filter((card) => currentStatus(card) === option.name) })) : [{ name: "All items", cards }];
+  const board = columns.map((column) => `<section class="code-github-project-column"><strong>${escapeHtml(column.name)} <small>${column.cards.length}</small></strong>${column.cards.length ? column.cards.map((card) => { const content = card.content!; const statusControl = statusField ? `<select class="code-github-project-status" data-project-id="${escapeHtml(project.id)}" data-item-id="${escapeHtml(card.id)}" data-field-id="${escapeHtml(statusField.id)}"><option value="">Choose status</option>${statusField.options.map((option) => `<option value="${escapeHtml(option.id)}" ${currentStatus(card) === option.name ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}</select>` : `<small>No Status field in this project.</small>`; return `<article class="code-github-project-card"><a href="${escapeHtml(content.url ?? project.url)}" target="_blank" rel="noopener noreferrer"><strong>${content.number ? "#" + content.number + " · " : ""}${escapeHtml(content.title ?? "Untitled item")}</strong></a><small>${escapeHtml(content.repository?.nameWithOwner ?? "Project item")} · ${escapeHtml(content.state ?? "")}</small>${statusControl}</article>`; }).join("") : `<small class="code-git-hint">No cards in this column.</small>`}</section>`).join("");
+  return `<div class="code-github-project-board">${board}</div>`;
 }
 
 function repoPath(): string {
@@ -115,11 +149,33 @@ export function renderGitHubRemotePanel(): string {
       </div>
       <div class="code-github-form"><strong>Attach / detach issue milestone</strong><input id="github-milestone-issue-number" type="number" min="1" placeholder="Issue number"><select id="github-milestone-issue-select"><option value="">No milestone (detach)</option>${issueMilestones.map((m) => `<option value="${m.number}">#${m.number} · ${escapeHtml(m.title)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-milestone-assign">Save issue milestone</button></div>
     </div>
+    <div class="code-github-form code-github-projects">
+      <strong>GitHub Projects · Kanban</strong>
+      <div class="code-github-issue-filters"><button type="button" class="small-action" data-action="github-projects-load">Load my Projects</button><select id="github-project-select"><option value="">Select a project</option>${githubProjects.map((project) => `<option value="${escapeHtml(project.id)}" ${selectedProjectId === project.id ? "selected" : ""}>#${project.number} · ${escapeHtml(project.title)}</option>`).join("")}</select></div>
+      <div class="code-github-project-tools"><input id="github-project-create-title" placeholder="New project title"><input id="github-project-create-description" placeholder="Short description"><button type="button" class="small-action" data-action="github-project-create">Create project</button></div>
+      <div class="code-github-project-tools"><input id="github-project-edit-title" placeholder="Rename selected project"><input id="github-project-edit-description" placeholder="Update short description"><button type="button" class="small-action" data-action="github-project-edit">Save project details</button></div>
+      <div class="code-github-project-tools"><input id="github-project-issue-number" type="number" min="1" placeholder="Issue number from selected repository"><button type="button" class="small-action" data-action="github-project-add-issue">Add issue to project</button></div>
+      <div id="github-project-board">${renderGitHubProjectItems()}</div>
+      <small class="code-git-hint">The board uses the project Status single-select field when available. Choose a status on a card to move it. Project items are limited to the first 100.</small>
+    </div>
     <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" ${unreadNotificationsOnly ? "checked" : ""}> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
     <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
     <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list">${renderDiscussionComments()}</div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
+}
+
+function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
+  root.querySelectorAll<HTMLSelectElement>(".code-github-project-status").forEach((select) => select.addEventListener("change", () => void withBusy(render, async () => {
+    const optionId = select.value;
+    const projectId = select.dataset.projectId ?? "";
+    const itemId = select.dataset.itemId ?? "";
+    const fieldId = select.dataset.fieldId ?? "";
+    if (!optionId) return;
+    await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: projectId, item: itemId, field: fieldId, option: optionId });
+    await loadGitHubProjects();
+    statusMessage = "Moved project item to " + (githubProjects.find((project) => project.id === projectId)?.title ?? "the selected project") + ".";
+  })));
 }
 
 function renderMilestoneItems(): string {
@@ -166,6 +222,47 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
 }
 
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLButtonElement>('[data-action="github-projects-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    await loadGitHubProjects();
+    statusMessage = "Loaded " + githubProjects.length + " GitHub Project(s).";
+  }));
+  root.querySelector<HTMLSelectElement>("#github-project-select")?.addEventListener("change", (event) => {
+    selectedProjectId = (event.currentTarget as HTMLSelectElement).value;
+    const board = root.querySelector<HTMLDivElement>("#github-project-board");
+    if (board) board.innerHTML = renderGitHubProjectItems();
+    bindProjectStatusEvents(root, render);
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const title = root.querySelector<HTMLInputElement>("#github-project-create-title")?.value.trim() ?? "";
+    const description = root.querySelector<HTMLInputElement>("#github-project-create-description")?.value.trim() ?? "";
+    if (!title) throw new Error("Project title is required.");
+    const owner = await githubGraphQL<{ viewer: { id: string } }>("query { viewer { id } }");
+    const result = await githubGraphQL<{ createProjectV2?: { projectV2?: { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean } | null } | null }>("mutation($owner:ID!,$title:String!,$description:String!){createProjectV2(input:{ownerId:$owner,title:$title,shortDescription:$description}){projectV2{id number title shortDescription url closed}}}", { owner: owner.viewer.id, title, description });
+    if (!result.createProjectV2?.projectV2) throw new Error("GitHub did not return the created project.");
+    await loadGitHubProjects();
+    selectedProjectId = result.createProjectV2.projectV2.id;
+    statusMessage = "Created GitHub Project #" + result.createProjectV2.projectV2.number + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-edit"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((item) => item.id === selectedProjectId);
+    if (!project) throw new Error("Load and select a project first.");
+    const title = root.querySelector<HTMLInputElement>("#github-project-edit-title")?.value.trim() || project.title;
+    const description = root.querySelector<HTMLInputElement>("#github-project-edit-description")?.value.trim() ?? project.shortDescription ?? "";
+    await githubGraphQL("mutation($id:ID!,$title:String!,$description:String!){updateProjectV2(input:{projectId:$id,title:$title,shortDescription:$description}){projectV2{id}}}", { id: project.id, title, description });
+    await loadGitHubProjects();
+    statusMessage = "Updated project " + title + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-add-issue"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((item) => item.id === selectedProjectId);
+    if (!project) throw new Error("Load and select a project first.");
+    const number = Number(root.querySelector<HTMLInputElement>("#github-project-issue-number")?.value);
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid issue number.");
+    const issue = await api<{ node_id: string }>(`/repos/${repoPath()}/issues/${number}`);
+    await githubGraphQL("mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}", { project: project.id, content: issue.node_id });
+    await loadGitHubProjects();
+    statusMessage = "Added issue #" + number + " to " + project.title + ".";
+  }));
+  bindProjectStatusEvents(root, render);
   root.querySelector<HTMLButtonElement>('[data-action="github-repositories"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const repos = await listAccessibleGitHubRepositories();
     statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
@@ -336,7 +433,10 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     reviewThreads = [];
     issueLabels = [];
     issueMilestones = [];
+    githubProjects = [];
+    selectedProjectId = "";
     openIssues = [];
+    githubProjects = []; selectedProjectId = "";
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
