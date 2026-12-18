@@ -1203,3 +1203,12 @@ The Tools workspace can import JUnit XML, Vitest/Jest JSON test reports, and pla
 **Important limits:** this feature analyzes reports produced by an external test runner; it does not execute tests, invoke shell commands, or run code. Flaky-test detection is a heuristic based on different outcomes for matching test names across the selected reports. Plain-text log parsing uses common error patterns and can miss or misclassify messages. Review all diagnostics in their original CI output.
 
 Stage 84 also corrects npm lockfile classification so a top-level package is marked as a direct dependency only when it is declared in package.json. This prevents transitive packages hoisted to the top-level node_modules directory from being incorrectly labeled as direct dependencies.
+
+ 
+## Stage 85 — Automated Testing & CI Integration
+
+GitHub Actions now writes a JUnit XML report for the web test job and each Windows, macOS, and Ubuntu desktop job. Reports are uploaded as workflow artifacts even when tests fail, when the report file exists. Artifacts are retained for 14 days and appear in the GitHub Actions Control Center under the selected run; download and inspect them on GitHub, then import the XML into the Test & Debug Center from Stage 84.
+
+The Actions Control Center also summarizes the latest loaded workflow history: pass rate for the latest 10 completed runs, the preceding 10 completed runs when available, recent failures, and currently running jobs. Pass-rate calculations include only success/failure outcomes and exclude cancelled/skipped runs.
+
+**Limits:** the dashboard currently loads at most 30 recent runs and the first 100 artifacts for a selected run. Reports are downloadable artifacts, not automatically downloaded or parsed by the app. Artifact retention is 14 days. GitHub token permissions and repository settings control artifact visibility.
