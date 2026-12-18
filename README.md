@@ -1178,3 +1178,10 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 ## Stage 81 — Vulnerability remediation planning
 
 The GitHub Security Center now groups open Dependabot findings by package, prioritizes groups by their highest reported severity, and surfaces the first patched version when GitHub provides one. Dependabot, code-scanning, and secret-scanning findings can each create a GitHub remediation issue with the alert link and a practical checklist. Secret values are never copied into issue content. Issue creation requires an explicit confirmation and GitHub Issues write permission. Recommendations are advisory; Astral does not modify dependency files, install packages, rotate credentials, or claim a vulnerability is fixed. The view is limited to alerts loaded by Stage 80 (first 100 per category).
+
+
+## Stage 82 — Advanced Dependency Management
+
+The Tools workspace includes a local dependency manifest and lockfile analyzer. Import `package.json` with `package-lock.json` (lockfile v2/v3 recommended), or `Cargo.toml` with `Cargo.lock`. Astral inventories direct and locked packages, displays requested and resolved versions, flags repeated package/version entries and applies a deliberately conservative major-version mismatch heuristic. Reports can be exported as Markdown. Files are parsed in the browser and are not uploaded.
+
+**Important limits:** this is not a complete dependency resolver or vulnerability scanner. It does not query registries for latest versions, calculate semantic compatibility, verify licenses, or infer unused packages from the source tree. License fields remain Unknown unless future metadata sources are added; users should verify upstream licenses. Use GitHub Security Center or dedicated ecosystem tools for CVE analysis. Cargo manifest parsing supports common simple version declarations; workspace inheritance, target-specific dependency tables, git/path overrides and complex TOML constructs may require manual review. The analyzer reports these limits rather than presenting guesses as facts.
