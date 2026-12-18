@@ -1472,3 +1472,14 @@ System Monitor includes an Infrastructure Observability view built from locally 
 - Markdown report export.
 
 Baselines require sufficient retained samples; the latest five observations are compared with up to twenty earlier observations. A latency anomaly requires at least a 50% increase and 500 ms latest latency. Repeated failures can trigger an availability-drop flag. These thresholds are heuristic and are not an SLA or root-cause diagnosis. All analysis uses local data and performs no network requests beyond the existing explicitly configured endpoint checks.
+
+## Predictive Infrastructure Intelligence (Stage 112)
+
+System Monitor adds a local, explainable risk assessment for enabled endpoints over a configurable-in-code 30-day analysis window (bounded to 1–90 days):
+- Confirmed failure ratio from retained probe observations, excluding unknown outcomes.
+- Latency direction from the median of earlier versus later successful observations.
+- Repeated incident occurrences and the latest confirmed endpoint state.
+- A transparent 0–100 advisory score with Low, Moderate, High, Critical or Insufficient data levels, confidence labels, signal explanations and practical investigation steps.
+- Markdown export of the assessment.
+
+The score is a deterministic heuristic, not machine learning, a service-level objective, a guaranteed forecast or proof of root cause. A score is withheld until at least six definitive observations and three successful latency samples exist. Results depend on the bounded history retained by the monitor; sparse or unknown observations reduce confidence. The feature performs no additional network requests and does not automatically change or restart services.
