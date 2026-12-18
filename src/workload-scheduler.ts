@@ -36,7 +36,12 @@ export class AdaptiveWorkloadScheduler {
     if (!task) return false;
     task.status = "cancelled"; task.finishedAt = Number.isSafeInteger(now) && now >= 0 ? now : Date.now(); this.changed(); return true;
   }
-  private changed(): void { this.tasks = this.tasks.slice(-150); this.onChange(); }
+  private changed(): void {
+    const active = this.tasks.filter(task => task.status === "queued" || task.status === "running");
+    const finished = this.tasks.filter(task => task.status === "completed" || task.status === "failed" || task.status === "cancelled").slice(-50);
+    this.tasks = [...finished, ...active].sort((a, b) => a.createdAt - b.createdAt);
+    this.onChange();
+  }
   private pump(): void {
     if (this.pumping || this.paused) return;
     this.pumping = true;
