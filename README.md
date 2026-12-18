@@ -1411,3 +1411,7 @@ When `smartctl` exposes the data, the native System Monitor now displays additio
 - NVMe data units written.
 
 SMART attribute names and raw values vary by manufacturer, firmware and controller. Unsupported or unrecognised metrics remain blank. Values are not normalised across vendors, and estimated SSD life is not a guaranteed failure prediction. The app does not run SMART self-tests or write to the drive.
+
+## macOS WebView compatibility
+
+The production bundle targets Safari 14.1 or newer for the macOS WebView. This avoids emitting JavaScript that relies on the broken destructuring implementation in older Safari releases. Older macOS versions whose system WebView is below this baseline are not covered by the production build target.
