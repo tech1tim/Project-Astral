@@ -1,14 +1,14 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
   changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; remoteProxy: string; url: string; message: string;
-  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string;
+  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "" };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 
@@ -66,6 +66,11 @@ export function renderCodeGitPanel(): string {
       <button type="button" class="small-action danger-action" data-action="git-restore" ${!state.selectedCommit ? "disabled" : ""}>Restore from selected commit…</button>
       <small>Requires a clean working tree. The selected file will be replaced.</small>
     </div>
+    <div class="code-git-compare"><strong>Cherry-pick commit</strong>
+      <input id="git-cherry-pick-oid" placeholder="Full commit SHA (40 characters)" value="${esc(state.cherryPickOid)}">
+      <button type="button" class="small-action" data-action="git-cherry-pick" ${!state.selected || state.busy ? "disabled" : ""}>Cherry-pick onto current branch…</button>
+      <small>Requires a clean working tree. A dry-run checks for conflicts first. Root and merge commits are not supported.</small>
+    </div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
     ${renderGitHubRemotePanel()}
   </section>`;
@@ -84,10 +89,12 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-drop"]').forEach((button) => button.addEventListener("click", () => void dropSavedStash(button.dataset.stashId ?? "", render)));
   root.querySelector<HTMLInputElement>("#git-compare-path")?.addEventListener("input", (event) => { state.comparePath = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-restore-path")?.addEventListener("input", (event) => { state.restorePath = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-cherry-pick-oid")?.addEventListener("input", (event) => { state.cherryPickOid = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLSelectElement>("#git-compare-older")?.addEventListener("change", (event) => { state.compareOlder = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLSelectElement>("#git-compare-newer")?.addEventListener("change", (event) => { state.compareNewer = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLButtonElement>('[data-action="git-compare"]')?.addEventListener("click", () => void compareCommits(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-restore"]')?.addEventListener("click", () => void restoreHistoricalFile(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-cherry-pick"]')?.addEventListener("click", () => void runCherryPick(root, render));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-commit-select"]').forEach((button) => button.addEventListener("click", () => void selectCommit(button.dataset.commitOid ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
@@ -122,6 +129,19 @@ async function restoreHistoricalFile(render: () => void): Promise<void> {
   catch (error) { state.status = error instanceof Error ? error.message : "Could not restore file."; }
   finally { state.busy = false; await refresh(render); }
 }
+async function runCherryPick(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected) return;
+  const oid = root.querySelector<HTMLInputElement>("#git-cherry-pick-oid")?.value.trim() ?? "";
+  const name = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  if (!/^[0-9a-f]{40}$/i.test(oid)) { state.status = "Enter a full 40-character commit SHA."; render(); return; }
+  if (!window.confirm("Cherry-pick " + oid.slice(0, 12) + " onto " + state.current + "? This creates a new commit. Continue?")) return;
+  state.busy = true; state.status = "Checking cherry-pick and conflict safety…"; render();
+  try { const result = await cherryPickCommit(state.selected, oid, { name, email }); state.cherryPickOid = ""; state.status = "Cherry-picked " + oid.slice(0, 8) + " as " + result.slice(0, 8) + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Cherry-pick failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
 async function selectCommit(oid: string, render: () => void): Promise<void> {
   if (!state.selected || !oid) return;
   try { state.selectedCommit = oid; state.commitDetails = await getCommitDetails(state.selected, oid); }
