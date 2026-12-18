@@ -1,14 +1,14 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
   changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; remoteProxy: string; url: string; message: string;
-  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null;
+  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 
@@ -54,6 +54,18 @@ export function renderCodeGitPanel(): string {
     ${state.diffPath ? `<div class="code-git-diff"><div class="code-git-heading"><strong>Unified Diff · ${esc(state.diffPath)}</strong><small>Context: 3 lines</small></div><pre>${renderDiffLines(state.diffText)}</pre></div>` : ""}
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
     <div class="code-git-history"><div class="code-git-heading"><strong>Commit history graph</strong><small>${state.log.length} recent commits</small></div>${state.log.length ? state.log.slice(0, 30).map((entry, index) => `<button type="button" class="code-git-graph-row ${entry.oid === state.selectedCommit ? "is-selected" : ""}" data-action="git-commit-select" data-commit-oid="${esc(entry.oid)}"><svg viewBox="0 0 28 42" aria-hidden="true"><path d="M14 0 V42" class="git-graph-line git-graph-lane-${index % 5}"/><circle cx="14" cy="21" r="5" class="git-graph-node git-graph-lane-${index % 5}"/></svg><span class="code-git-graph-copy"><strong>${esc(entry.message.split("\n")[0] ?? "")}</strong><small>${esc(entry.oid.slice(0, 10))} · ${esc(entry.author.name)} · ${new Date(entry.author.timestamp * 1000).toLocaleString()}</small></span></button>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}${state.commitDetails ? `<div class="code-git-commit-details"><strong>${esc(state.commitDetails.message.split("\n")[0] ?? "")}</strong><small>${esc(state.commitDetails.oid)}</small><small>Author: ${esc(state.commitDetails.author.name)} · ${esc(state.commitDetails.author.email)}</small><small>Parents: ${state.commitDetails.parents.length ? state.commitDetails.parents.map((parent) => esc(parent.slice(0, 12))).join(" · ") : "Root commit (no parents)"}</small></div>` : ""}</div>
+    <div class="code-git-compare"><strong>Compare two commits</strong>
+      <select id="git-compare-older">${state.log.map((entry) => `<option value="${esc(entry.oid)}" ${entry.oid === state.compareOlder ? "selected" : ""}>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</option>`).join("")}</select>
+      <select id="git-compare-newer">${state.log.map((entry) => `<option value="${esc(entry.oid)}" ${entry.oid === (state.compareNewer || state.log[0]?.oid) ? "selected" : ""}>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</option>`).join("")}</select>
+      <input id="git-compare-path" placeholder="File path to compare" value="${esc(state.comparePath)}">
+      <button type="button" class="small-action" data-action="git-compare" ${state.log.length < 2 ? "disabled" : ""}>Compare file</button>
+      ${state.compareText ? `<pre>${renderDiffLines(state.compareText)}</pre>` : ""}
+    </div>
+    <div class="code-git-compare"><strong>Restore file from selected commit</strong>
+      <input id="git-restore-path" placeholder="Repository file path" value="${esc(state.restorePath)}">
+      <button type="button" class="small-action danger-action" data-action="git-restore" ${!state.selectedCommit ? "disabled" : ""}>Restore from selected commit…</button>
+      <small>Requires a clean working tree. The selected file will be replaced.</small>
+    </div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
     ${renderGitHubRemotePanel()}
   </section>`;
@@ -70,6 +82,12 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLButtonElement>('[data-action="git-stash-create"]')?.addEventListener("click", () => void stashChanges(render));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-apply"]').forEach((button) => button.addEventListener("click", () => void applySavedStash(button.dataset.stashId ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-drop"]').forEach((button) => button.addEventListener("click", () => void dropSavedStash(button.dataset.stashId ?? "", render)));
+  root.querySelector<HTMLInputElement>("#git-compare-path")?.addEventListener("input", (event) => { state.comparePath = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-restore-path")?.addEventListener("input", (event) => { state.restorePath = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLSelectElement>("#git-compare-older")?.addEventListener("change", (event) => { state.compareOlder = (event.currentTarget as HTMLSelectElement).value; });
+  root.querySelector<HTMLSelectElement>("#git-compare-newer")?.addEventListener("change", (event) => { state.compareNewer = (event.currentTarget as HTMLSelectElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-compare"]')?.addEventListener("click", () => void compareCommits(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-restore"]')?.addEventListener("click", () => void restoreHistoricalFile(render));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-commit-select"]').forEach((button) => button.addEventListener("click", () => void selectCommit(button.dataset.commitOid ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
@@ -85,6 +103,25 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
 
 let initialized = false;
 
+async function compareCommits(render: () => void): Promise<void> {
+  if (!state.selected) return;
+  const older = state.compareOlder || state.log[state.log.length - 1]?.oid || "";
+  const newer = state.compareNewer || state.log[0]?.oid || "";
+  if (!older || !newer || older === newer || !state.comparePath.trim()) { state.status = "Choose two different commits and enter a file path."; render(); return; }
+  state.busy = true; state.status = "Comparing committed file versions…"; render();
+  try { state.compareText = await getCommitFileDiff(state.selected, older, newer, state.comparePath.trim()); state.status = "Commit comparison ready."; }
+  catch (error) { state.compareText = error instanceof Error ? error.message : "Could not compare commits."; }
+  finally { state.busy = false; render(); }
+}
+
+async function restoreHistoricalFile(render: () => void): Promise<void> {
+  if (!state.selected || !state.selectedCommit || !state.restorePath.trim()) return;
+  if (!window.confirm("Replace " + state.restorePath.trim() + " with its contents from commit " + state.selectedCommit.slice(0, 8) + "? This requires a clean working tree.")) return;
+  state.busy = true; state.status = "Restoring historical file version…"; render();
+  try { await restoreFileFromCommit(state.selected, state.selectedCommit, state.restorePath.trim()); state.status = "Restored file from commit " + state.selectedCommit.slice(0, 8) + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not restore file."; }
+  finally { state.busy = false; await refresh(render); }
+}
 async function selectCommit(oid: string, render: () => void): Promise<void> {
   if (!state.selected || !oid) return;
   try { state.selectedCommit = oid; state.commitDetails = await getCommitDetails(state.selected, oid); }
