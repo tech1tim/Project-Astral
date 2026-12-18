@@ -1414,4 +1414,4 @@ SMART attribute names and raw values vary by manufacturer, firmware and controll
 
 ## macOS WebView compatibility
 
-The production bundle targets Safari 14.1 or newer for the macOS WebView. This avoids emitting JavaScript that relies on the broken destructuring implementation in older Safari releases. Older macOS versions whose system WebView is below this baseline are not covered by the production build target.
+The production JavaScript bundle targets Safari 14.1 or newer, including the macOS WebView and Safari browser. This avoids emitting JavaScript that relies on the broken destructuring implementation in older Safari releases. Older Safari/WebView versions below this baseline are not covered by the production build target.
