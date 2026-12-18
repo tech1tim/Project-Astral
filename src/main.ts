@@ -21,6 +21,7 @@ import { analyseChangeIntelligence, appendOperationalChange, appendPreventiveAct
 import { addNetworkEndpoint, createNetworkEndpoint, networkEndpointHistoriesJson, networkEndpointsJson, networkFleetStatus, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointDependencies, setNetworkEndpointEnabled, type NetworkEndpoint, type NetworkEndpointHistories } from "./network-endpoints";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { analysePredictiveMaintenance, predictiveMaintenanceMarkdown } from "./predictive-maintenance";
+import { analyseResourceOptimization, resourceOptimizationMarkdown } from "./resource-optimization";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -1739,12 +1740,16 @@ function renderMonitorPage(): string {
   const snap = systemSnapshot;
   const native = nativeSnapshot;
   const maintenanceReport = analysePredictiveMaintenance(hardwareHealthHistory, Date.now());
+  const resourceReport = analyseResourceOptimization(native, performanceHistory, performanceProfile, Date.now());
+  const resourceRows = resourceReport.findings.map(item => '<article class="resource-optimization-finding resource-severity-' + item.severity + '"><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.evidence) + '</small><p>' + escapeHtml(item.recommendation) + '</p></article>').join("");
+  const resourcePanel = '<section class="settings-section resource-optimization-panel"><div class="settings-section-heading"><div><h2>Resource Optimization</h2><p>' + escapeHtml(resourceReport.summary) + '</p></div><span class="resource-severity-badge resource-severity-' + resourceReport.severity + '">' + resourceReport.severity.toUpperCase() + '</span></div><div class="resource-optimization-metrics"><div><span>Suggested profile</span><strong>' + resourceReport.suggestedProfile.replace("-", " ") + '</strong></div><div><span>Recent CPU average</span><strong>' + (resourceReport.averageCpuPercent === null ? "—" : resourceReport.averageCpuPercent.toFixed(1) + "%") + '</strong></div><div><span>Latest RAM use</span><strong>' + (resourceReport.latestMemoryPercent === null ? "—" : resourceReport.latestMemoryPercent.toFixed(1) + "%") + '</strong></div><div><span>Latest swap use</span><strong>' + (resourceReport.latestSwapPercent === null ? "—" : resourceReport.latestSwapPercent.toFixed(1) + "%") + '</strong></div></div><div class="resource-optimization-findings">' + (resourceRows || '<p class="monitor-note">No resource warnings in the available observations.</p>') + '</div><div class="dependency-audit-actions">' + (resourceReport.severity !== "unknown" && resourceReport.suggestedProfile !== performanceProfile ? '<button class="secondary-button" data-action="apply-resource-profile">Apply suggested profile</button>' : "") + '<button class="secondary-button" data-action="export-resource-optimization">Export resource report</button></div><p class="monitor-note">Based on local snapshots from the last 30 minutes and the latest native scan. Profiles affect Astral only; recommendations never terminate processes or modify operating-system settings. Browser mode cannot expose live CPU or process telemetry.</p></section>';
   const storagePct = snap && snap.storageUsed !== null && snap.storageQuota ? Math.min(100, snap.storageUsed / snap.storageQuota * 100) : null;
   const heapPct = snap && snap.jsHeapUsed !== null && snap.jsHeapLimit ? Math.min(100, snap.jsHeapUsed / snap.jsHeapLimit * 100) : null;
   const metric = (label: string, value: string, detail: string) =>
     '<article class="monitor-metric"><span>' + label + '</span><strong>' + value + '</strong><small>' + detail + '</small></article>';
   let html = '<div class="page-heading"><div><p class="eyebrow">DEVICE &amp; APP HEALTH</p><h1>System Monitor</h1><p class="lead">Native hardware telemetry in the desktop app; browser-safe diagnostics on the web.</p></div><span class="module-icon large-icon">▥</span></div>';
   html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
+  html += resourcePanel;
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
     html += '<section class="settings-section monitor-section storage-battery-panel"><div class="settings-section-heading"><h2>Battery &amp; SMART health</h2><p>Optional read-only check. SMART requires smartmontools and may require elevated device permissions.</p></div>';
@@ -2123,6 +2128,17 @@ function render(): void {
   if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
+    app!.querySelector<HTMLButtonElement>('[data-action="apply-resource-profile"]')?.addEventListener("click", () => {
+      const report = analyseResourceOptimization(nativeSnapshot, performanceHistory, performanceProfile, Date.now());
+      applyPerformanceProfile(report.suggestedProfile);
+      optimizationMessage = "Applied the suggested Astral profile: " + report.suggestedProfile.replace("-", " ") + ".";
+      render();
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-resource-optimization"]')?.addEventListener("click", () => {
+      const report = analyseResourceOptimization(nativeSnapshot, performanceHistory, performanceProfile, Date.now());
+      const blob = new Blob([resourceOptimizationMarkdown(report)], {type:"text/markdown;charset=utf-8"});
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-resource-optimization.md"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="scan-storage-battery"]')?.addEventListener("click", () => void refreshStorageBatteryDiagnostics());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
     app!.querySelector<HTMLButtonElement>('[data-action="run-network-probe"]')?.addEventListener("click", () => void runNetworkEndpointProbe());
