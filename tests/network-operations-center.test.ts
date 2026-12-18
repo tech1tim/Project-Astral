@@ -15,7 +15,7 @@ describe("network operations center", () => {
   it("summarises service states and active incidents without counting unknown checks as healthy", () => {
     const result = buildNetworkOperationsSummary(traffic, [incident("critical", "active"), incident("warning", "active")], 1000);
     expect(result.monitoredServices).toBe(4);
-    expect(result.healthPercent).toBe(59);
+    expect(result.healthPercent).toBe(57);
     expect(result.failedServices).toBe(1);
     expect(result.unknownServices).toBe(1);
     expect(result.activeIncidents).toBe(2);
