@@ -12,7 +12,18 @@ pub struct BatteryHealth {
     pub detail: String,
 }
 #[derive(Serialize, Clone)]
-pub struct SmartDeviceHealth { pub device: String, pub status: String, pub detail: String }
+pub struct SmartDeviceHealth {
+    pub device: String,
+    pub status: String,
+    pub detail: String,
+    pub temperature_celsius: Option<f32>,
+    pub power_on_hours: Option<u64>,
+    pub percentage_used: Option<f32>,
+    pub available_spare_percent: Option<f32>,
+    pub reallocated_sectors: Option<u64>,
+    pub ssd_life_remaining_percent: Option<f32>,
+    pub data_units_written: Option<u64>,
+}
 #[derive(Serialize)]
 pub struct StorageBatterySnapshot {
     pub battery: BatteryHealth,
@@ -93,6 +104,31 @@ fn smart_status(output: &str, success: bool) -> (String, String) {
     else if !success { ("UNAVAILABLE".to_owned(), "The SMART command did not complete successfully; permissions or device support may be required.".to_owned()) }
     else { ("UNKNOWN".to_owned(), "The device did not provide a recognised SMART health result.".to_owned()) }
 }
+fn parse_first_number(value: &str) -> Option<f32> {
+    value.split_whitespace().next()?.trim_end_matches('%').replace(',', "").parse::<f32>().ok().filter(|number| number.is_finite() && *number >= 0.0)
+}
+fn parse_labeled_number(output: &str, label: &str) -> Option<f32> {
+    output.lines().find(|line| line.trim_start().to_ascii_lowercase().starts_with(&label.to_ascii_lowercase())).and_then(|line| line.split_once(':').map(|(_, value)| value)).and_then(parse_first_number)
+}
+fn parse_ata_raw_value(output: &str, id: &str) -> Option<f32> {
+    output.lines().find_map(|line| {
+        let mut tokens = line.split_whitespace();
+        if tokens.next()? != id { return None; }
+        let values: Vec<&str> = tokens.collect();
+        let raw_index = values.iter().position(|token| *token == "-").map(|index| index + 1).unwrap_or(values.len().saturating_sub(1));
+        values.get(raw_index).and_then(|value| parse_first_number(value))
+    })
+}
+fn parse_smart_metrics(output: &str) -> (Option<f32>, Option<u64>, Option<f32>, Option<f32>, Option<u64>, Option<f32>, Option<u64>) {
+    let temperature = parse_labeled_number(output, "Temperature:").or_else(|| parse_ata_raw_value(output, "194")).or_else(|| parse_ata_raw_value(output, "190"));
+    let power_hours = parse_labeled_number(output, "Power On Hours:").or_else(|| parse_ata_raw_value(output, "9")).map(|value| value as u64);
+    let percentage_used = parse_labeled_number(output, "Percentage Used:");
+    let spare = parse_labeled_number(output, "Available Spare:");
+    let reallocated = parse_ata_raw_value(output, "5").map(|value| value as u64);
+    let life_remaining = parse_ata_raw_value(output, "202").or_else(|| parse_ata_raw_value(output, "231")).or_else(|| parse_ata_raw_value(output, "233")).map(|value| value.clamp(0.0, 100.0)).or_else(|| percentage_used.map(|value| (100.0 - value).clamp(0.0, 100.0)));
+    let data_written = parse_labeled_number(output, "Data Units Written:").map(|value| value as u64);
+    (temperature.filter(|value| *value <= 150.0), power_hours, percentage_used.filter(|value| *value <= 1000.0), spare.filter(|value| *value <= 100.0), reallocated, life_remaining, data_written)
+}
 fn scan_smart_devices() -> (bool, String, Vec<SmartDeviceHealth>) {
     let scan = match Command::new("smartctl").arg("--scan").output() {
         Ok(output) if output.status.success() => output,
@@ -103,12 +139,16 @@ fn scan_smart_devices() -> (bool, String, Vec<SmartDeviceHealth>) {
     let devices: Vec<String> = text.lines().filter_map(|line| line.split_whitespace().next()).filter(|device| !device.starts_with("#") && !device.is_empty()).map(str::to_owned).collect();
     let mut results = Vec::new();
     for device in devices.iter().take(16) {
-        let output = Command::new("smartctl").args(["-H", device]).output();
-        let (status, detail) = match output {
-            Ok(output) => { let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)); smart_status(&text, output.status.success()) },
-            Err(error) => ("UNAVAILABLE".to_owned(), format!("Could not run SMART health check: {error}")),
+        let output = Command::new("smartctl").args(["-a", device]).output();
+        let (status, detail, metrics) = match output {
+            Ok(output) => {
+                let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+                let result = smart_status(&text, output.status.success());
+                (result.0, result.1, parse_smart_metrics(&text))
+            },
+            Err(error) => ("UNAVAILABLE".to_owned(), format!("Could not run SMART health check: {error}"), (None, None, None, None, None, None, None)),
         };
-        results.push(SmartDeviceHealth { device: device.clone(), status, detail });
+        results.push(SmartDeviceHealth { device: device.clone(), status, detail, temperature_celsius: metrics.0, power_on_hours: metrics.1, percentage_used: metrics.2, available_spare_percent: metrics.3, reallocated_sectors: metrics.4, ssd_life_remaining_percent: metrics.5, data_units_written: metrics.6 });
     }
     let detail = if devices.is_empty() { "smartctl found no supported SMART devices.".to_owned() } else { format!("Checked {} device(s); output depends on drive, controller and operating-system permissions.", results.len()) };
     (true, detail, results)
