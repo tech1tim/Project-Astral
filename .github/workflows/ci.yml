@@ -178,7 +178,22 @@ jobs:
           components: rustfmt
       - name: Check Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - name: Check Rust backend
+      - name: Detect Rust dependency lockfile
+        id: cargo-lockfile
+        shell: bash
+        run: |
+          if [[ -f src-tauri/Cargo.lock ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Rust reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
+            echo "src-tauri/Cargo.lock is not committed yet; cargo check will resolve dependencies without --locked. Run the manual Rust lockfile bootstrap workflow and merge its reviewed PR to enable locked checks." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check Rust backend with locked dependencies
+        if: steps.cargo-lockfile.outputs.available == 'true'
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - name: Check Rust backend until lockfile is merged
+        if: steps.cargo-lockfile.outputs.available != 'true'
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build native desktop installer
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}

@@ -1324,3 +1324,12 @@ The repository adds automated source and dependency-change security checks:
 - **Dependabot** checks npm, Cargo and GitHub Actions dependencies weekly and groups routine minor/patch updates to reduce pull-request noise.
 
 These checks complement, rather than replace, the npm audit gate and human review. Dependabot's npm updates and locked installs become fully reproducible after the generated `package-lock.json` has been reviewed and merged. Cargo lockfile generation is still a separate follow-up; no Rust dependency audit is claimed until a committed `Cargo.lock` and a corresponding audit job are in place. CodeQL results also depend on GitHub code-scanning availability and successful workflow completion.
+
+
+## Rust dependency integrity (Stage 93)
+
+The native Tauri backend now has a dedicated Rust dependency-security workflow. RustSec `cargo-audit` runs on relevant pushes and pull requests, on a weekly schedule, and manually. Its JSON report is retained as a workflow artifact; known advisories fail the audit job. The repository also pins a consistent stable Rust toolchain profile with `rustfmt` and `clippy` components.
+
+To enable fully reproducible native Rust builds, run **Actions → Rust lockfile bootstrap → Run workflow** on `main`. The workflow generates `src-tauri/Cargo.lock`, validates it with `cargo metadata --locked`, attaches the RustSec report, and opens a review PR. After that PR is reviewed and merged, native CI automatically switches to `cargo check --locked`. Until then, CI explicitly reports that it is resolving dependencies without a committed lockfile.
+
+The npm and Cargo lockfiles are separate: complete reproducibility requires both `package-lock.json` and `src-tauri/Cargo.lock` to be committed and reviewed.
