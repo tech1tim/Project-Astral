@@ -49,7 +49,7 @@ export function evaluateNetworkIncidents(existing: NetworkIncident[], endpoints:
       }
     }
     const shouldResolve = (incident: NetworkIncident): boolean => incident.endpointId === endpoint.id && incident.status === "active" && (incident.kind === "availability" ? latest.status === "reachable" || latest.status === "slow" : (latest.status === "reachable" || latest.status === "slow") && latest.elapsedMs !== null && latest.elapsedMs < settings.latencyThresholdMs);
-    incidents = incidents.map(incident => { if (!shouldResolve(incident)) return incident; const resolved = { ...incident, status: "resolved" as const, updatedAt: now, resolvedAt: now, message: incident.endpointName + (incident.kind === "availability" ? " is responding again." : " latency is back below the configured threshold.") }; recovered.push(resolved); return resolved; });
+    incidents = incidents.map(incident => { if (!shouldResolve(incident)) return incident; const resolved = { ...incident, severity: "info" as const, status: "resolved" as const, updatedAt: now, resolvedAt: now, message: incident.endpointName + (incident.kind === "availability" ? " is responding again." : " latency is back below the configured threshold.") }; recovered.push(resolved); return resolved; });
   }
   return { incidents: incidents.slice(-NETWORK_INCIDENT_HISTORY_LIMIT), opened, escalated, recovered };
 }

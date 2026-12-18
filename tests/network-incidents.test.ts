@@ -22,7 +22,7 @@ describe("network incident management", () => {
     expect(unknown.incidents).toHaveLength(0);
     const active = evaluateNetworkIncidents([], [endpoint], { api: [{ status: "unreachable", elapsedMs: 10, checkedAt: 1 }, { status: "unreachable", elapsedMs: 10, checkedAt: 2 }] }, DEFAULT_NETWORK_INCIDENT_SETTINGS, 10);
     const recovered = evaluateNetworkIncidents(active.incidents, [endpoint], { api: [{ status: "unreachable", elapsedMs: 10, checkedAt: 1 }, { status: "unreachable", elapsedMs: 10, checkedAt: 2 }, { status: "reachable", elapsedMs: 30, checkedAt: 3 }] }, DEFAULT_NETWORK_INCIDENT_SETTINGS, 20);
-    expect(recovered.recovered).toHaveLength(1); expect(recovered.incidents[0].resolvedAt).toBe(20);
+    expect(recovered.recovered).toHaveLength(1); expect(recovered.incidents[0].resolvedAt).toBe(20); expect(recovered.incidents[0].severity).toBe("info");
   });
   it("opens and resolves latency alerts only at configured thresholds", () => {
     const slow = evaluateNetworkIncidents([], [endpoint], { api: [{ status: "slow", elapsedMs: 1800, checkedAt: 1 }] }, DEFAULT_NETWORK_INCIDENT_SETTINGS, 10);

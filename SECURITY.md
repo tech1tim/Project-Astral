@@ -133,3 +133,8 @@ The endpoint registry is limited to eight manually entered HTTP(S) URLs. It reje
 ## Stage 108 — network traffic intelligence and dependencies
 
 Dependency links are configured manually by the user and validated to reject self-links, unknown IDs and cycles. The graph is advisory and does not trigger network requests, configuration changes or automatic remediation. Correlated incidents are computed from retained failed observations on different configured endpoints within a two-minute window by default. They represent temporal coincidence only, not proof of a shared root cause or exact outage duration. `unknown` results are not counted as confirmed failures. Reports may contain endpoint names, IDs, timestamps and measured latency; review exports before sharing. The analysis uses local retained endpoint histories and does not upload telemetry.
+
+
+## Stage 109 — network incident alerting
+
+Incident thresholds and up to 200 incident records are stored locally in the browser/webview. Endpoint checks occur only through the existing manual action or the user's opt-in visible-page monitor. Browser notifications are disabled by default; permission is requested only after an explicit user action. Notifications are emitted for newly opened or severity-escalated incidents, not every repeated failed check. Unknown results do not create or resolve incidents. A recovery is recorded only after a successful endpoint observation satisfying the relevant condition. The feature does not perform remediation or change endpoint settings. Exported reports may include endpoint labels, incident timestamps and status details; review them before sharing.
