@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addNetworkEndpoint, createNetworkEndpoint, networkFleetStatus, networkEndpointHistoriesJson, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointEnabled } from "../src/network-endpoints";
+import { addNetworkEndpoint, createNetworkEndpoint, networkFleetStatus, networkEndpointHistoriesJson, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointDependencies, setNetworkEndpointEnabled } from "../src/network-endpoints";
 
 describe("multi-endpoint registry", () => {
   const first = createNetworkEndpoint("API", "https://api.example.com/health", "api");
@@ -24,8 +24,15 @@ describe("multi-endpoint registry", () => {
   });
   it("ignores malformed and duplicate saved entries", () => {
     const raw = JSON.stringify([first, { ...second, url: "javascript:alert(1)" }, first, { id: "third", name: "Third", url: "https://third.example.com", enabled: false }]);
-    expect(readNetworkEndpoints(raw)).toEqual([first, { id: "third", name: "Third", url: "https://third.example.com/", enabled: false }]);
+    expect(readNetworkEndpoints(raw)).toEqual([first, { id: "third", name: "Third", url: "https://third.example.com/", enabled: false, dependsOn: [] }]);
     expect(readNetworkEndpoints("{broken")).toEqual([]);
+  });
+  it("validates dependency graphs and rejects cycles", () => {
+    const items = [first, second];
+    const linked = setNetworkEndpointDependencies(items, "web", ["api"]);
+    expect(linked.find(item => item.id === "web")?.dependsOn).toEqual(["api"]);
+    expect(() => setNetworkEndpointDependencies(linked, "api", ["web"])).toThrow(/cycle/);
+    expect(setNetworkEndpointDependencies(items, "api", ["api", "missing"])[0].dependsOn).toEqual([]);
   });
   it("keeps history isolated by endpoint and discards unknown IDs", () => {
     const history = { api: [{ url: first.url, status: "reachable", httpStatus: 200, elapsedMs: 12, checkedAt: 1000 }], orphan: [{ url: second.url, status: "reachable", httpStatus: 200, elapsedMs: 10, checkedAt: 1000 }] };

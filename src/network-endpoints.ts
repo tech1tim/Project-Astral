@@ -1,14 +1,14 @@
 import { normaliseNetworkEndpoint, readNetworkProbeHistory, type NetworkProbeHistoryEntry } from "./network-diagnostics";
 
 export const NETWORK_ENDPOINT_LIMIT = 8;
-export interface NetworkEndpoint { id: string; name: string; url: string; enabled: boolean; }
+export interface NetworkEndpoint { id: string; name: string; url: string; enabled: boolean; dependsOn: string[]; }
 export type NetworkEndpointHistories = Record<string, NetworkProbeHistoryEntry[]>;
 function safeId(value: unknown): value is string { return typeof value === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(value); }
 export function createNetworkEndpoint(name: string, url: string, id: string): NetworkEndpoint {
   const label = name.trim();
   if (!label || label.length > 60) throw new Error("Endpoint name must contain 1–60 characters.");
   if (!safeId(id)) throw new Error("Invalid endpoint identifier.");
-  return { id, name: label, url: normaliseNetworkEndpoint(url), enabled: true };
+  return { id, name: label, url: normaliseNetworkEndpoint(url), enabled: true, dependsOn: [] };
 }
 export function addNetworkEndpoint(items: NetworkEndpoint[], endpoint: NetworkEndpoint): NetworkEndpoint[] {
   if (items.length >= NETWORK_ENDPOINT_LIMIT) throw new Error("You can save up to eight endpoints.");
@@ -17,6 +17,22 @@ export function addNetworkEndpoint(items: NetworkEndpoint[], endpoint: NetworkEn
 }
 export function removeNetworkEndpoint(items: NetworkEndpoint[], id: string): NetworkEndpoint[] { return items.filter(item => item.id !== id); }
 export function setNetworkEndpointEnabled(items: NetworkEndpoint[], id: string, enabled: boolean): NetworkEndpoint[] { return items.map(item => item.id === id ? { ...item, enabled } : item); }
+export function setNetworkEndpointDependencies(items: NetworkEndpoint[], id: string, dependencies: string[]): NetworkEndpoint[] {
+  const endpoint = items.find(item => item.id === id);
+  if (!endpoint) throw new Error("Endpoint not found.");
+  const allowed = new Set(items.map(item => item.id));
+  const next = [...new Set(dependencies)].filter(dependency => dependency !== id && allowed.has(dependency));
+  const graph = new Map(items.map(item => [item.id, item.id === id ? next : (item.dependsOn ?? []).filter(value => allowed.has(value) && value !== item.id)]));
+  const visiting = new Set<string>(); const visited = new Set<string>();
+  const visit = (node: string): void => {
+    if (visiting.has(node)) throw new Error("Dependency cycle detected. Choose a one-way dependency chain.");
+    if (visited.has(node)) return;
+    visiting.add(node); for (const dependency of graph.get(node) ?? []) visit(dependency);
+    visiting.delete(node); visited.add(node);
+  };
+  for (const item of items) visit(item.id);
+  return items.map(item => item.id === id ? { ...item, dependsOn: next } : { ...item, dependsOn: (item.dependsOn ?? []).filter(value => allowed.has(value) && value !== item.id) });
+}
 export function readNetworkEndpoints(raw: string | null | undefined): NetworkEndpoint[] {
   if (!raw) return [];
   try {
@@ -29,11 +45,11 @@ export function readNetworkEndpoints(raw: string | null | undefined): NetworkEnd
       if (typeof row.id !== "string" || !safeId(row.id) || typeof row.name !== "string" || !row.name.trim() || row.name.length > 60 || typeof row.url !== "string" || typeof row.enabled !== "boolean") continue;
       try {
         const endpoint = createNetworkEndpoint(row.name, row.url, row.id);
-        if (!result.some(existing => existing.id === endpoint.id || existing.url.toLowerCase() === endpoint.url.toLowerCase())) result.push({ ...endpoint, enabled: row.enabled });
+        if (!result.some(existing => existing.id === endpoint.id || existing.url.toLowerCase() === endpoint.url.toLowerCase())) result.push({ ...endpoint, enabled: row.enabled, dependsOn: Array.isArray(row.dependsOn) ? row.dependsOn.filter((value): value is string => typeof value === "string" && safeId(value)) : [] });
       } catch { /* Ignore malformed saved entries. */ }
       if (result.length >= NETWORK_ENDPOINT_LIMIT) break;
     }
-    return result;
+    return result.map(endpoint => ({ ...endpoint, dependsOn: [...new Set(endpoint.dependsOn)].filter(id => id !== endpoint.id && result.some(candidate => candidate.id === id)) }));
   } catch { return []; }
 }
 export function readNetworkEndpointHistories(raw: string | null | undefined, endpoints: NetworkEndpoint[]): NetworkEndpointHistories {
