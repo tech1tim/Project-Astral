@@ -66,8 +66,8 @@ export function hardwareHealthHistoryCsv(history: HardwareHealthHistorySample[])
   const rows = ["captured_at,battery_present,charge_percent,battery_health_percent,cycle_count,smart_device,smart_status"];
   for (const sample of history) {
     const base = [csv(new Date(sample.capturedAt).toISOString()), String(sample.batteryPresent), sample.chargePercent ?? "", sample.healthPercent ?? "", sample.cycleCount ?? ""];
-    if (!sample.smartDevices.length) rows.push([...base, "", ""].join(","));
-    else for (const device of sample.smartDevices) rows.push([...base, csv(device.device), device.status].join(","));
+    if (!sample.smartDevices.length) rows.push([...base, "", "", "", "", "", "", "", "", ""].join(","));
+    else for (const device of sample.smartDevices) rows.push([...base, csv(device.device), device.status, device.temperatureCelsius ?? "", device.powerOnHours ?? "", device.percentageUsed ?? "", device.availableSparePercent ?? "", device.reallocatedSectors ?? "", device.ssdLifeRemainingPercent ?? "", device.dataUnitsWritten ?? ""].join(","));
   }
   return rows.join("\n") + "\n";
 }

@@ -1544,3 +1544,16 @@ Stage 117 adds a local operational change register and preventive action tracker
 - See open, overdue and completed action counts and export the change timeline and action register to Markdown.
 
 Records are stored locally in browser/webview storage and bounded to 100 changes and 100 preventive actions. Only changes manually marked Applied are correlated. A nearby change is a temporal association, not proof of causation; the incident opening time is a detection timestamp rather than the exact start of a fault. Only direct configured dependencies are considered. Action completion is an operator-entered status and does not verify deployment or effectiveness. Astral does not deploy, roll back, change configuration, call external ticketing APIs or perform remediation. Review exported reports for sensitive operational details before sharing.
+
+
+## Advanced Predictive Maintenance (Stage 118)
+
+The desktop System Monitor extends its read-only battery and SMART history with a local maintenance trend report:
+
+- Retains SMART device temperature, power-on hours, NVMe percentage used, available spare, reallocated sectors, SSD life remaining and data units written alongside battery health and cycle counters.
+- Analyses same-device metric history and battery capacity history; the history format remains compatible with older saved records that did not include detailed SMART metrics.
+- Requires at least three observations spanning seven days before calculating a trend. A simple linear regression describes the measured direction and rate; optional days-to-threshold figures are rough straight-line extrapolations only.
+- Flags device-reported SMART failure, low SSD life/spare indicators, elevated endurance usage, rising reallocated-sector counts, elevated drive temperature and reduced battery capacity using general screening thresholds.
+- Shows evidence, confidence labels, practical backup/inspection recommendations and exports a Markdown maintenance report. The CSV history export now includes the detailed SMART fields.
+
+This is advisory maintenance intelligence, not machine-learning failure prediction, a calibrated failure probability or a warranty assessment. SMART attributes and safe operating limits vary by device, firmware and controller. Follow the manufacturer's documentation. The analysis uses manually initiated snapshots, is bounded by the 120-sample local history and does not continuously inspect hardware. No SMART self-tests, stress tests, repair, replacement, automatic maintenance or system configuration changes are performed. Battery and storage history remains in local browser/webview storage; exported reports may contain device identifiers, so review them before sharing.
