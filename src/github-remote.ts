@@ -342,8 +342,7 @@ async function generateReleaseNotes(root: HTMLElement): Promise<void> {
   const commits = comparison.commits.slice(0,100);
   generatedReleaseNotes = buildReleaseChangelog(commits);
   const omitted = Math.max(0,comparison.total_commits-commits.length);
-  const latestTag = githubReleases.filter((release)=>!release.draft && !release.prerelease).sort((a,b)=>(b.published_at??"").localeCompare(a.published_at??""))[0]?.tag_name ?? baseTag;
-  const suggestion = suggestNextReleaseVersion(latestTag,commits);
+  const suggestion = suggestNextReleaseVersion(baseTag,commits);
   const tagInput = root.querySelector<HTMLInputElement>("#github-release-tag");
   if (suggestion) { suggestedReleaseTag = tagInput?.value.trim() || suggestedReleaseTag || suggestion; }
   releaseCompareSummary = comparison.total_commits + " commit(s) since " + baseTag + (omitted ? "; showing first 100, " + omitted + " omitted." : ".") + (suggestion ? " Suggested version: " + suggestion + "." : " Add a semantic version tag to enable a version suggestion.");
