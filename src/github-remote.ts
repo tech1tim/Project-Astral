@@ -283,7 +283,7 @@ export async function listGitHubNotifications(): Promise<GitHubNotification[]> {
 
 /** Mark a notification thread as read. */
 export async function markGitHubNotificationRead(threadId: string): Promise<void> {
-  if (!/^\\d+$/.test(threadId)) throw new Error("Invalid notification thread ID.");
+  if (!threadId || Array.from(threadId).some((char) => char < "0" || char > "9")) throw new Error("Invalid notification thread ID.");
   await api("/notifications/threads/" + threadId, { method: "PATCH" });
 }
 
