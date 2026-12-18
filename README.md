@@ -1263,3 +1263,36 @@ The Software Quality Center can now:
 - Impact selection depends on the supplied source snapshot, relative-import graph and filename conventions. Aliases, dynamic imports, generated tests and framework-specific mappings may be missed.
 - Both baseline and current test reports must be supplied for outcome comparison. Missing reports are explicitly treated as unverified.
 - Risk scores are transparent heuristics, not probabilities or proof that a code change caused a failure. Review the selected tests and run the project test/build commands in your normal development environment or CI.
+
+## Stage 90 — CI Quality Gates & Build Verification
+
+The GitHub Actions pipeline now defines explicit quality gates:
+
+- Web quality matrix on Node.js 20 and 22: install dependencies, run a dedicated TypeScript type-check, execute the unit suite with a JUnit report, and produce the production web build.
+- Native desktop matrix on Ubuntu, Windows and macOS: repeat type-check/tests/web build, check Rust formatting and backend compilation, then build the platform installer (DEB/AppImage, MSI or DMG).
+- Test reports and desktop installers are uploaded as workflow artifacts. Reports are retained for 14 days.
+- Pull request, push-to-main and manual workflow triggers are supported; superseded runs on the same ref are cancelled to reduce wasted CI time.
+- CI jobs have explicit time limits and read-only repository permissions.
+
+### Dependency audit status
+
+The repository currently has no committed `package-lock.json`. `npm audit` requires a lockfile, so the security-audit job now reports a clear skipped status rather than failing every build for a missing prerequisite. Once a reviewed `package-lock.json` is committed, the job uses `npm ci`, uploads the audit report and fails on high/critical advisories. The current pipeline does not claim that dependency vulnerabilities have been audited while the lockfile is absent.
+
+### Required checks and merge protection
+
+GitHub Actions reports check results, but a repository ruleset must mark them as required before GitHub blocks merges on failure. In **Settings → Rules → Branch rulesets**, edit the active ruleset for `main` and require these checks:
+
+- `Type-check and test (Node 20)`
+- `Type-check and test (Node 22)`
+- `Desktop installer (ubuntu-24.04)`
+- `Desktop installer (windows-latest)`
+- `Desktop installer (macos-latest)`
+
+Require the dependency audit check only after a committed lockfile exists and the audit job is active. This repository's current ruleset was observed to protect against branch deletion and non-fast-forward updates, but it did not yet require CI checks. The workflow changes alone cannot change repository-level merge settings.
+
+### Stage 90 limitations
+
+- The workflow uses `npm install` because no lockfile is currently committed; dependency resolution is therefore not fully reproducible yet.
+- A dependency audit is skipped until `package-lock.json` is committed. Do not interpret the skipped job as a clean security audit.
+- GitHub branch protection/ruleset settings must be updated by a repository administrator to make the listed checks mandatory. The workflow cannot enforce merge blocking by itself.
+- Native builds depend on GitHub-hosted runner availability and platform-specific toolchains. A started job is not a successful build; inspect each completed job and artifact.
