@@ -77,6 +77,7 @@ export function renderGitHubRemotePanel(): string {
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
       <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
     </div>
+    <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list"></div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
 }
@@ -105,6 +106,38 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
   }));
 
+
+  const getDiscussionNumber = () => Number(root.querySelector<HTMLInputElement>("#github-discussion-number")?.value);
+  root.querySelector<HTMLButtonElement>('[data-action="github-discussion-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = getDiscussionNumber();
+    const comments = await fetchPullRequestConversation(repoPath(), number);
+    const list = root.querySelector<HTMLDivElement>("#github-discussion-list");
+    if (list) {
+      list.replaceChildren();
+      for (const comment of comments) {
+        const item = document.createElement("article");
+        item.className = "code-github-item";
+        const author = document.createElement("strong");
+        author.textContent = (comment.user?.login ?? "Unknown") + " · " + (comment.created_at ?? "");
+        const body = document.createElement("p");
+        body.textContent = comment.body;
+        item.append(author, body);
+        list.append(item);
+      }
+    }
+    statusMessage = "Loaded " + comments.length + " comments for PR #" + number + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-comment-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const body = root.querySelector<HTMLTextAreaElement>("#github-comment-body")?.value ?? "";
+    await postPullRequestComment(repoPath(), getDiscussionNumber(), body);
+    statusMessage = "Comment posted to PR #" + getDiscussionNumber() + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-review-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const event = root.querySelector<HTMLSelectElement>("#github-review-event")?.value as "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
+    const body = root.querySelector<HTMLTextAreaElement>("#github-review-body")?.value ?? "";
+    await submitPullRequestReview(repoPath(), getDiscussionNumber(), event, body);
+    statusMessage = "Review submitted for PR #" + getDiscussionNumber() + ".";
+  }));
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
