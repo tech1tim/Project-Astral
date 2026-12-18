@@ -83,3 +83,13 @@ Process search and sorting operate locally on the process metadata returned by t
 ## Hardware diagnostic interpretation (Stage 99)
 
 System Monitor health labels are advisory thresholds over a single local telemetry snapshot. They do not establish hardware failure or replace vendor diagnostics. Temperature thresholds are generic and may not match the safe operating limits of a specific CPU, GPU, SSD or laptop. Sensor availability and filesystem counters vary by operating system and permissions. Missing or invalid readings are represented as Unknown; the application must not infer or fabricate them. No diagnostic data is uploaded by this feature.
+
+## Storage and battery diagnostics safety (Stage 100)
+
+Battery and SMART collection is user-triggered and read-only. Astral invokes fixed operating-system utilities without shell interpolation. SMART discovery uses `smartctl --scan`, followed by `smartctl -H` for discovered devices; no self-tests, erase, format, repair or write commands are issued. SMART availability and output depend on installed smartmontools, controller passthrough and OS permissions. Do not interpret a SMART PASSED result as a guarantee that a drive cannot fail.
+
+Battery values are read from platform-provided interfaces. Cycle count and design-capacity health are omitted when not exposed. The Windows standard battery class may report charge/status only. The feature does not upload device names, battery data or SMART output.
+
+## Code scanning workflow configuration
+
+The repository reports that GitHub CodeQL default setup is enabled. The duplicate advanced CodeQL Actions workflow has therefore been removed to avoid GitHub rejecting SARIF uploads from two competing configurations. Keep GitHub default CodeQL scanning enabled in repository security settings; do not enable a second advanced setup without first switching the repository configuration.

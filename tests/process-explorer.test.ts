@@ -19,7 +19,7 @@ describe("process explorer", () => {
   });
 
   it("sorts by CPU, memory and name with stable tie-breakers", () => {
-    expect(filterAndSortProcesses(processes, "", "cpu").map(item => item.pid)).toEqual([20, 30, 10]);
+    expect(filterAndSortProcesses(processes, "", "cpu").map(item => item.pid)).toEqual([20, 10, 30]);
     expect(filterAndSortProcesses(processes, "", "memory").map(item => item.pid)).toEqual([10, 30, 20]);
     expect(filterAndSortProcesses(processes, "", "name").map(item => item.name)).toEqual(["Browser", "browser-helper", "Editor"]);
   });

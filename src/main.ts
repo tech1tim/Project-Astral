@@ -1,6 +1,6 @@
 import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
-import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
+import { getNativeSystemSnapshot, getStorageBatterySnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot, type NativeStorageBatterySnapshot } from "./native-monitor";
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
@@ -99,6 +99,9 @@ let systemMessage = "Run a local diagnostics scan to inspect available resource 
 let ollamaProbe: ServiceProbe | null = null;
 let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
+let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
+let storageBatteryBusy = false;
+let storageBatteryMessage = "Run a separate read-only battery and SMART check when you need it.";
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
@@ -1580,6 +1583,19 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
+    html += '<section class="settings-section monitor-section storage-battery-panel"><div class="settings-section-heading"><h2>Battery &amp; SMART health</h2><p>Optional read-only check. SMART requires smartmontools and may require elevated device permissions.</p></div>';
+    html += '<p class="monitor-note">' + escapeHtml(storageBatteryMessage) + '</p><button class="secondary-button" data-action="scan-storage-battery" ' + (storageBatteryBusy ? "disabled" : "") + '>' + (storageBatteryBusy ? "Checking…" : "Check battery &amp; SMART") + '</button>';
+    if (storageBatterySnapshot) {
+      const battery = storageBatterySnapshot.battery;
+      html += '<div class="status-line"><span>Battery detected</span><strong>' + (battery.present ? "Yes" : "Not detected / unavailable") + '</strong></div>';
+      html += '<div class="status-line"><span>Charge / status</span><strong>' + escapeHtml(battery.charge_percent === null ? "Unavailable" : battery.charge_percent.toFixed(0) + "%") + " · " + escapeHtml(battery.status || "Status unavailable") + '</strong></div>';
+      html += '<div class="status-line"><span>Estimated battery health</span><strong>' + (battery.health_percent === null ? "Not exposed" : battery.health_percent.toFixed(1) + "% of design capacity") + '</strong></div>';
+      html += '<div class="status-line"><span>Charge cycles</span><strong>' + (battery.cycle_count === null ? "Not exposed" : String(battery.cycle_count)) + '</strong></div>';
+      html += '<p class="monitor-note">' + escapeHtml(battery.source + " · " + battery.detail) + '</p>';
+      html += '<div class="settings-section-heading"><h3>SMART device checks</h3><p>' + escapeHtml(storageBatterySnapshot.smart_detail) + '</p></div>';
+      html += storageBatterySnapshot.smart_devices.length ? storageBatterySnapshot.smart_devices.map(device => '<div class="hardware-health-row"><div><strong>' + escapeHtml(device.device) + '</strong><small>' + escapeHtml(device.detail) + '</small></div><span class="hardware-health-status status-' + (device.status === "PASSED" ? "normal" : device.status === "FAILED" ? "critical" : "unknown") + '>' + escapeHtml(device.status) + '</span></div>').join("") : '<p class="monitor-note">No SMART device results are available.</p>';
+    }
+    html += '</section>';
     if (native) {
       html += '<div class="monitor-grid">';
       html += metric('CPU load', native.cpu_usage_percent.toFixed(1) + '%', native.logical_processors + ' logical processors');
@@ -1639,6 +1655,21 @@ function renderMonitorPage(): string {
   html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Local services</h2><p>Optional services stay on this device.</p></div><div class="status-line"><span>Ollama · ' + escapeHtml(ollamaBaseUrl) + '</span><strong class="' + (ollamaProbe && ollamaProbe.reachable ? 'ready' : '') + '">' + (ollamaProbe ? escapeHtml(ollamaProbe.detail) : 'Not tested') + '</strong></div><button class="secondary-button" data-action="probe-ollama" ' + (systemBusy ? 'disabled' : '') + '>Test local Ollama connection</button></section>';
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
+}
+async function refreshStorageBatteryDiagnostics(): Promise<void> {
+  if (!isNativeDesktop() || storageBatteryBusy) return;
+  storageBatteryBusy = true;
+  storageBatteryMessage = "Checking battery information and supported SMART devices locally…";
+  render();
+  try {
+    storageBatterySnapshot = await getStorageBatterySnapshot();
+    storageBatteryMessage = "Read-only diagnostics completed. No disk tests, writes or repairs were performed.";
+  } catch (error) {
+    storageBatteryMessage = error instanceof Error ? error.message : "Could not read battery and SMART information.";
+  } finally {
+    storageBatteryBusy = false;
+    render();
+  }
 }
 async function refreshSystemMonitor(): Promise<void> {
   systemBusy = true; systemMessage = "Collecting local system diagnostics…"; render();
@@ -1809,6 +1840,7 @@ function render(): void {
   if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
+    app!.querySelector<HTMLButtonElement>('[data-action="scan-storage-battery"]')?.addEventListener("click", () => void refreshStorageBatteryDiagnostics());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
     app!.querySelector<HTMLInputElement>("#monitor-process-search")?.addEventListener("input", event => {
       processSearchQuery = (event.currentTarget as HTMLInputElement).value;

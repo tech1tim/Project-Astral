@@ -1319,7 +1319,7 @@ Do not hand-edit the lockfile or treat an absent/skipped audit as evidence that 
 
 The repository adds automated source and dependency-change security checks:
 
-- **CodeQL** runs the `security-extended` query suite for JavaScript/TypeScript on pull requests, pushes to `main`, and a weekly schedule. Findings are uploaded to GitHub code scanning when that feature is available for the repository.
+- The repository uses GitHub CodeQL default setup. The duplicate advanced Actions workflow was removed in Stage 100 after GitHub rejected its SARIF uploads because default setup was already enabled. Keep default setup enabled in repository security settings; do not run both configurations simultaneously.
 - **Dependency Review** checks dependency changes in pull requests and fails when newly introduced vulnerabilities are rated high or critical. Review findings are summarized on the pull request.
 - **Dependabot** checks npm, Cargo and GitHub Actions dependencies weekly and groups routine minor/patch updates to reduce pull-request noise.
 
@@ -1377,3 +1377,15 @@ The native System Monitor now adds a local, rule-based assessment for CPU load, 
 - Missing, invalid or unsupported readings are shown as Unknown rather than replaced with guessed values.
 - The assessment is advisory and cannot diagnose failing hardware, SMART health, battery condition or manufacturer-specific limits.
 - The native snapshot and assessment remain local to the device. Browser mode continues to avoid inventing native hardware telemetry.
+
+## Storage and battery health (Stage 100)
+
+The native System Monitor has an on-demand, read-only Battery & SMART health check.
+
+- Linux battery values are read from `/sys/class/power_supply`; macOS uses `pmset` and `ioreg`; Windows uses the standard `Win32_Battery` CIM class.
+- Charge percentage and status are shown when available. Battery health percentage and cycle count are displayed only when the platform and device expose the required counters.
+- SMART checks are optional and require `smartmontools` (`smartctl`) installed and available on `PATH`. Astral runs device discovery and the SMART overall-health check (`smartctl -H`) only after the user presses the check button.
+- SMART results are limited to the drive/controller data returned by smartctl. A PASSED result is not a guarantee against failure; a FAILED result should be treated as urgent and important data backed up.
+- The feature does not run destructive tests, write to drives, repair filesystems, change power settings or initiate battery calibration.
+- Unsupported, inaccessible or missing information is shown as unavailable rather than estimated. Windows firmware often does not expose battery wear or cycle count through the standard battery class.
+- All collection is local. Running SMART checks may require administrator/root permissions depending on the device and operating system.

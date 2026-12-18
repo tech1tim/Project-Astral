@@ -448,3 +448,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .hardware-health-row>div strong,.hardware-health-row>div small{display:block}.hardware-health-row>div small{margin-top:4px;color:var(--muted);font-size:11px;line-height:1.5}.hardware-health-value{font-variant-numeric:tabular-nums;font-weight:650;font-size:13px}
 .hardware-health-status{border:1px solid var(--line);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:700;white-space:nowrap}.hardware-health-status.status-normal{color:#70d6a0}.hardware-health-status.status-warning{color:#e9bd69}.hardware-health-status.status-critical{color:#ff8585}.hardware-health-status.status-unknown{color:var(--muted)}
 @media(max-width:640px){.hardware-health-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.hardware-health-row>div{grid-column:1/-1}.hardware-health-value{grid-column:1}.hardware-health-status{grid-column:2;grid-row:2}}
+
+/* Stage 100: storage and battery health */
+.storage-battery-panel>.secondary-button{margin:10px 0 14px}.storage-battery-panel .settings-section-heading{margin-top:18px}.storage-battery-panel .hardware-health-row{grid-template-columns:minmax(0,1fr) auto}
+@media(max-width:640px){.storage-battery-panel .hardware-health-row{grid-template-columns:minmax(0,1fr) auto}}
