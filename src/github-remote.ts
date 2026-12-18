@@ -1,6 +1,9 @@
 // GitHub remote workspace. Credentials are held only in this module's memory.
 type GitHubUser = { login: string; name?: string | null };
 type RemoteItem = { number: number; title: string; html_url: string; state: string; user?: { login?: string } };
+type RemoteIssue = RemoteItem & { body?: string | null; labels?: Array<{ name: string }>; assignees?: Array<{ login: string }>; milestone?: { number: number; title: string } | null };
+type RepoLabel = { name: string; color?: string };
+type RepoMilestone = { number: number; title: string; state: string };
 
 let accessToken = "";
 let authenticatedUser: GitHubUser | null = null;
@@ -8,7 +11,11 @@ let statusMessage = "Connect with a fine-grained GitHub token to manage remote b
 let busy = false;
 let repository = "";
 let openPullRequests: RemoteItem[] = [];
-let openIssues: RemoteItem[] = [];
+let openIssues: RemoteIssue[] = [];
+let issueLabels: RepoLabel[] = [];
+let issueMilestones: RepoMilestone[] = [];
+let issueFilterState: "open" | "closed" | "all" = "open";
+let issueFilterText = "";
 let discussionComments: Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }> = [];
 type GitHubNotification = { id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string; url?: string }; repository: { full_name: string; html_url: string } };
 type GitHubReviewThread = { id: string; isResolved: boolean; path: string; line?: number | null; comments: { nodes: Array<{ databaseId: number; body: string; author?: { login?: string }; createdAt: string }> } };
@@ -97,7 +104,6 @@ function renderNotifications(): string {
   const visible = notifications.filter((item) => !unreadNotificationsOnly || item.unread);
   return visible.length ? visible.map((item) => `<article class="code-github-item"><a href="${escapeHtml(item.repository.html_url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(item.subject.title)}</strong></a><small>${escapeHtml(item.repository.full_name)} · ${escapeHtml(item.subject.type)} · ${escapeHtml(item.reason)} · ${escapeHtml(item.updated_at)}</small><button type="button" class="small-action" data-action="github-notification-read" data-thread-id="${escapeHtml(item.id)}" ${item.unread ? "" : "disabled"}>Mark read</button></article>`).join("") : `<small class="code-git-hint">No notifications to show. Refresh after connecting.</small>`;
 }
-function rootCheckboxPlaceholder(_item: GitHubNotification): boolean { return false; }
 function renderReviewThreads(): string {
   return reviewThreads.length ? reviewThreads.map((thread) => `<article class="code-github-item"><strong>${escapeHtml(thread.path)}${thread.line ? ":" + thread.line : ""} · ${thread.isResolved ? "Resolved" : "Unresolved"}</strong>${thread.comments.nodes.map((comment) => `<p><b>${escapeHtml(comment.author?.login ?? "Unknown")}</b>: ${escapeHtml(comment.body)}</p>`).join("")}${thread.isResolved ? "" : `<button type="button" class="small-action" data-action="github-thread-resolve" data-thread-id="${escapeHtml(thread.id)}">Resolve thread</button>`}</article>`).join("") : `<small class="code-git-hint">Load a pull request to inspect inline review threads.</small>`;
 }
