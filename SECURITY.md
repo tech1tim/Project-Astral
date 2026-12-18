@@ -215,3 +215,10 @@ The workload scheduler accepts only in-process tasks explicitly submitted by Pro
 ## Background task automation (Stage 122)
 
 Automation plans are stored in local storage and contain only schedule metadata for the built-in System Monitor diagnostics task. No arbitrary command strings, shell execution, external process control, or persistent executable callbacks are accepted. Due work is dispatched only after explicit user action while the application is open. Review exported Markdown reports before sharing because they may include schedule names and recent error messages. Storage failures disable persistence rather than falling back to remote storage.
+
+
+## Intelligent task orchestration (Stage 123)
+
+The orchestrator accepts only registered built-in task types and plain JSON argument objects bounded to 8 KB. It validates task identifiers, dependency references, retry limits and queue size. Dependency graphs must be acyclic. Tasks wait for all prerequisites to complete; a permanently failed prerequisite blocks its dependents. Retry attempts are bounded (maximum four) and use capped exponential delays.
+
+Only queued descriptors for allowlisted task types are persisted locally. Functions, callbacks, arbitrary code and running task state are never serialized. On restart, queued descriptors are rehydrated only when a matching built-in handler is registered. Tasks with prerequisites that were running at shutdown are not restored. Local storage failures do not trigger remote persistence. No shell commands, arbitrary scripts, external process control, or telemetry upload are introduced.

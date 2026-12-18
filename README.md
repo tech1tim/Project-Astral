@@ -1602,3 +1602,16 @@ The current UI submits diagnostics to the scheduler as a concrete workload examp
 System Monitor can store up to 50 local schedules for the built-in diagnostics task. Schedules support hourly, daily and weekly intervals, enable/pause controls, due-task dispatch through the adaptive workload queue, and Markdown export. The automation registry is persisted in browser/app local storage; malformed records are ignored and task names/errors are bounded.
 
 Due tasks are dispatched when the user selects **Run due tasks** while System Monitor is open. Schedules do not run while Astral is closed and this stage does not install a daemon, OS service or timer. Missed intervals are coalesced into one due execution. Only the registered System Monitor diagnostics task is supported; arbitrary scripts, shell commands and external process automation are not supported.
+
+
+## Intelligent Task Orchestration (Stage 123)
+
+System Monitor now includes an orchestrated diagnostics action backed by a dependency-aware task engine:
+
+- Choose task priority automatically from urgency and the active Astral performance profile; interactive work is promoted while background work is deprioritised on constrained profiles.
+- Declare prerequisites so dependent work waits for successful completion; independent ready tasks can run concurrently within the profile's concurrency ceiling.
+- Retry failed built-in tasks with bounded exponential delays and a configurable maximum of one to four attempts.
+- Persist only validated, bounded task descriptors in local storage. On restart, queued descriptors for registered built-in task types can be reconstructed; executable callbacks are never serialized or evaluated.
+- Block tasks whose prerequisite permanently fails and export a Markdown orchestration report through the module API.
+
+The current UI exposes orchestrated System Monitor diagnostics as the first registered task type. The engine API supports dependencies and retry limits for future built-in tasks. Running tasks are not resumed after restart; only safe queued descriptors are restored. A queued task whose prerequisite was still running at shutdown is not restored, avoiding execution with an unknown prerequisite outcome. This is in-app orchestration, not an OS daemon. No arbitrary scripts, shell commands, or external process control are supported.
