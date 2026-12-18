@@ -821,3 +821,17 @@ Use a fine-grained token restricted to the target repository. Grant **Contents: 
 ### CORS proxy configuration
 
 Enter the URL of a self-hosted or otherwise trusted CORS proxy in the Git panel before cloning or synchronizing a GitHub repository. isomorphic-git uses this proxy for Git Smart HTTP. The GitHub REST API panel continues to communicate directly with `api.github.com`. The proxy must support Git Smart HTTP and must be configured to forward Git Basic Authentication securely. The proxy URL is held only in the current panel session and is not persisted.
+
+## Git workflow improvements (Stage 50)
+
+Astral Code adds local branch management and a browser-persistent stash:
+
+- Create local branches and delete a selected inactive branch. The currently checked-out branch cannot be deleted.
+- Save unstaged working-tree modifications, deletions and untracked files into a separate IndexedDB stash store. Stash snapshots survive page reloads and remain local to this browser profile.
+- Apply a saved stash only to its original branch and only when the working tree is clean. Applying does not delete the stash; use Drop after verifying the restored files.
+- Stash currently refuses staged changes rather than silently altering the Git index. Commit or unstage staged changes before stashing.
+- The commit history remains available in the Git panel. The existing diff view still uses a bounded whole-file before/after display rather than a fully contextual line diff.
+
+### Stash safety
+
+Stash creation stores the snapshot before restoring tracked files from HEAD and removing untracked files. If the restore operation fails, the just-created stash record is removed and an error is reported. Stash data is stored in a separate IndexedDB database and is not pushed to GitHub. Keep backups of important work; browser storage can be cleared by the user or browser.
