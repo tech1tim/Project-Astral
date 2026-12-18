@@ -988,3 +988,11 @@ The GitHub remote workspace now includes repository-level milestone and label ma
 ### Permissions and safeguards
 
 The fine-grained token needs **Issues: read and write** for issue/milestone operations and **Metadata: read** for repository access. Label creation, editing, and deletion require the repository **Issues: read and write** permission. GitHub remains authoritative for permissions, validation, and repository rules. Deleting a milestone or label can affect issues that reference it, so Astral asks for confirmation before deletion. The lists are capped at the first 100 records; pagination and bulk operations are not included. Milestone editing uses focused prompts for title, description, and due date; issue assignment is performed for one issue at a time.
+
+## GitHub Projects v2 integration (Stage 64)
+
+The GitHub remote workspace can load the connected user's Projects v2, create a project, edit its title and short description, and add an issue from the selected repository to a project. The board groups up to 100 loaded items by the project's **Status** single-select field when one exists. Changing a card's status updates the corresponding GitHub Project item field through GraphQL.
+
+### Permissions and limitations
+
+Use a fine-grained token with **Projects: read and write** for listing, creating, editing projects, adding items, and updating project fields. The token also needs **Issues: read** on the selected repository to add an issue. GitHub organization projects may require organization membership and organization-level authorization; this stage lists projects owned by the authenticated user, not organization-owned projects. Up to 30 projects, 30 fields per project, 100 items per project, and the first 100 field values per item are loaded. Projects without a single-select field named `Status` remain viewable, but their cards cannot be moved from the Astral board until a Status field is configured in GitHub. Project data is loaded on demand and held in memory only. No background sync, deletion, custom field creation, iteration planning, or bulk item editing is included.
