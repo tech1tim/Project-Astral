@@ -45,3 +45,10 @@ Before publishing a release:
 The repository runs CodeQL security analysis for JavaScript/TypeScript and reviews dependency changes in pull requests. Dependabot checks npm, Cargo and GitHub Actions manifests weekly. Review all alerts and generated update pull requests before merging; automated scanners can miss vulnerabilities and may produce false positives.
 
 A successful CodeQL or Dependency Review workflow is not a certification that the application is secure. Report exploitable issues privately using GitHub's vulnerability reporting feature rather than opening a public issue.
+
+
+## Rust dependency security
+
+Rust dependencies are checked with RustSec `cargo-audit` in CI and on a weekly schedule. The audit report is retained as an Actions artifact. A successful audit only covers advisories known to the RustSec database at the time of the run; it does not prove the code is free of vulnerabilities.
+
+The native backend's `src-tauri/Cargo.lock` should be generated using the manual Rust lockfile bootstrap workflow, reviewed together with its audit report, and committed. Until a committed lockfile exists, CI may resolve a temporary dependency graph and must not be described as a reproducible locked build.
