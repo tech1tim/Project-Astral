@@ -1440,3 +1440,107 @@ System Monitor analyses the retained endpoint-probe history and labels the sampl
 ## Multi-endpoint network monitoring (Stage 107)
 
 System Monitor can keep up to eight user-configured HTTP(S) endpoints, each with its own bounded history and success-rate summary. Add a service name and URL, enable or disable individual targets, run a sequential check of all enabled endpoints, and compare their latest status, response time and retained success rate. The fleet status distinguishes confirmed failures from inconclusive browser results. Optional scheduled monitoring remains off by default; when enabled it checks enabled endpoints sequentially at the selected 10, 30 or 60 second interval and pauses when System Monitor is not active or the app is hidden. Endpoint configuration and histories are stored locally. Checks send one HTTP `HEAD` request per enabled endpoint; CORS, redirects, TLS, DNS and service policies can yield an unknown result. No host discovery, port scanning, packet capture or network-wide scan is performed. Only add endpoints you own or are authorised to test.
+
+
+## Network traffic intelligence and service dependencies (Stage 108)
+
+The multi-endpoint monitor now supports a manually configured dependency graph: select which saved services each endpoint depends on. Dependency cycles are rejected, and the dashboard shows direct dependencies and downstream services that may be affected. The local traffic analysis compares latest status, response latency, p95 latency and retained success-rate summaries. It groups failed observations from different endpoints when they occur within a configurable analysis window (two minutes by default) and labels these as potential correlated incidents. Temporal overlap is a clue for investigation, not proof of a shared upstream cause or a continuous outage. Unknown browser results are excluded from confirmed failures. A Markdown intelligence report can be exported locally.
+
+
+## Network incident management and alerting (Stage 109)
+
+The multi-endpoint monitor now maintains a local incident lifecycle. By default, an availability incident opens after two consecutive confirmed failed checks; a latency warning opens when a successful endpoint response meets or exceeds 1,500 ms. Both thresholds are configurable in System Monitor. Availability severity escalates to Critical for HTTP service errors or three or more consecutive failures; latency becomes Critical at twice the configured latency threshold. Repeated checks update the active incident instead of creating duplicate entries. A successful check records recovery; unknown observations neither open nor resolve incidents.
+
+In-app incident tracking is always available. Optional browser notifications are off by default and require the user to enable them and grant browser permission. New and escalated incidents can trigger a notification; repeated observations do not repeatedly notify. Up to 200 incident records are retained locally and can be exported as Markdown. The feature is advisory: it does not restart services, alter network configuration or attempt automatic remediation. Detection depends on the opt-in monitor or a manual check and is not a continuous external uptime service.
+
+## Network Operations Center (Stage 110)
+
+System Monitor includes a consolidated Network Operations Center overview built from the endpoint observations and incident records already stored locally:
+- Service counts for healthy, slow, failed and unknown endpoints.
+- An advisory health indicator that gives reachable services full weight and slow services partial weight; unknown endpoints are excluded from its denominator.
+- Active critical/warning incident counts, recoveries observed in the previous 24 hours and potential correlated failure clusters.
+- A consolidated status of healthy, degraded, critical, unknown or empty.
+
+The indicator is not an SLA, uptime calculation or service guarantee. It reflects only the latest retained endpoint observation and local incident history. Correlated failures do not prove a common root cause. No new telemetry is uploaded, and this dashboard does not automatically remediate services.
+## Infrastructure Observability (Stage 111)
+
+System Monitor includes an Infrastructure Observability view built from locally retained endpoint probes, configured dependency links and local incident records:
+- A service topology overview with dependency and downstream counts, plus a readable dependency-edge list.
+- Per-endpoint performance baselines using prior successful observations and advisory latency-spike / repeated-failure signals.
+- Seven-day observed availability grouped by UTC calendar day. Unknown outcomes are reported separately and excluded from the availability denominator.
+- A combined timeline of incident open/recovery events and transitions between failed and successful probe states.
+- Markdown report export.
+
+Baselines require sufficient retained samples; the latest five observations are compared with up to twenty earlier observations. A latency anomaly requires at least a 50% increase and 500 ms latest latency. Repeated failures can trigger an availability-drop flag. These thresholds are heuristic and are not an SLA or root-cause diagnosis. All analysis uses local data and performs no network requests beyond the existing explicitly configured endpoint checks.
+
+## Predictive Infrastructure Intelligence (Stage 112)
+
+System Monitor adds a local, explainable risk assessment for enabled endpoints over a configurable-in-code 30-day analysis window (bounded to 1–90 days):
+- Confirmed failure ratio from retained probe observations, excluding unknown outcomes.
+- Latency direction from the median of earlier versus later successful observations.
+- Repeated incident occurrences and the latest confirmed endpoint state.
+- A transparent 0–100 advisory score with Low, Moderate, High, Critical or Insufficient data levels, confidence labels, signal explanations and practical investigation steps.
+- Markdown export of the assessment.
+
+The score is a deterministic heuristic, not machine learning, a service-level objective, a guaranteed forecast or proof of root cause. A score is withheld until at least six definitive observations and three successful latency samples exist. Results depend on the bounded history retained by the monitor; sparse or unknown observations reduce confidence. The feature performs no additional network requests and does not automatically change or restart services.
+
+
+## Automated Root Cause Analysis (Stage 113)
+
+System Monitor includes an advisory root-cause analysis based on the locally retained endpoint history and user-configured dependency graph:
+- Groups confirmed endpoint failures observed within a bounded time window.
+- Checks whether a configured upstream dependency failed before a dependent service.
+- Distinguishes directional dependency evidence from temporal correlation and isolated failures.
+- Shows candidate cause, affected services, evidence timestamps, active incident count, confidence and investigation recommendations.
+- Exports a Markdown report for incident review.
+
+A dependency-sequence match is a candidate explanation, not proof of causation. Correlated failures without a directional dependency sequence are explicitly left without an identified cause. The analysis uses a bounded seven-day window by default and makes no additional network requests or automatic changes. Results depend on check retention, CORS/browser visibility and the accuracy of manually configured dependencies.
+
+
+## Automated Incident Response Planning (Stage 114)
+
+System Monitor can generate local response plans from current root-cause findings and active incident records. Plans include a priority (P1–P3), suspected cause and confidence, affected services, a rationale, and ordered human-reviewed steps for impact verification, dependency/network inspection, evidence preservation, owner coordination, containment review, recovery approval and post-recovery verification.
+
+Operators can track each step as Pending, In progress, Completed or Skipped. The app retains up to 50 plans locally and exports the plan history as Markdown. Plans are advisory checklists, not executable runbooks. The app does not run shell commands, change configuration, restart services or carry out recovery. Medium/high-risk containment and recovery steps are explicitly flagged for approval by an authorised operator and must follow the organisation's runbook and rollback process.
+
+
+## Guided Incident Recovery Workflows (Stage 115)
+
+Stage 115 adds local, operator-led recovery workflows built from saved incident response plans:
+
+- Five starter templates: service unavailable, high latency, dependency failure, network connectivity and general incident.
+- Create a workflow from a saved response plan and retain its source reference.
+- Explicit approval records for steps marked medium/high risk by the response plan; approval is required before those steps can start.
+- Dependency gates for containment and recovery steps. A gate is ready only when every configured upstream dependency has a recent (within ten minutes) reachable/slow observation. Failed, disabled, missing, stale or inconclusive dependencies block the step until checks are refreshed.
+- Operator-controlled lifecycle: pending → approved (where required) → in progress → verified. Unfinished workflows can be cancelled; cancelled workflows cannot be resumed.
+- A bounded local action log (100 events per workflow), bounded workflow history (50 records) and Markdown export.
+- Unit tests for templates, dependency gates, approval, state transitions, cancellation, storage validation and export.
+
+**Important:** this is a checklist and local audit record, not a remote orchestration engine. Astral does not run shell commands, restart services, change configuration, call remediation APIs, or independently perform/verify external checks. Approval is recorded in the local UI and is not an operating-system permission boundary. Dependency status is only as reliable as the latest retained local observations. Local browser/webview storage is not encrypted by this feature.
+
+
+## Advanced Incident Intelligence (Stage 116)
+
+Stage 116 adds a local recurrence-analysis layer to System Monitor:
+
+- Groups separate root-cause finding groups by repeated candidate upstream component or by a recurring affected-service signature when no candidate cause is established.
+- Summarises distinct retained incident records per enabled endpoint, separating availability and latency incidents, active records, recorded probe occurrences and average resolution time where available.
+- Compares incident/finding counts in the earlier and later halves of a bounded 30-day window and labels the trend as increasing, stable, decreasing or insufficient data.
+- Ranks recurring patterns into transparent Low, Moderate, High and Critical advisory bands, with evidence, confidence labels and prevention-oriented follow-up suggestions.
+- Exports a Markdown intelligence report with method and limitations.
+
+The analysis uses local RCA output, configured dependency links, endpoint histories and local incident records. Repeated probe checks within a single incident are not treated as separate incidents. A repeated dependency signature is a candidate pattern, not proof of causation. Trend labels are simple count comparisons and can be misleading with small samples. Risk bands are deterministic heuristics, not calibrated probabilities, machine-learning forecasts, service-level guarantees or exact predictions of when a failure will recur. Disabled endpoints and data outside the retained window are excluded. No additional network requests, telemetry uploads, system changes or automatic remediation are performed.
+
+
+## Incident Prevention & Change Intelligence (Stage 117)
+
+Stage 117 adds a local operational change register and preventive action tracker to System Monitor:
+
+- Manually record deployments, configuration changes, dependency updates, infrastructure changes, security changes and other operational events.
+- Capture the affected configured endpoint, event time, summary, status (planned/applied/reverted) and whether a rollback plan is recorded.
+- Compare applied changes with retained incident openings during a bounded 30-day window. The default association window is 72 hours and considers the same endpoint or a directly configured upstream dependency.
+- Review the incident/change timeline with the elapsed time and relationship type; planned and reverted changes are excluded from the association analysis.
+- Create preventive actions linked to an endpoint and/or incident, set due dates and update their status (open, in progress, completed or deferred).
+- See open, overdue and completed action counts and export the change timeline and action register to Markdown.
+
+Records are stored locally in browser/webview storage and bounded to 100 changes and 100 preventive actions. Only changes manually marked Applied are correlated. A nearby change is a temporal association, not proof of causation; the incident opening time is a detection timestamp rather than the exact start of a fault. Only direct configured dependencies are considered. Action completion is an operator-entered status and does not verify deployment or effectiveness. Astral does not deploy, roll back, change configuration, call external ticketing APIs or perform remediation. Review exported reports for sensitive operational details before sharing.

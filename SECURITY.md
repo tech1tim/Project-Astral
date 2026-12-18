@@ -128,3 +128,61 @@ Reliability assessments are computed locally from the bounded probe history. Con
 ## Stage 107 — multi-endpoint monitoring
 
 The endpoint registry is limited to eight manually entered HTTP(S) URLs. It rejects embedded URL credentials and non-HTTP(S) schemes; labels and URLs are validated before storage and rendered as escaped text. The app checks only explicitly enabled endpoints and sends one `HEAD` request to each, sequentially, without credentials or cache. Scheduled multi-endpoint checks are opt-in and stop when System Monitor is not active or the document is hidden. Each endpoint's bounded history is stored separately in local browser storage; URLs and timestamps may be present in exports or local app data. Browser CORS, TLS, DNS, redirect and service policies may produce inconclusive results; unknown is not treated as confirmed outage. No discovery, port scanning, packet capture or network-wide scanning is performed. Users must only check endpoints they own or are authorised to test.
+
+
+## Stage 108 — network traffic intelligence and dependencies
+
+Dependency links are configured manually by the user and validated to reject self-links, unknown IDs and cycles. The graph is advisory and does not trigger network requests, configuration changes or automatic remediation. Correlated incidents are computed from retained failed observations on different configured endpoints within a two-minute window by default. They represent temporal coincidence only, not proof of a shared root cause or exact outage duration. `unknown` results are not counted as confirmed failures. Reports may contain endpoint names, IDs, timestamps and measured latency; review exports before sharing. The analysis uses local retained endpoint histories and does not upload telemetry.
+
+
+## Stage 109 — network incident alerting
+
+Incident thresholds and up to 200 incident records are stored locally in the browser/webview. Endpoint checks occur only through the existing manual action or the user's opt-in visible-page monitor. Browser notifications are disabled by default; permission is requested only after an explicit user action. Notifications are emitted for newly opened or severity-escalated incidents, not every repeated failed check. Unknown results do not create or resolve incidents. A recovery is recorded only after a successful endpoint observation satisfying the relevant condition. The feature does not perform remediation or change endpoint settings. Exported reports may include endpoint labels, incident timestamps and status details; review them before sharing.
+
+## Network Operations Center summary (Stage 110)
+
+The NOC overview is computed locally from configured endpoint histories and locally stored incident records. Its health indicator is an advisory weighted snapshot, not an SLA or measured uptime guarantee. Unknown observations are excluded from the score denominator; slow endpoints receive partial weight. Incident and correlated-failure counts inherit the retention and browser/CORS limitations of the underlying monitoring features. The dashboard performs no remediation and transmits no telemetry.
+## Infrastructure Observability privacy and limits (Stage 111)
+
+Topology uses only user-configured endpoint dependency metadata. Performance baselines, observed availability and event timelines are derived locally from retained HTTP probe history and local incident records. The feature does not upload telemetry or discover hosts. Availability percentages represent observed checks in a UTC day, not continuous uptime. Unknown/CORS-blocked outcomes are excluded from success/failure denominators. Anomaly flags are advisory heuristics and do not establish root cause or predict failure.
+
+## Predictive infrastructure intelligence (Stage 112)
+
+Risk assessments are computed locally from the endpoint history and incident records already stored by the app. The feature makes no additional network requests and does not transmit telemetry. Unknown browser outcomes are excluded from confirmed failure rates. Scores combine a bounded failure-rate contribution, change in median successful latency, repeated incident occurrences and the latest observed status; the UI shows the contributing signals and confidence. The score is an explainable heuristic, not machine learning, a failure prediction guarantee, an SLA or a root-cause diagnosis. Insufficient samples suppress the numeric score. Recommendations are informational only and do not modify network settings, restart services or perform remediation. Exported Markdown may contain endpoint labels, observation summaries and incident patterns; review it before sharing.
+
+
+## Automated root cause analysis (Stage 113)
+
+Root-cause candidates are computed locally from already retained HTTP probe timestamps, manually configured endpoint dependencies and local incident records. The feature does not perform host discovery, port scans, packet capture, new network requests or telemetry uploads. A suspected upstream service is ranked only when its failed observations precede failures in configured dependent services within the correlation window. Simultaneous failures without that dependency sequence are labelled temporal correlation and do not produce a named root cause. Findings are heuristic, may be affected by missing/CORS-blocked observations, retention limits or inaccurate dependency configuration, and must be verified before operational changes. Exported reports can contain endpoint names and incident timing; review them before sharing. No automatic remediation is performed.
+
+
+## Incident response planning (Stage 114)
+
+Response plans are generated locally from retained root-cause findings, endpoint configuration and incident records. Plan history is stored in this browser's local storage (up to 50 plans) and is not encrypted by this feature. The app does not execute suggested commands, call remediation APIs, modify network configuration, restart processes or services, or perform rollback. Actions involving containment or recovery are clearly marked for explicit approval and must be reviewed by an authorised operator against the service owner's runbook, blast radius and rollback criteria. Exported plans may contain endpoint names, incident times and operational details; review them before sharing. Marking a checklist step complete records the operator's progress only; it does not perform or verify the underlying action.
+
+
+## Operator-led recovery workflows (Stage 115)
+
+Recovery workflows are local checklists and audit records only. The application does not execute shell commands, restart services, modify configuration, call remediation APIs or perform external verification. An approval entry is a user-interface record, not an authorization boundary; operators must still follow their organization's change-control process and operating-system permissions.
+
+Containment and recovery steps are gated on configured upstream dependencies. A dependency is considered ready only when its latest retained endpoint observation is no older than ten minutes and reports reachable or slow. Failed, disabled, missing, stale or inconclusive dependencies block these steps until a fresh authorised check is recorded and the workflow gate is refreshed. This is a heuristic gate, not a guarantee of dependency health or a substitute for direct operational verification.
+
+Workflow and action history is stored in local browser/webview storage, capped to reduce unbounded growth, and is not encrypted by this feature. Exported Markdown may contain service names, incident descriptions and operational notes; review it for sensitive information before sharing. Cancelling a workflow prevents further UI transitions in that record but cannot undo actions already performed outside Astral.
+
+
+## Advanced incident intelligence (Stage 116)
+
+The recurrence analysis is computed locally from retained root-cause findings, configured endpoint dependencies and locally stored incident records. It does not perform new network requests, host discovery, scans, telemetry uploads, remediation or configuration changes.
+
+A repeated dependency/impact signature is only a candidate pattern. It does not prove that the named upstream service caused every event. When no directional root-cause candidate exists, the report groups by affected-service signature and explicitly avoids naming a common cause. Incident recurrence counts distinct incident records; repeated checks recorded within one incident are not counted as separate incidents. Trend labels compare counts in the two halves of the selected window and can be unstable with small samples. Risk bands are heuristic categories, not calibrated probabilities, ML predictions, an SLA or a guarantee of future behaviour. Missing, sparse, CORS-blocked or expired observations and disabled endpoints limit coverage.
+
+Exported Markdown may include endpoint labels, timestamps, incident counts and operational recommendations. Review it for sensitive details before sharing. No automatic action is triggered by a risk category or recurrence finding.
+
+
+## Incident prevention and change intelligence (Stage 117)
+
+Operational change records and preventive action records are entered by the operator and retained locally in browser/webview storage, capped at 100 records of each type. Records may include service names, change descriptions, incident identifiers and due dates. This feature does not upload records, call external change-management systems, deploy software, roll back releases, modify service configuration or execute remediation.
+
+The correlation engine compares only manually recorded changes marked Applied with incident opening timestamps. A match requires the change to precede the incident within the configured analysis window and to reference the same endpoint or one of its directly configured dependencies. This is a temporal association, not proof of causation. The timestamp of an incident is the time it was detected by configured checks, not necessarily when the underlying fault began. Unrecorded changes, indirect dependencies, shared infrastructure, sparse observations and incomplete incident retention reduce coverage.
+
+Preventive action status, including Completed, is an operator-entered tracking value. Astral does not independently verify that a control was implemented or that recurrence risk was reduced. Exported Markdown may expose operational details; review it before sharing. Protect access to the device because local browser/webview storage is not encrypted by this feature.
