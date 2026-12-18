@@ -283,9 +283,14 @@ async function beginConflictMerge(root: HTMLElement, render: () => void): Promis
   state.busy = true; state.status = "Starting recoverable merge…"; render();
   try {
     state.mergeSession = await startGitConflictMerge(state.selected, state.mergeSource);
-    state.conflictPath = state.mergeSession.files[0]?.path ?? "";
-    state.conflictDraft = state.mergeSession.files[0]?.ours ?? "";
-    state.status = state.mergeSession.files.length + " conflict file(s) need review.";
+    if (state.mergeSession) {
+      state.conflictPath = state.mergeSession.files[0]?.path ?? "";
+      state.conflictDraft = state.mergeSession.files[0]?.ours ?? "";
+      state.status = state.mergeSession.files.length + " conflict file(s) need review.";
+    } else {
+      state.conflictPath = ""; state.conflictDraft = "";
+      state.status = "Merge completed without unresolved conflicts.";
+    }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not start conflict resolution."; }
   finally { state.busy = false; await refresh(render); }
 }
