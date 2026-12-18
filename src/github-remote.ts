@@ -289,6 +289,7 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     await githubGraphQL("mutation($project:ID!,$item:ID!){"+mutation+"(input:{projectId:$project,itemId:$item}){item{id}}}", { project: selectedProjectId, item: itemId });
     selectedProjectItems.delete(itemId);
     await loadGitHubProjects();
+    recordProjectActivity(itemId, item.content?.title ?? "Project item", item.isArchived ? "Restored from archive" : "Archived", "Project item archive state changed.");
     statusMessage = item.isArchived ? "Restored project item from archive." : "Archived project item.";
   })));
   root.querySelector<HTMLButtonElement>('[data-action="github-task-template-save"]')?.addEventListener("click", () => {
@@ -362,7 +363,11 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     const blockerId = button.closest<HTMLElement>(".code-github-project-card, .code-github-roadmap-item")?.querySelector<HTMLSelectElement>("[data-dependency-select]")?.value ?? "";
     if (!issueId || !blockerId || issueId === blockerId) throw new Error("Choose a different issue to act as the blocker.");
     await githubGraphQL("mutation($issue:ID!,$blocking:ID!){addBlockedBy(input:{issueId:$issue,blockingIssueId:$blocking}){issue{id number} blockingIssue{id number}}}", { issue: issueId, blocking: blockerId });
+    const beforeProject = githubProjects.find((project) => project.id === selectedProjectId);
+    const target = beforeProject?.items.nodes.find((entry) => entry.content?.id === issueId);
+    const blocker = beforeProject?.items.nodes.find((entry) => entry.content?.id === blockerId);
     await loadGitHubProjects();
+    recordProjectActivity(issueId, target?.content?.title ?? "Issue", "Dependency added", "Blocked by " + (blocker?.content?.title ?? "another issue") + ".");
     statusMessage = "Added blocking dependency.";
   })));
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-dependency-remove"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
@@ -370,7 +375,9 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     const blockerId = button.dataset.blockerId ?? "";
     if (!issueId || !blockerId) throw new Error("Dependency identifiers are missing.");
     await githubGraphQL("mutation($issue:ID!,$blocking:ID!){removeBlockedBy(input:{issueId:$issue,blockingIssueId:$blocking}){issue{id number} blockingIssue{id number}}}", { issue: issueId, blocking: blockerId });
+    const target = githubProjects.find((project) => project.id === selectedProjectId)?.items.nodes.find((entry) => entry.content?.id === issueId);
     await loadGitHubProjects();
+    recordProjectActivity(issueId, target?.content?.title ?? "Issue", "Dependency removed", "Removed blocker relationship.");
     statusMessage = "Removed blocking dependency.";
   })));
   root.querySelectorAll<HTMLInputElement>("[data-project-item-select]").forEach((checkbox) => checkbox.addEventListener("change", () => {
@@ -406,7 +413,8 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     await loadGitHubProjects();
     statusMessage = "Updated " + itemIds.length + " project item(s).";
   }));
-  root.querySelector<HTMLButtonElement>('[data-action="github-overdue-automation"]')?.addEventListener("click", () => void withBusy(render, async () => {
+  const automationButton = root.querySelector<HTMLButtonElement>('[data-action="github-overdue-automation"]');
+  if (automationButton && !automationButton.dataset.bound) { automationButton.dataset.bound = "true"; automationButton.addEventListener("click", () => void withBusy(render, async () => {
     const project = githubProjects.find((entry) => entry.id === selectedProjectId);
     if (!project) throw new Error("Load and select a project first.");
     const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
@@ -425,18 +433,20 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     }
     await loadGitHubProjects();
     statusMessage = "Applied " + option.name + " priority to " + overdueItems.length + " overdue item(s).";
-  }));
-  root.querySelector<HTMLInputElement>("#github-project-activity-filter")?.addEventListener("input", (event) => {
+  })); }
+  const activityFilterInput = root.querySelector<HTMLInputElement>("#github-project-activity-filter");
+  if (activityFilterInput && !activityFilterInput.dataset.bound) { activityFilterInput.dataset.bound = "true"; activityFilterInput.addEventListener("input", (event) => {
     projectActivityFilter = (event.currentTarget as HTMLInputElement).value;
     const list = root.querySelector<HTMLDivElement>("#github-project-activity-list"); if (list) list.innerHTML = renderProjectActivity();
-  });
-  root.querySelector<HTMLButtonElement>('[data-action="github-project-activity-clear"]')?.addEventListener("click", () => {
+  }); }
+  const activityClearButton = root.querySelector<HTMLButtonElement>('[data-action="github-project-activity-clear"]');
+  if (activityClearButton && !activityClearButton.dataset.bound) { activityClearButton.dataset.bound = "true"; activityClearButton.addEventListener("click", () => {
     if (!window.confirm("Clear the local activity history for this project? This does not change GitHub data.")) return;
     projectActivity = [];
     try { if (typeof localStorage !== "undefined" && selectedProjectId) localStorage.removeItem(projectActivityStorageKey()); } catch { /* ignore storage errors */ }
     const list = root.querySelector<HTMLDivElement>("#github-project-activity-list"); if (list) list.innerHTML = renderProjectActivity();
     statusMessage = "Cleared local project activity history.";
-  });
+  }); }
 }
 
 function renderMilestoneItems(): string {
