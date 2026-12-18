@@ -99,3 +99,7 @@ The repository reports that GitHub CodeQL default setup is enabled. The duplicat
 Up to 120 user-triggered battery and SMART snapshots are retained in the local browser storage area for this application. The records may include battery measurements, cycle counts, SMART status strings and device identifiers/paths returned by the operating system. They are not transmitted by this feature. Users can export the history to CSV or clear it from System Monitor; clearing requires confirmation. Local browser storage is not encrypted by this feature and may be accessible to other software or browser profiles with access to the same application data.
 
 Alerts are advisory: a SMART FAILED result or a battery-health decrease is not a full forensic diagnosis. A single SMART PASSED result does not guarantee future drive reliability.
+
+## SMART attribute interpretation (Stage 102)
+
+Expanded SMART metrics are parsed from the read-only `smartctl -a` output. ATA attribute IDs and raw values are vendor-specific; the UI only labels recognised common attributes and leaves unsupported values unavailable. NVMe counters are displayed in the units reported by smartctl. Do not use a single attribute as a definitive prediction of drive failure or remaining service life. No SMART self-test, write, repair or destructive command is issued.
