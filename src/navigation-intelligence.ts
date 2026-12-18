@@ -6,7 +6,7 @@ export function distanceMeters(a:readonly [number,number],b:readonly [number,num
 }
 export function getNavigationProgress(route:readonly (readonly [number,number])[],current:readonly [number,number]):NavigationProgress {
  let nearestDistanceMeters=Infinity,nearestIndex=0,alongRouteMeters=0,cumulative=0;
- for(let i=0;i<route.length;i++){const d=distanceMeters(route[i],current);if(d<nearestDistanceMeters){nearestDistanceMeters=d;nearestIndex=i;alongRouteMeters=cumulative;}if(i>0)cumulative+=distanceMeters(route[i-1],route[i]);}
+ for(let i=0;i<route.length;i++){if(i>0)cumulative+=distanceMeters(route[i-1],route[i]);const d=distanceMeters(route[i],current);if(d<nearestDistanceMeters){nearestDistanceMeters=d;nearestIndex=i;alongRouteMeters=cumulative;}}
  return {nearestDistanceMeters,alongRouteMeters,nearestIndex};
 }
 export interface OffRouteState {consecutiveSamples:number;lastRerouteAt:number;}
