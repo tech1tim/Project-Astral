@@ -850,6 +850,11 @@ Astral Code now renders a contextual, unified-style diff for working-tree files:
 The Git panel colors added, removed and hunk-header lines. This is a focused working-tree diff, not yet a complete Git history graph or merge-conflict editor. Conflict resolution, rebase and cherry-pick remain deferred until dedicated recovery behavior and tests are available.
 
 
+## Git history graph (Stage 52)
+
+Astral Code now displays a selectable recent-commit history with author, timestamp, abbreviated object ID, and parent commit IDs. Selecting a commit loads its full commit metadata from the local repository. The graph is a compact visual history list with colored lane markers; it is not yet a topology-accurate branch/merge graph.
+
+The contextual working-tree diff also normalizes CRLF line endings before splitting lines. Cherry-pick, soft-reset/undo, arbitrary two-commit tree comparison, and restoring historical file versions are not exposed yet; these operations need explicit conflict and recovery handling before being enabled.
 ## Git commit comparison and restore (Stage 53)
 
 - Compare a text file between two selected commits in the local repository. The LCS diff is limited to 250,000 line pairs; binary files are not supported.
