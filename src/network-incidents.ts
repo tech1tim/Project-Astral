@@ -21,11 +21,11 @@ export function readNetworkIncidents(raw: string | null | undefined): NetworkInc
   try { const value: unknown = JSON.parse(raw); return Array.isArray(value) ? value.filter(isIncident).slice(-NETWORK_INCIDENT_HISTORY_LIMIT) : []; } catch { return []; }
 }
 export function networkIncidentsJson(incidents: NetworkIncident[]): string { return JSON.stringify(incidents.filter(isIncident).slice(-NETWORK_INCIDENT_HISTORY_LIMIT)); }
-export function evaluateNetworkIncidents(existing: NetworkIncident[], endpoints: Array<{ id: string; name: string; enabled: boolean }>, histories: Record<string, Array<{ status: string; elapsedMs: number | null; checkedAt: number }>>, rawSettings: NetworkIncidentSettings | unknown = DEFAULT_NETWORK_INCIDENT_SETTINGS, now = Date.now()): NetworkIncidentEvaluation {
+export function evaluateNetworkIncidents(existing: NetworkIncident[], endpoints: Array<{ id: string; name: string; enabled: boolean }>, histories: Record<string, Array<{ status: string; elapsedMs: number | null; checkedAt: number }>>, rawSettings: NetworkIncidentSettings | unknown = DEFAULT_NETWORK_INCIDENT_SETTINGS, now = Date.now(), endpointIds?: string[]): NetworkIncidentEvaluation {
   const settings = normaliseNetworkIncidentSettings(rawSettings);
   let incidents = existing.filter(isIncident).slice(-NETWORK_INCIDENT_HISTORY_LIMIT);
   const opened: NetworkIncident[] = []; const escalated: NetworkIncident[] = []; const recovered: NetworkIncident[] = [];
-  for (const endpoint of endpoints.filter(item => item.enabled)) {
+  for (const endpoint of endpoints.filter(item => item.enabled && (!endpointIds || endpointIds.includes(item.id)))) {
     const history = histories[endpoint.id] ?? []; const latest = history[history.length - 1];
     if (!latest || latest.status === "unknown") continue;
     const failures = ["unreachable", "service-error"];
