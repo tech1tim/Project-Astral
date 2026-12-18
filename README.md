@@ -1135,3 +1135,12 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Manage GitHub Releases for the selected repository: refresh up to 100 releases, create a release from a tag, optionally generate GitHub release notes, choose draft or published state, and delete a release after confirmation. Draft creation is selected by default. Deleting a release does not delete its Git tag.
 - Release operations use the connected GitHub token and repository permissions. GitHub enforces access, tag validity and release rules. Publishing is never performed automatically.
 - Project timeline and calendar data remain bounded by existing GitHub Projects loading limits (up to 50 projects per owner and 100 items per project). ICS export requires a recognized due-date field. Release listing is limited to the first 100 releases; pagination and release-asset uploads are not included.
+
+
+## Stage 77 — Release Intelligence and Changelog Planning
+
+- Add a release-planning panel that compares a selected published GitHub release tag with the repository default branch using GitHub Compare API.
+- Generate editable Markdown release notes grouped into Features, Fixes, Performance, Documentation and Other changes, with links to the source commits. This is based on commit subjects and conventional-commit prefixes; it does not infer full pull-request descriptions or labels.
+- Suggest a semantic version increment from conventional commit messages: breaking changes take precedence, then `feat` increments minor, otherwise patch. The suggestion is a hint only and never changes tags or publishes a release automatically.
+- Generated notes and the suggested tag remain editable in the existing release form. Creating a release remains an explicit user action and draft mode stays enabled by default.
+- The comparison uses up to the first 100 commits returned by GitHub Compare API; the UI reports when additional commits are omitted. It requires a published base release and GitHub API access to the repository default branch. Repositories without semantic version tags or conventional commit subjects may not receive a useful version suggestion.
