@@ -2193,6 +2193,60 @@ function render(): void {
     });
     app!.querySelector<HTMLButtonElement>('[data-action="export-automation"]')?.addEventListener("click", () => { const blob = new Blob([automationMarkdown(readAutomationPlans(localStorage))], {type:"text/markdown;charset=utf-8"}); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-automation.md"; link.click(); URL.revokeObjectURL(url); });
 
+    const persistWorkflowDesigner = () => { workflowDesignerDraft.name = app!.querySelector<HTMLInputElement>("#designer-name")?.value ?? workflowDesignerDraft.name; writeDesignerDraft(localStorage, workflowDesignerDraft); };
+    app!.querySelector<HTMLInputElement>("#designer-name")?.addEventListener("change", () => { persistWorkflowDesigner(); render(); });
+    const appendDesignerNode = (taskType: "system-diagnostics" | "export-report") => {
+      try {
+        const id = "node-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+        const index = workflowDesignerDraft.nodes.length;
+        const node: DesignerNode = { id, name: taskType === "system-diagnostics" ? "System diagnostics" : "Export report", taskType, condition: index ? "on-success" : "always", x: 55 + (index % 3) * 345, y: 55 + Math.floor(index / 3) * 175 };
+        const tail = workflowDesignerDraft.nodes.find(existing => !workflowDesignerDraft.edges.some(edge => edge.from === existing.id));
+        workflowDesignerDraft = addDesignerNode(workflowDesignerDraft, node);
+        if (tail) workflowDesignerDraft = connectDesignerNodes(workflowDesignerDraft, tail.id, id);
+        persistWorkflowDesigner(); render();
+      } catch (error) { systemMessage = error instanceof Error ? error.message : "Could not add workflow node."; render(); }
+    };
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-add-diagnostics"]')?.addEventListener("click", () => appendDesignerNode("system-diagnostics"));
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-add-report"]')?.addEventListener("click", () => appendDesignerNode("export-report"));
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-connect"]')?.addEventListener("click", () => {
+      try { const from = app!.querySelector<HTMLSelectElement>("#designer-connect-from")?.value ?? ""; const to = app!.querySelector<HTMLSelectElement>("#designer-connect-to")?.value ?? ""; workflowDesignerDraft = connectDesignerNodes(workflowDesignerDraft, from, to); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not connect workflow nodes."; render(); }
+    });
+    app!.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-node-field]").forEach(control => control.addEventListener("change", () => {
+      const id = control.dataset.nodeId ?? ""; const field = control.dataset.nodeField ?? ""; const value = control.value;
+      try {
+        if (field === "name") workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { name: value });
+        else if (field === "taskType" && (value === "system-diagnostics" || value === "export-report")) workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { taskType: value });
+        else if (field === "condition" && (value === "always" || value === "on-success" || value === "on-failure")) workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { condition: value });
+        persistWorkflowDesigner(); render();
+      } catch (error) { systemMessage = error instanceof Error ? error.message : "Invalid node settings."; render(); }
+    }));
+    app!.querySelectorAll<HTMLButtonElement>('[data-action="remove-designer-node"]').forEach(button => button.addEventListener("click", () => { workflowDesignerDraft = removeDesignerNode(workflowDesignerDraft, button.dataset.nodeId ?? ""); persistWorkflowDesigner(); render(); }));
+    const designerCanvas = app!.querySelector<HTMLElement>("[data-workflow-canvas]");
+    designerCanvas?.querySelectorAll<HTMLElement>(".workflow-designer-node").forEach(nodeElement => {
+      nodeElement.addEventListener("dragstart", event => { event.dataTransfer?.setData("text/plain", nodeElement.dataset.nodeId ?? ""); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; });
+    });
+    designerCanvas?.addEventListener("dragover", event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "move"; });
+    designerCanvas?.addEventListener("drop", event => {
+      event.preventDefault(); const id = event.dataTransfer?.getData("text/plain") ?? ""; const rect = designerCanvas.getBoundingClientRect();
+      try { workflowDesignerDraft = moveDesignerNode(workflowDesignerDraft, id, event.clientX - rect.left + designerCanvas.scrollLeft, event.clientY - rect.top + designerCanvas.scrollTop); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not move workflow node."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-save"]')?.addEventListener("click", () => {
+      try { persistWorkflowDesigner(); const steps = designerToPipelineSteps(workflowDesignerDraft) as PipelineStep[]; workflowPipelines.createTemplate({ id: "pipeline-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7), name: workflowDesignerDraft.name, steps }); workflowDesignerDraft = createDesignerDraft(); writeDesignerDraft(localStorage, workflowDesignerDraft); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not save workflow template."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-export"]')?.addEventListener("click", () => {
+      try { const blob = new Blob([serializeDesignerDraft(workflowDesignerDraft)], { type: "application/json;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-workflow.json"; link.click(); URL.revokeObjectURL(url); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not export workflow."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-import"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#designer-import-file")?.click());
+    app!.querySelector<HTMLInputElement>("#designer-import-file")?.addEventListener("change", async event => {
+      const input = event.currentTarget as HTMLInputElement; const file = input.files?.[0]; if (!file) return;
+      try { workflowDesignerDraft = parseDesignerDraft(await file.text()); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not import workflow file."; render(); }
+    });
+
     app!.querySelector<HTMLButtonElement>('[data-action="create-pipeline"]')?.addEventListener("click", () => {
       try {
         const name = app!.querySelector<HTMLInputElement>("#pipeline-name")?.value ?? "";
