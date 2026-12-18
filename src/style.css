@@ -317,3 +317,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .code-github-management .code-github-item{min-width:0;overflow-wrap:anywhere}
 .code-github-management .code-github-issue-filters{margin-top:6px}
 @media(max-width:640px){.code-github-management-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Stage 64 — GitHub Projects v2 Kanban */
+.code-github-projects{display:grid;gap:10px;margin-top:12px}
+.code-github-project-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.code-github-project-tools input{flex:1 1 180px;min-width:0}
+.code-github-projects #github-project-select{min-width:190px;max-width:100%;flex:1 1 220px}
+.code-github-project-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:start;overflow-x:auto}
+.code-github-project-column{display:grid;align-content:start;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.code-github-project-column>strong{display:flex;justify-content:space-between;gap:8px}
+.code-github-project-column>strong small{padding:2px 7px;border-radius:99px;background:var(--panel);color:var(--subtext)}
+.code-github-project-card{display:grid;gap:7px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);overflow-wrap:anywhere}
+.code-github-project-card a{color:var(--text);text-decoration:none}
+.code-github-project-card a:hover{color:var(--accent)}
+.code-github-project-card>small{color:var(--subtext)}
+.code-github-project-card select{width:100%;min-width:0}
+@media(max-width:640px){.code-github-project-board{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.code-github-project-tools>*{flex:1 1 100%}}
