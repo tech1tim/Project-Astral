@@ -118,3 +118,8 @@ Network endpoint checks are manual and user initiated. Astral sends one HTTP `HE
 ## Stage 105 — live network monitoring
 
 Scheduled endpoint monitoring is disabled by default and requires an explicit user action. When enabled, it sends one HTTP `HEAD` request per configured interval (10, 30 or 60 seconds) to the endpoint entered by the user. The timer runs only while System Monitor is active and the application document is visible; it is stopped when the user leaves the monitor or the document becomes hidden. No endpoint discovery, port scanning, packet capture or background service is used. Results and the endpoint URL may be retained in local browser storage (up to 60 history entries) and included in a user-exported CSV; review exports before sharing. Inconclusive browser errors are kept separate from confirmed endpoint failures. Browser response timing is not a substitute for ICMP latency or a throughput test. Users must only check endpoints they own or are authorised to test.
+
+
+## Stage 106 — network reliability analysis
+
+Reliability assessments are computed locally from the bounded probe history. Consecutive confirmed failed observations are grouped as episodes; an `unknown` result breaks an episode because browser CORS, TLS, DNS or policy restrictions can make reachability inconclusive. Episode timestamps indicate observed failed samples and must not be interpreted as the exact beginning or end of a continuous outage. Twenty-four-hour comparisons are based on the latest retained sample timestamp and may be incomplete when sampling is sparse. Exported Markdown reports may contain endpoint status and observation timestamps; review before sharing. Recommendations are informational and do not change network settings or attempt repairs.
