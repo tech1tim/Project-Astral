@@ -104,7 +104,7 @@ let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
 let storageBatteryBusy = false;
 let storageBatteryMessage = "Run a separate read-only battery and SMART check when you need it.";
 let hardwareHealthHistory: HardwareHealthHistorySample[] = readHardwareHealthHistory(readLocalSetting("astral-hardware-health-history-v1", ""));
-let hardwareHealthAlertsNow: string[] = [];
+let hardwareHealthAlertsNow: string[] = hardwareHealthHistory.length ? hardwareHealthAlerts(hardwareHealthHistory[hardwareHealthHistory.length - 2] ?? null, hardwareHealthHistory[hardwareHealthHistory.length - 1]) : [];
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
