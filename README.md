@@ -968,11 +968,11 @@ The GitHub remote workspace now supports a broader issue workflow:
 - Inspect issue labels, assignees, author, state, and milestone in the list.
 - Update an issue's title, description, labels, assignees, milestone, and open/closed state.
 - Enter `-` in the labels or assignees update field to clear that collection. Empty fields are treated as “leave unchanged”.
-- Loading repository data also retrieves up to 100 labels and up to 100 open milestones; these are offered as input suggestions for issue creation.
+- Loading repository data retrieves up to 100 labels and up to 100 milestones (open and closed); these are offered as input suggestions for issue creation.
 
 ### Permissions and limits
 
-The connected token needs **Issues: read and write** for listing, creating, and updating issues, plus repository metadata read access. Labels and milestones are read from the selected repository. GitHub validates label names, assignee eligibility, milestone numbers, repository permissions, and organization rules. The UI does not create or edit repository label definitions or milestones themselves. Issue list paging is capped at the first 100 results per refresh; use a narrower state filter if the repository has more issues. This workspace does not currently provide bulk issue editing or milestone creation.
+The connected token needs **Issues: read and write** for listing, creating, and updating issues, plus repository metadata read access. Labels and milestones are read from the selected repository. GitHub validates label names, assignee eligibility, milestone numbers, repository permissions, and organization rules. Repository-level label and milestone creation/editing/deletion are covered by Stage 63 below. Issue list paging is capped at the first 100 results per refresh; use a narrower state filter if the repository has more issues. Bulk issue editing is not included.
 
 ## GitHub milestones and labels (Stage 63)
 
