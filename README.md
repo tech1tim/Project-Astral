@@ -1319,7 +1319,7 @@ Do not hand-edit the lockfile or treat an absent/skipped audit as evidence that 
 
 The repository adds automated source and dependency-change security checks:
 
-- **CodeQL** runs the `security-extended` query suite for JavaScript/TypeScript on pull requests, pushes to `main`, and a weekly schedule. Findings are uploaded to GitHub code scanning when that feature is available for the repository.
+- The repository uses GitHub CodeQL default setup. The duplicate advanced Actions workflow was removed in Stage 100 after GitHub rejected its SARIF uploads because default setup was already enabled. Keep default setup enabled in repository security settings; do not run both configurations simultaneously.
 - **Dependency Review** checks dependency changes in pull requests and fails when newly introduced vulnerabilities are rated high or critical. Review findings are summarized on the pull request.
 - **Dependabot** checks npm, Cargo and GitHub Actions dependencies weekly and groups routine minor/patch updates to reduce pull-request noise.
 
