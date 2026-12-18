@@ -1,0 +1,84 @@
+name: Rust Code Quality
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/**"
+      - "rust-toolchain.toml"
+      - "scripts/audit-rust-unsafe.py"
+      - ".github/workflows/rust-quality.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src-tauri/**"
+      - "rust-toolchain.toml"
+      - "scripts/audit-rust-unsafe.py"
+      - ".github/workflows/rust-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-quality:
+    name: Format, Clippy and Rust tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install stable Rust with quality components
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Detect committed Cargo lockfile
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f src-tauri/Cargo.lock ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
+            echo "No committed src-tauri/Cargo.lock was found. Clippy and tests will resolve dependencies without --locked; merge the reviewed Rust lockfile bootstrap PR." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Run Clippy with locked dependencies
+        if: steps.lockfile.outputs.available == 'true'
+        run: cargo clippy --all-targets --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Run Clippy before lockfile is available
+        if: steps.lockfile.outputs.available != 'true'
+        run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Run Rust tests with locked dependencies
+        if: steps.lockfile.outputs.available == 'true'
+        run: cargo test --all-targets --locked --manifest-path src-tauri/Cargo.toml
+      - name: Run Rust tests before lockfile is available
+        if: steps.lockfile.outputs.available != 'true'
+        run: cargo test --all-targets --manifest-path src-tauri/Cargo.toml
+      - name: Build unsafe-code candidate inventory
+        if: always()
+        run: python scripts/audit-rust-unsafe.py --root src-tauri/src --markdown rust-unsafe-report.md --json rust-unsafe-report.json
+      - name: Upload Rust source review reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-quality-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            rust-unsafe-report.md
+            rust-unsafe-report.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Summarize Rust quality checks
+        if: always()
+        run: |
+          echo "## Rust code quality" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Formatting: cargo fmt --check" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Static linting: cargo clippy --all-targets -- -D warnings" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rust tests: cargo test --all-targets" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Unsafe-token inventory: uploaded for manual review; lexical scan only, not a complete security audit." >> "$GITHUB_STEP_SUMMARY"
