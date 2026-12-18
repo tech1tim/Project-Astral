@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyseNetworkTraffic, networkTrafficReportMarkdown } from "../src/network-traffic-intelligence";
-import { createNetworkEndpoint, setNetworkEndpointDependencies } from "../src/network-endpoints";
+import { createNetworkEndpoint, setNetworkEndpointDependencies, type NetworkEndpointHistories } from "../src/network-endpoints";
 
 describe("network traffic intelligence", () => {
   const api = createNetworkEndpoint("API", "https://api.example.com/health", "api");
@@ -13,7 +13,7 @@ describe("network traffic intelligence", () => {
     expect(report.endpointInsights.find(item => item.endpointId === "web")?.dependsOn).toEqual(["auth"]);
   });
   it("detects temporally correlated failures across distinct endpoints", () => {
-    const histories = {
+    const histories: NetworkEndpointHistories = {
       api: [{ url: api.url, status: "unreachable", httpStatus: null, elapsedMs: 5000, checkedAt: 1000 }],
       auth: [{ url: auth.url, status: "service-error", httpStatus: 503, elapsedMs: 1200, checkedAt: 1100 }],
       web: [{ url: web.url, status: "unknown", httpStatus: null, elapsedMs: null, checkedAt: 1150 }]
