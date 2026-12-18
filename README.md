@@ -1060,3 +1060,14 @@ This stage also fixes a sprint-filter initialization ordering issue: the selecte
 - The GitHub access token remains in module memory and is not included in template storage.
 
 Task template creation uses GitHub's `addProjectV2DraftIssue` mutation. Archive/restore uses `archiveProjectV2Item` and `unarchiveProjectV2Item`. See the official [GitHub Projects GraphQL reference](https://docs.github.com/en/graphql/reference/projects).
+
+## Project task template portability (Stage 70)
+
+Task templates can now be managed across browsers and project workspaces:
+- Delete the currently selected local task template.
+- Export all templates for the selected GitHub login and project as a versioned JSON file.
+- Import a JSON array or a `{ version: 1, templates: [...] }` export. Imported templates are validated, merged by ID, and capped at 100 entries.
+- Imports are limited to 256 KB. Invalid JSON or entries are rejected without replacing the existing template collection.
+- Templates remain browser-local and scoped to the connected GitHub login and selected project; importing/exporting is the manual portability path.
+
+This stage also repairs two TypeScript syntax errors that prevented the application build: nested template literals in the local Git merge/conflict panel and an extra closing parenthesis in the Projects task-template event handler. The existing unit tests passed on the previous Stage 69 CI run, but the build did not; rerun CI on this stage to verify the fixes.
