@@ -1583,6 +1583,19 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
+    html += '<section class="settings-section monitor-section storage-battery-panel"><div class="settings-section-heading"><h2>Battery &amp; SMART health</h2><p>Optional read-only check. SMART requires smartmontools and may require elevated device permissions.</p></div>';
+    html += '<p class="monitor-note">' + escapeHtml(storageBatteryMessage) + '</p><button class="secondary-button" data-action="scan-storage-battery" ' + (storageBatteryBusy ? "disabled" : "") + '>' + (storageBatteryBusy ? "Checking…" : "Check battery &amp; SMART") + '</button>';
+    if (storageBatterySnapshot) {
+      const battery = storageBatterySnapshot.battery;
+      html += '<div class="status-line"><span>Battery detected</span><strong>' + (battery.present ? "Yes" : "Not detected / unavailable") + '</strong></div>';
+      html += '<div class="status-line"><span>Charge / status</span><strong>' + escapeHtml(battery.charge_percent === null ? "Unavailable" : battery.charge_percent.toFixed(0) + "%") + " · " + escapeHtml(battery.status || "Status unavailable") + '</strong></div>';
+      html += '<div class="status-line"><span>Estimated battery health</span><strong>' + (battery.health_percent === null ? "Not exposed" : battery.health_percent.toFixed(1) + "% of design capacity") + '</strong></div>';
+      html += '<div class="status-line"><span>Charge cycles</span><strong>' + (battery.cycle_count === null ? "Not exposed" : String(battery.cycle_count)) + '</strong></div>';
+      html += '<p class="monitor-note">' + escapeHtml(battery.source + " · " + battery.detail) + '</p>';
+      html += '<div class="settings-section-heading"><h3>SMART device checks</h3><p>' + escapeHtml(storageBatterySnapshot.smart_detail) + '</p></div>';
+      html += storageBatterySnapshot.smart_devices.length ? storageBatterySnapshot.smart_devices.map(device => '<div class="hardware-health-row"><div><strong>' + escapeHtml(device.device) + '</strong><small>' + escapeHtml(device.detail) + '</small></div><span class="hardware-health-status status-' + (device.status === "PASSED" ? "normal" : device.status === "FAILED" ? "critical" : "unknown") + '>' + escapeHtml(device.status) + '</span></div>').join("") : '<p class="monitor-note">No SMART device results are available.</p>';
+    }
+    html += '</section>';
     if (native) {
       html += '<div class="monitor-grid">';
       html += metric('CPU load', native.cpu_usage_percent.toFixed(1) + '%', native.logical_processors + ' logical processors');
