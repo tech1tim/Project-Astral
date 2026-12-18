@@ -358,3 +358,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Stage 66 — GitHub Projects bulk planning */
 .code-github-project-bulk{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--border-color,rgba(128,128,128,.25));border-radius:10px}.code-github-project-bulk strong{margin-right:auto}.code-github-project-bulk select,.code-github-project-bulk input{max-width:180px;min-width:130px}.code-github-project-select{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted,#888);margin-bottom:6px}.code-github-project-select input,.code-github-project-table input[type=checkbox]{accent-color:var(--accent,#4b8f70)}
 @media(max-width:640px){.code-github-project-bulk{align-items:stretch}.code-github-project-bulk>*{flex:1 1 100%;max-width:none!important}}
+
+
+/* Stage 67 — GitHub Projects sprint planning */
+#github-project-sprint-filter{min-width:150px}.code-github-project-field select[data-field-type="ITERATION"]{max-width:100%}
+@media(max-width:640px){#github-project-sprint-filter{width:100%;min-width:0}}
