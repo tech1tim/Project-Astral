@@ -944,7 +944,7 @@ export async function createGitTag(
   const branch = await git.currentBranch({ fs, dir, fullname: false });
   if (!branch) throw new Error("Check out a branch before creating a release tag.");
   const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
-  await git.tag({
+  await git.annotatedTag({
     fs, dir, ref: name, object: oid, message: message.trim(),
     tagger: { name: tagger.name.trim(), email: tagger.email.trim(), timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 },
   });
