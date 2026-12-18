@@ -1,6 +1,9 @@
 // GitHub remote workspace. Credentials are held only in this module's memory.
 type GitHubUser = { login: string; name?: string | null };
 type RemoteItem = { number: number; title: string; html_url: string; state: string; user?: { login?: string } };
+type RemoteIssue = RemoteItem & { body?: string | null; labels?: Array<{ name: string }>; assignees?: Array<{ login: string }>; milestone?: { number: number; title: string } | null };
+type RepoLabel = { name: string; color?: string };
+type RepoMilestone = { number: number; title: string; state: string };
 
 let accessToken = "";
 let authenticatedUser: GitHubUser | null = null;
@@ -8,12 +11,17 @@ let statusMessage = "Connect with a fine-grained GitHub token to manage remote b
 let busy = false;
 let repository = "";
 let openPullRequests: RemoteItem[] = [];
-let openIssues: RemoteItem[] = [];
+let openIssues: RemoteIssue[] = [];
+let issueLabels: RepoLabel[] = [];
+let issueMilestones: RepoMilestone[] = [];
+let issueFilterState: "open" | "closed" | "all" = "open";
+let issueFilterText = "";
 let discussionComments: Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }> = [];
 type GitHubNotification = { id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string; url?: string }; repository: { full_name: string; html_url: string } };
 type GitHubReviewThread = { id: string; isResolved: boolean; path: string; line?: number | null; comments: { nodes: Array<{ databaseId: number; body: string; author?: { login?: string }; createdAt: string }> } };
 let notifications: GitHubNotification[] = [];
-let reviewThreads: GitHubReviewThread[] = [];\nlet unreadNotificationsOnly = true;
+let reviewThreads: GitHubReviewThread[] = [];
+let unreadNotificationsOnly = true;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -75,12 +83,28 @@ export function renderGitHubRemotePanel(): string {
         <strong>Create issue</strong>
         <input id="github-issue-title" placeholder="Issue title">
         <textarea id="github-issue-body" rows="2" placeholder="Describe the issue"></textarea>
+        <input id="github-issue-labels" list="github-label-options" placeholder="Labels (comma-separated)">
+        <input id="github-issue-assignees" placeholder="Assignees (usernames, comma-separated)">
+        <input id="github-issue-milestone" list="github-milestone-options" type="number" min="1" placeholder="Milestone number (optional)">
+        <datalist id="github-label-options">${issueLabels.map((label) => `<option value="${escapeHtml(label.name)}"></option>`).join("")}</datalist><datalist id="github-milestone-options">${issueMilestones.map((milestone) => `<option value="${milestone.number}">${escapeHtml(milestone.title)}</option>`).join("")}</datalist><small class="code-git-hint">Repository labels and open milestones load with remote data.</small>
         <button type="button" class="small-action" data-action="github-issue" ${busy || !authenticatedUser ? "disabled" : ""}>Create issue</button>
       </div>
     </div>
     <div class="code-github-results">
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
-      <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
+      <div><strong>Issues</strong>
+        <div class="code-github-issue-filters"><select id="github-issue-state"><option value="open" ${issueFilterState === "open" ? "selected" : ""}>Open</option><option value="closed" ${issueFilterState === "closed" ? "selected" : ""}>Closed</option><option value="all" ${issueFilterState === "all" ? "selected" : ""}>All</option></select><input id="github-issue-filter" value="${escapeHtml(issueFilterText)}" placeholder="Filter title, label or assignee"><button type="button" class="small-action" data-action="github-issues-refresh">Refresh</button></div>
+        <div id="github-issue-list" class="code-github-list">${renderIssueItems(openIssues, "No matching issues.")}</div></div>
+    </div>
+    <div class="code-github-form"><strong>Edit issue</strong>
+      <input id="github-edit-issue-number" type="number" min="1" placeholder="Issue number">
+      <input id="github-edit-issue-title" placeholder="New title">
+      <textarea id="github-edit-issue-body" rows="2" placeholder="Replace description"></textarea>
+      <input id="github-edit-issue-labels" placeholder="Replace labels (comma-separated)">
+      <input id="github-edit-issue-assignees" placeholder="Replace assignees (usernames, comma-separated)">
+      <input id="github-edit-issue-milestone" type="number" min="1" placeholder="Milestone number">
+      <select id="github-edit-issue-state"><option value="">Keep current state</option><option value="open">Open</option><option value="closed">Close</option></select>
+      <button type="button" class="small-action" data-action="github-issue-update">Save issue changes</button>
     </div>
     <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" ${unreadNotificationsOnly ? "checked" : ""}> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
     <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
@@ -97,9 +121,14 @@ function renderNotifications(): string {
   const visible = notifications.filter((item) => !unreadNotificationsOnly || item.unread);
   return visible.length ? visible.map((item) => `<article class="code-github-item"><a href="${escapeHtml(item.repository.html_url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(item.subject.title)}</strong></a><small>${escapeHtml(item.repository.full_name)} · ${escapeHtml(item.subject.type)} · ${escapeHtml(item.reason)} · ${escapeHtml(item.updated_at)}</small><button type="button" class="small-action" data-action="github-notification-read" data-thread-id="${escapeHtml(item.id)}" ${item.unread ? "" : "disabled"}>Mark read</button></article>`).join("") : `<small class="code-git-hint">No notifications to show. Refresh after connecting.</small>`;
 }
-function rootCheckboxPlaceholder(_item: GitHubNotification): boolean { return false; }
 function renderReviewThreads(): string {
   return reviewThreads.length ? reviewThreads.map((thread) => `<article class="code-github-item"><strong>${escapeHtml(thread.path)}${thread.line ? ":" + thread.line : ""} · ${thread.isResolved ? "Resolved" : "Unresolved"}</strong>${thread.comments.nodes.map((comment) => `<p><b>${escapeHtml(comment.author?.login ?? "Unknown")}</b>: ${escapeHtml(comment.body)}</p>`).join("")}${thread.isResolved ? "" : `<button type="button" class="small-action" data-action="github-thread-resolve" data-thread-id="${escapeHtml(thread.id)}">Resolve thread</button>`}</article>`).join("") : `<small class="code-git-hint">Load a pull request to inspect inline review threads.</small>`;
+}
+
+function renderIssueItems(items: RemoteIssue[], empty: string): string {
+  const query = issueFilterText.trim().toLowerCase();
+  const visible = items.filter((item) => !query || [item.title, item.user?.login ?? "", ...(item.labels ?? []).map((label) => label.name), ...(item.assignees ?? []).map((person) => person.login)].join(" ").toLowerCase().includes(query));
+  return visible.length ? visible.slice(0, 50).map((item) => '<article class="code-github-item"><a href="' + escapeHtml(item.html_url) + '" target="_blank" rel="noopener noreferrer"><strong>#' + item.number + ' · ' + escapeHtml(item.title) + '</strong></a><small>' + escapeHtml(item.state) + ' · ' + escapeHtml(item.user?.login ?? "") + ' · Labels: ' + escapeHtml((item.labels ?? []).map((label) => label.name).join(", ") || "none") + ' · Assignees: ' + escapeHtml((item.assignees ?? []).map((person) => person.login).join(", ") || "none") + (item.milestone ? ' · Milestone: ' + escapeHtml(item.milestone.title) : "") + '</small></article>').join("") : '<small class="code-git-hint">' + escapeHtml(empty) + '</small>';
 }
 
 function renderItems(items: RemoteItem[], empty: string): string {
@@ -193,17 +222,26 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     openPullRequests = [];
     openIssues = [];
     discussionComments = [];
+    notifications = [];
+    reviewThreads = [];
+    issueLabels = [];
+    issueMilestones = [];
+    openIssues = [];
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
   root.querySelector<HTMLButtonElement>('[data-action="github-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
-    const [prs, issues] = await Promise.all([
+    const [prs, issues, labels, milestones] = await Promise.all([
       api<RemoteItem[]>(`/repos/${slug}/pulls?state=open&per_page=20`),
-      api<RemoteItem[]>(`/repos/${slug}/issues?state=open&per_page=20`),
+      api<RemoteIssue[]>(`/repos/${slug}/issues?state=${issueFilterState}&per_page=100`),
+      api<RepoLabel[]>(`/repos/${slug}/labels?per_page=100`),
+      api<RepoMilestone[]>(`/repos/${slug}/milestones?state=open&per_page=100`),
     ]);
     openPullRequests = prs;
-    openIssues = issues.filter((item) => !("pull_request" in (item as object)));
+    openIssues = issues.filter((item) => !(item as RemoteIssue & { pull_request?: unknown }).pull_request);
+    issueLabels = labels;
+    issueMilestones = milestones;
     statusMessage = `Loaded ${openPullRequests.length} pull request(s) and ${openIssues.length} issue(s) from ${slug}.`;
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-branch"]')?.addEventListener("click", () => void withBusy(render, async () => {
@@ -227,12 +265,47 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const pr = await api<RemoteItem>(`/repos/${slug}/pulls`, { method: "POST", body: JSON.stringify({ title, head, base, body }) });
     statusMessage = "Created pull request #" + pr.number + ".";
   }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-issues-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    issueFilterState = (root.querySelector<HTMLSelectElement>("#github-issue-state")?.value || "open") as "open" | "closed" | "all";
+    issueFilterText = root.querySelector<HTMLInputElement>("#github-issue-filter")?.value ?? "";
+    const items = await api<RemoteIssue[]>("/repos/" + repoPath() + "/issues?state=" + issueFilterState + "&per_page=100");
+    openIssues = items.filter((item) => !(item as RemoteIssue & { pull_request?: unknown }).pull_request);
+    statusMessage = "Loaded " + openIssues.length + " issue(s).";
+  }));
+  root.querySelector<HTMLSelectElement>("#github-issue-state")?.addEventListener("change", (event) => { issueFilterState = (event.currentTarget as HTMLSelectElement).value as "open" | "closed" | "all"; });
+  root.querySelector<HTMLInputElement>("#github-issue-filter")?.addEventListener("input", (event) => { issueFilterText = (event.currentTarget as HTMLInputElement).value; const list = root.querySelector<HTMLDivElement>("#github-issue-list"); if (list) list.innerHTML = renderIssueItems(openIssues, "No matching issues."); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-issue-update"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(root.querySelector<HTMLInputElement>("#github-edit-issue-number")?.value);
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid issue number.");
+    const payload: Record<string, unknown> = {};
+    const title = root.querySelector<HTMLInputElement>("#github-edit-issue-title")?.value.trim();
+    const body = root.querySelector<HTMLTextAreaElement>("#github-edit-issue-body")?.value;
+    const labels = root.querySelector<HTMLInputElement>("#github-edit-issue-labels")?.value;
+    const assignees = root.querySelector<HTMLInputElement>("#github-edit-issue-assignees")?.value;
+    const milestone = root.querySelector<HTMLInputElement>("#github-edit-issue-milestone")?.value;
+    const state = root.querySelector<HTMLSelectElement>("#github-edit-issue-state")?.value;
+    if (title) payload.title = title; if (body) payload.body = body;
+    if (labels?.trim()) payload.labels = labels.trim() === "-" ? [] : labels.split(",").map((v) => v.trim()).filter(Boolean);
+    if (assignees?.trim()) payload.assignees = assignees.trim() === "-" ? [] : assignees.split(",").map((v) => v.trim().replace(/^@/, "")).filter(Boolean);
+    if (milestone) payload.milestone = Number(milestone); if (state) payload.state = state;
+    if (!Object.keys(payload).length) throw new Error("Enter at least one field to update.");
+    await api("/repos/" + repoPath() + "/issues/" + number, { method: "PATCH", body: JSON.stringify(payload) });
+    statusMessage = "Updated issue #" + number + ".";
+  }));
   root.querySelector<HTMLButtonElement>('[data-action="github-issue"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const title = root.querySelector<HTMLInputElement>("#github-issue-title")?.value.trim() ?? "";
     const body = root.querySelector<HTMLTextAreaElement>("#github-issue-body")?.value ?? "";
     if (!title) throw new Error("Issue title is required.");
-    const issue = await api<RemoteItem>(`/repos/${slug}/issues`, { method: "POST", body: JSON.stringify({ title, body }) });
+    const labels = (root.querySelector<HTMLInputElement>("#github-issue-labels")?.value ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+    const assignees = (root.querySelector<HTMLInputElement>("#github-issue-assignees")?.value ?? "").split(",").map((value) => value.trim().replace(/^@/, "")).filter(Boolean);
+    const milestone = root.querySelector<HTMLInputElement>("#github-issue-milestone")?.value ?? "";
+    const payload: Record<string, unknown> = { title, body };
+    if (labels.length) payload.labels = labels;
+    if (assignees.length) payload.assignees = assignees;
+    if (milestone) payload.milestone = Number(milestone);
+    const issue = await api<RemoteIssue>(`/repos/${slug}/issues`, { method: "POST", body: JSON.stringify(payload) });
+    openIssues = [issue, ...openIssues];
     statusMessage = "Created issue #" + issue.number + ".";
   }));
 }
@@ -289,7 +362,7 @@ export async function markGitHubNotificationRead(threadId: string): Promise<void
 
 /** Read inline review threads through GitHub GraphQL. */
 export async function listGitHubReviewThreads(slug: string, number: number): Promise<GitHubReviewThread[]> {
-  if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
   const [owner, name] = slug.split("/");
   const query = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved path line comments(first:20){nodes{databaseId body createdAt author{login}}}}}}}}`;
   const response = await fetch("https://api.github.com/graphql", { method: "POST", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables: { owner, name, number } }) });
