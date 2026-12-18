@@ -1678,9 +1678,10 @@ async function refreshStorageBatteryDiagnostics(): Promise<void> {
     hardwareHealthHistory = appendHardwareHealthSample(hardwareHealthHistory, storageBatterySnapshot);
     const currentSample = hardwareHealthHistory[hardwareHealthHistory.length - 1];
     hardwareHealthAlertsNow = currentSample ? hardwareHealthAlerts(previousSample, currentSample) : [];
+    let historySaved = true;
     try { window.localStorage.setItem("astral-hardware-health-history-v1", JSON.stringify(hardwareHealthHistory)); }
-    catch { storageBatteryMessage = "Diagnostics completed, but local storage could not save the history."; }
-    if (!storageBatteryMessage.includes("could not save")) storageBatteryMessage = "Read-only diagnostics completed. No disk tests, writes or repairs were performed.";
+    catch { historySaved = false; }
+    storageBatteryMessage = historySaved ? "Read-only diagnostics completed. History saved locally; no disk tests, writes or repairs were performed." : "Diagnostics completed, but local storage could not save the history."
   } catch (error) {
     storageBatteryMessage = error instanceof Error ? error.message : "Could not read battery and SMART information.";
   } finally {
