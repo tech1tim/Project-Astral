@@ -452,3 +452,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Stage 100: storage and battery health */
 .storage-battery-panel>.secondary-button{margin:10px 0 14px}.storage-battery-panel .settings-section-heading{margin-top:18px}.storage-battery-panel .hardware-health-row{grid-template-columns:minmax(0,1fr) auto}
 @media(max-width:640px){.storage-battery-panel .hardware-health-row{grid-template-columns:minmax(0,1fr) auto}}
+
+/* Stage 101: local hardware health history */
+.hardware-history-panel .dependency-audit-actions{margin:12px 0}.hardware-alert{border:1px solid rgba(239,112,112,.45);border-radius:10px;padding:10px 14px;margin:12px 0;background:rgba(239,112,112,.07)}.hardware-alert p{margin:4px 0;color:var(--text);font-size:12px;line-height:1.5}
+.hardware-history-panel .dependency-table-wrap{margin-top:10px}.hardware-history-panel .dependency-table{min-width:640px}
