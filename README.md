@@ -1344,3 +1344,10 @@ The workflow also uploads a lexical inventory of `unsafe` token candidates from 
 The Tauri startup function now returns its startup error to the executable entry point, which prints a concise diagnostic and exits with a failure status instead of panicking through `expect`.
 
 The Rust quality workflow does not replace RustSec dependency auditing, CodeQL, platform-specific builds, manual review, or testing installed desktop packages.
+
+
+## Native system monitor reliability (Stage 95)
+
+The Tauri system monitor now has unit tests for process-termination PID safeguards, CPU/memory process ranking, and the 40-process display limit. Process ranking uses a total floating-point ordering so unusual CPU readings cannot make the comparator depend on partial comparisons.
+
+The process termination command now reports an explicit error if the operating system refuses to terminate a process instead of returning `false` as if the request completed normally. PID 0 and the application's own PID remain protected. Process termination still requires the user-facing confirmation flow and may fail because of operating-system permissions or process races.
