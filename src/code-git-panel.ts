@@ -21,7 +21,7 @@ export function renderCodeGitPanel(): string {
     <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
     <div class="code-git-branch-tools">
       <strong>Local branch management</strong>
-      <div class="code-git-branch-create"><input id="git-new-branch" placeholder="New branch name" value="${esc(state.branchName)}"><button class="small-action" data-action="git-branch-create" ${!state.selected || state.busy ? "disabled" : ""}>Create branch</button><button class="small-action" data-action="git-branch-delete" ${!state.selected || state.busy || !state.current ? "disabled" : ""}>Delete current</button></div>
+      <div class="code-git-branch-create"><input id="git-new-branch" placeholder="New branch name" value="${esc(state.branchName)}"><button class="small-action" data-action="git-branch-create" ${!state.selected || state.busy ? "disabled" : ""}>Create branch</button><button class="small-action" data-action="git-branch-delete" ${!state.selected || state.busy || !state.current ? "disabled" : ""}>Delete selected branch</button></div>
     </div>
     <div class="code-git-sync">
       <div class="code-git-heading"><div><strong>Remote synchronization</strong><small>Fetch · Pull · Push</small></div><span class="code-git-hint">${state.remoteBranches.length} remote branch(es)</span></div>
@@ -173,10 +173,12 @@ async function createBranch(render: () => void): Promise<void> {
   finally { state.busy = false; await refresh(render); }
 }
 async function deleteBranch(render: () => void): Promise<void> {
-  if (!state.selected || !state.current) return;
-  if (!window.confirm("Delete local branch '" + state.current + "'? This cannot be undone.")) return;
+  const select = document.querySelector<HTMLSelectElement>("#git-branch-select");
+  const target = select?.value ?? "";
+  if (!state.selected || !target || target === state.current) { state.status = "Select a different local branch before deleting it."; render(); return; }
+  if (!window.confirm("Delete local branch '" + target + "'? This cannot be undone.")) return;
   state.busy = true; render();
-  try { const old = state.current; await deleteLocalBranch(state.selected, old); state.status = "Deleted local branch " + old + "."; }
+  try { await deleteLocalBranch(state.selected, target); state.status = "Deleted local branch " + target + "."; }
   catch (error) { state.status = error instanceof Error ? error.message : "Could not delete branch."; }
   finally { state.busy = false; await refresh(render); }
 }
