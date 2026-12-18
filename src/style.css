@@ -348,3 +348,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .code-github-roadmap-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(110px,1fr);gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
 .code-github-roadmap-item small{color:var(--subtext)}
 @media(max-width:640px){.code-github-roadmap-item{grid-template-columns:1fr;gap:5px}.code-github-project-table table{min-width:540px}}
+
+.code-github-project-progress{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.code-github-project-progress>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:12px}
+.code-github-project-progress-track{height:8px;border-radius:99px;overflow:hidden;background:var(--line)}
+.code-github-project-progress-track i{display:block;height:100%;border-radius:99px;background:var(--accent)}
