@@ -6,6 +6,7 @@ import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode 
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
 import { createSystemDiagnosticReport, systemDiagnosticReportJson, systemDiagnosticReportMarkdown } from "./system-diagnostics";
 import { appendNetworkProbeHistory, networkProbeHistoryCsv, probeNetworkEndpoint, readNetworkProbeHistory, type NetworkProbeResult, type NetworkProbeHistoryEntry } from "./network-diagnostics";
+import { networkLatencySparklinePoints, normaliseNetworkMonitorInterval, summarizeNetworkHistory, type NetworkMonitorIntervalSeconds } from "./network-monitoring";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -105,6 +106,9 @@ let networkProbeResult: NetworkProbeResult | null = null;
 let networkProbeBusy = false;
 let networkProbeMessage = "Enter an endpoint you trust and run a one-time HTTP check.";
 let networkProbeHistory: NetworkProbeHistoryEntry[] = readNetworkProbeHistory(readLocalSetting("astral-network-probe-history-v1", ""));
+let networkSamplingEnabled = readLocalSetting("astral-network-live-sampling", "false") === "true";
+let networkSamplingInterval: NetworkMonitorIntervalSeconds = normaliseNetworkMonitorInterval(readLocalSetting("astral-network-sampling-interval", "30"));
+let networkSamplingTimer: number | null = null;
 let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
 let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
@@ -1506,6 +1510,23 @@ function renderSettings(): string {
     </section>
 `;
 }
+function syncNetworkSampling(): void {
+  const shouldRun = activeSection === "monitor" && networkSamplingEnabled && document.visibilityState === "visible" && !securityLocked;
+  if (!shouldRun && networkSamplingTimer !== null) { window.clearInterval(networkSamplingTimer); networkSamplingTimer = null; }
+  if (shouldRun && networkSamplingTimer === null) {
+    networkSamplingTimer = window.setInterval(() => {
+      if (activeSection === "monitor" && document.visibilityState === "visible" && !securityLocked && !systemBusy && !networkProbeBusy) void runNetworkEndpointProbe(true);
+    }, networkSamplingInterval * 1000);
+  }
+}
+function setNetworkSamplingEnabled(enabled: boolean): void {
+  networkSamplingEnabled = enabled;
+  try { window.localStorage.setItem("astral-network-live-sampling", String(enabled)); } catch { /* Session-only setting when storage is unavailable. */ }
+  syncNetworkSampling();
+  if (enabled && activeSection === "monitor" && document.visibilityState === "visible") void runNetworkEndpointProbe(true);
+  else render();
+}
+
 function syncMonitorSampling(): void {
   const shouldRun = activeSection === "monitor" && monitorSamplingEnabled;
   if (!shouldRun && monitorSamplingTimer !== null) {
@@ -1618,9 +1639,12 @@ function renderSystemDiagnosticsCenter(): string {
 function renderNetworkDiagnosticsPanel(): string {
   const snap = systemSnapshot;
   const recent = networkProbeHistory.slice(-6).reverse();
+  const analytics = summarizeNetworkHistory(networkProbeHistory);
+  const latencyPoints = networkLatencySparklinePoints(networkProbeHistory.slice(-30).map(item => item.status === "unknown" ? null : item.elapsedMs));
+  const metric = (label: string, value: string) => '<div><span>' + label + '</span><strong>' + value + '</strong></div>';
   const statusLabel = networkProbeResult ? networkProbeResult.status.toUpperCase() : "NOT TESTED";
   const historyRows = recent.map(item => '<div class="network-history-row"><span class="network-status network-status-' + item.status + '">' + item.status.toUpperCase() + '</span><span class="network-history-url">' + escapeHtml(item.url) + '</span><strong>' + (item.elapsedMs === null ? "—" : item.elapsedMs + " ms") + '</strong><small>' + escapeHtml(new Date(item.checkedAt).toLocaleString()) + '</small></div>').join("");
-  return '<section class="settings-section network-diagnostics-panel"><div class="settings-section-heading"><div><h2>Advanced Network Diagnostics</h2><p>Browser-reported link quality plus an optional, manually triggered HTTP endpoint check.</p></div><button class="secondary-button" data-action="export-network-history" ' + (networkProbeHistory.length ? "" : "disabled") + '>Export CSV</button></div><div class="network-snapshot-grid"><div><span>Connection</span><strong>' + (snap ? snap.online ? "Online" : "Offline" : "Not scanned") + '</strong></div><div><span>Connection type</span><strong>' + escapeHtml(snap?.effectiveConnection ?? "Not exposed") + '</strong></div><div><span>Browser RTT hint</span><strong>' + (snap?.effectiveRttMs == null ? "Not exposed" : snap.effectiveRttMs + " ms") + '</strong></div><div><span>Estimated downlink</span><strong>' + (snap?.downlinkMbps == null ? "Not exposed" : snap.downlinkMbps.toFixed(1) + " Mbps") + '</strong></div></div><label class="network-endpoint-label" for="network-probe-endpoint">Endpoint URL</label><div class="network-probe-controls"><input id="network-probe-endpoint" type="url" maxlength="2048" value="' + escapeHtml(networkProbeEndpoint) + '" placeholder="https://example.com/health" autocomplete="url" /><button class="primary-button" data-action="run-network-probe" ' + (networkProbeBusy ? "disabled" : "") + '>' + (networkProbeBusy ? "Checking…" : "Run HTTP check") + '</button></div><p class="monitor-note">' + escapeHtml(networkProbeMessage) + '</p>' + (networkProbeResult ? '<div class="network-probe-result"><span class="network-status network-status-' + networkProbeResult.status + '">' + statusLabel + '</span><strong>' + (networkProbeResult.elapsedMs === null ? "No timing" : networkProbeResult.elapsedMs + " ms") + '</strong><span>' + escapeHtml(networkProbeResult.detail) + '</span></div>' : "") + '<div class="network-history-list">' + (historyRows || '<p class="monitor-note">No endpoint checks recorded yet.</p>') + '</div></section>';
+  return '<section class="settings-section network-diagnostics-panel"><div class="settings-section-heading"><div><h2>Advanced Network Diagnostics</h2><p>Browser-reported link quality plus manual and opt-in scheduled HTTP endpoint checks.</p></div><button class="secondary-button" data-action="export-network-history" ' + (networkProbeHistory.length ? "" : "disabled") + '>Export CSV</button></div><div class="network-snapshot-grid"><div><span>Connection</span><strong>' + (snap ? snap.online ? "Online" : "Offline" : "Not scanned") + '</strong></div><div><span>Connection type</span><strong>' + escapeHtml(snap?.effectiveConnection ?? "Not exposed") + '</strong></div><div><span>Browser RTT hint</span><strong>' + (snap?.effectiveRttMs == null ? "Not exposed" : snap.effectiveRttMs + " ms") + '</strong></div><div><span>Estimated downlink</span><strong>' + (snap?.downlinkMbps == null ? "Not exposed" : snap.downlinkMbps.toFixed(1) + " Mbps") + '</strong></div></div><label class="network-endpoint-label" for="network-probe-endpoint">Endpoint URL</label><div class="network-probe-controls"><input id="network-probe-endpoint" type="url" maxlength="2048" value="' + escapeHtml(networkProbeEndpoint) + '" placeholder="https://example.com/health" autocomplete="url" /><button class="primary-button" data-action="run-network-probe" ' + (networkProbeBusy ? "disabled" : "") + '>' + (networkProbeBusy ? "Checking…" : "Run HTTP check") + '</button></div><p class="monitor-note">' + escapeHtml(networkProbeMessage) + '</p>' + (networkProbeResult ? '<div class="network-probe-result"><span class="network-status network-status-' + networkProbeResult.status + '">' + statusLabel + '</span><strong>' + (networkProbeResult.elapsedMs === null ? "No timing" : networkProbeResult.elapsedMs + " ms") + '</strong><span>' + escapeHtml(networkProbeResult.detail) + '</span></div>' : "") + '<div class="network-monitor-controls"><div><strong>Live network monitoring</strong><small>Opt-in endpoint checks while this page is open and visible. Pauses when you leave System Monitor.</small></div><label class="performance-sampling-interval">Interval <select data-network-monitor-interval aria-label="Network monitoring interval"><option value="10" ' + (networkSamplingInterval === 10 ? "selected" : "") + '>10 seconds</option><option value="30" ' + (networkSamplingInterval === 30 ? "selected" : "") + '>30 seconds</option><option value="60" ' + (networkSamplingInterval === 60 ? "selected" : "") + '>60 seconds</option></select></label><button class="secondary-button" data-action="toggle-network-sampling">' + (networkSamplingEnabled ? "Stop monitoring" : "Start monitoring") + '</button></div><div class="network-analytics-grid">' + metric("Success rate", analytics.successRatePercent === null ? "—" : analytics.successRatePercent.toFixed(1) + "%") + metric("Average latency", analytics.averageLatencyMs === null ? "—" : Math.round(analytics.averageLatencyMs) + " ms") + metric("Median / p95", analytics.medianLatencyMs === null ? "—" : Math.round(analytics.medianLatencyMs) + " / " + Math.round(analytics.p95LatencyMs ?? 0) + " ms") + metric("Jitter", analytics.jitterMs === null ? "—" : Math.round(analytics.jitterMs) + " ms") + metric("Consecutive failures", String(analytics.consecutiveFailures)) + metric("Unknown results", String(analytics.unknown)) + '</div>' + (latencyPoints ? '<div class="network-latency-chart"><div class="performance-chart-heading"><span>Endpoint response-time trend</span><strong>' + (analytics.latestLatencyMs === null ? "—" : analytics.latestLatencyMs + " ms") + '</strong></div><svg viewBox="0 0 320 64" role="img" aria-label="Endpoint response-time trend"><polyline points="' + latencyPoints + '" /></svg></div>' : '<p class="monitor-note">Run at least two timed endpoint checks to build a latency trend.</p>') + '<p class="monitor-note">' + analytics.samples + " samples · " + analytics.successful + " successful · " + analytics.failed + " failed · inconclusive results are excluded from the success-rate denominator." + '</p><div class="network-history-list">' + (historyRows || '<p class="monitor-note">No endpoint checks recorded yet.</p>') + '</div></section>';
 }
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
@@ -1727,16 +1751,16 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
 }
-async function runNetworkEndpointProbe(): Promise<void> {
-  if (networkProbeBusy) return;
+async function runNetworkEndpointProbe(automatic = false): Promise<void> {
+  if (networkProbeBusy || automatic && (activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy)) return;
   networkProbeEndpoint = app?.querySelector<HTMLInputElement>("#network-probe-endpoint")?.value ?? networkProbeEndpoint;
   networkProbeBusy = true;
-  networkProbeMessage = "Sending one HTTP HEAD request to the endpoint you entered…";
+  networkProbeMessage = automatic ? "Running scheduled HTTP endpoint check…" : "Sending one HTTP HEAD request to the endpoint you entered…";
   render();
   try {
     networkProbeResult = await probeNetworkEndpoint(networkProbeEndpoint);
     networkProbeHistory = appendNetworkProbeHistory(networkProbeHistory, networkProbeResult);
-    networkProbeMessage = networkProbeResult.detail + " · This is a single request, not a continuous monitor.";
+    networkProbeMessage = networkProbeResult.detail + (automatic ? " · Scheduled by your opt-in monitor." : " · One manual request completed.");
     try { window.localStorage.setItem("astral-network-probe-history-v1", JSON.stringify(networkProbeHistory)); window.localStorage.setItem("astral-network-probe-endpoint", networkProbeEndpoint); }
     catch { networkProbeMessage += " History could not be saved; it remains available for this session."; }
   } catch (error) { networkProbeResult = null; networkProbeMessage = error instanceof Error ? error.message : "Could not validate endpoint."; }
@@ -1849,6 +1873,7 @@ function renderPage(): string {
 function render(): void {
   if (securityLocked && securityProfile) { renderSecurityLock(); return; }
   syncMonitorSampling();
+  syncNetworkSampling();
   if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.performance = performanceProfile;
@@ -1936,7 +1961,14 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="scan-storage-battery"]')?.addEventListener("click", () => void refreshStorageBatteryDiagnostics());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
     app!.querySelector<HTMLButtonElement>('[data-action="run-network-probe"]')?.addEventListener("click", () => void runNetworkEndpointProbe());
-    app!.querySelector<HTMLInputElement>("#network-probe-endpoint")?.addEventListener("input", event => { networkProbeEndpoint = (event.currentTarget as HTMLInputElement).value; });
+    app!.querySelector<HTMLInputElement>("#network-probe-endpoint")?.addEventListener("input", event => { networkProbeEndpoint = (event.currentTarget as HTMLInputElement).value; try { window.localStorage.setItem("astral-network-probe-endpoint", networkProbeEndpoint); } catch { /* Session-only endpoint when storage is unavailable. */ } });
+    app!.querySelector<HTMLButtonElement>('[data-action="toggle-network-sampling"]')?.addEventListener("click", () => setNetworkSamplingEnabled(!networkSamplingEnabled));
+    app!.querySelector<HTMLSelectElement>("[data-network-monitor-interval]")?.addEventListener("change", event => {
+      networkSamplingInterval = normaliseNetworkMonitorInterval((event.currentTarget as HTMLSelectElement).value);
+      try { window.localStorage.setItem("astral-network-sampling-interval", String(networkSamplingInterval)); } catch { /* Session-only interval when storage is unavailable. */ }
+      if (networkSamplingTimer !== null) { window.clearInterval(networkSamplingTimer); networkSamplingTimer = null; }
+      syncNetworkSampling();
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="export-network-history"]')?.addEventListener("click", () => {
       const blob = new Blob([networkProbeHistoryCsv(networkProbeHistory)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-network-history.csv"; link.click(); URL.revokeObjectURL(url);
@@ -2277,7 +2309,7 @@ document.addEventListener("pointerdown", resetSecurityIdleTimer, { passive: true
 document.addEventListener("keydown", resetSecurityIdleTimer);
 document.addEventListener("input", resetSecurityIdleTimer);
 document.addEventListener("touchstart", resetSecurityIdleTimer, { passive: true });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resetSecurityIdleTimer(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resetSecurityIdleTimer(); syncMonitorSampling(); syncNetworkSampling(); });
 void refreshMapData().then(() => { if (activeSection === "maps") resetSecurityIdleTimer();
 render(); });
 render();
