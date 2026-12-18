@@ -177,3 +177,12 @@ The recurrence analysis is computed locally from retained root-cause findings, c
 A repeated dependency/impact signature is only a candidate pattern. It does not prove that the named upstream service caused every event. When no directional root-cause candidate exists, the report groups by affected-service signature and explicitly avoids naming a common cause. Incident recurrence counts distinct incident records; repeated checks recorded within one incident are not counted as separate incidents. Trend labels compare counts in the two halves of the selected window and can be unstable with small samples. Risk bands are heuristic categories, not calibrated probabilities, ML predictions, an SLA or a guarantee of future behaviour. Missing, sparse, CORS-blocked or expired observations and disabled endpoints limit coverage.
 
 Exported Markdown may include endpoint labels, timestamps, incident counts and operational recommendations. Review it for sensitive details before sharing. No automatic action is triggered by a risk category or recurrence finding.
+
+
+## Incident prevention and change intelligence (Stage 117)
+
+Operational change records and preventive action records are entered by the operator and retained locally in browser/webview storage, capped at 100 records of each type. Records may include service names, change descriptions, incident identifiers and due dates. This feature does not upload records, call external change-management systems, deploy software, roll back releases, modify service configuration or execute remediation.
+
+The correlation engine compares only manually recorded changes marked Applied with incident opening timestamps. A match requires the change to precede the incident within the configured analysis window and to reference the same endpoint or one of its directly configured dependencies. This is a temporal association, not proof of causation. The timestamp of an incident is the time it was detected by configured checks, not necessarily when the underlying fault began. Unrecorded changes, indirect dependencies, shared infrastructure, sparse observations and incomplete incident retention reduce coverage.
+
+Preventive action status, including Completed, is an operator-entered tracking value. Astral does not independently verify that a control was implemented or that recurrence risk was reduced. Exported Markdown may expose operational details; review it before sharing. Protect access to the device because local browser/webview storage is not encrypted by this feature.

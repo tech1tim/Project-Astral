@@ -1530,3 +1530,17 @@ Stage 116 adds a local recurrence-analysis layer to System Monitor:
 - Exports a Markdown intelligence report with method and limitations.
 
 The analysis uses local RCA output, configured dependency links, endpoint histories and local incident records. Repeated probe checks within a single incident are not treated as separate incidents. A repeated dependency signature is a candidate pattern, not proof of causation. Trend labels are simple count comparisons and can be misleading with small samples. Risk bands are deterministic heuristics, not calibrated probabilities, machine-learning forecasts, service-level guarantees or exact predictions of when a failure will recur. Disabled endpoints and data outside the retained window are excluded. No additional network requests, telemetry uploads, system changes or automatic remediation are performed.
+
+
+## Incident Prevention & Change Intelligence (Stage 117)
+
+Stage 117 adds a local operational change register and preventive action tracker to System Monitor:
+
+- Manually record deployments, configuration changes, dependency updates, infrastructure changes, security changes and other operational events.
+- Capture the affected configured endpoint, event time, summary, status (planned/applied/reverted) and whether a rollback plan is recorded.
+- Compare applied changes with retained incident openings during a bounded 30-day window. The default association window is 72 hours and considers the same endpoint or a directly configured upstream dependency.
+- Review the incident/change timeline with the elapsed time and relationship type; planned and reverted changes are excluded from the association analysis.
+- Create preventive actions linked to an endpoint and/or incident, set due dates and update their status (open, in progress, completed or deferred).
+- See open, overdue and completed action counts and export the change timeline and action register to Markdown.
+
+Records are stored locally in browser/webview storage and bounded to 100 changes and 100 preventive actions. Only changes manually marked Applied are correlated. A nearby change is a temporal association, not proof of causation; the incident opening time is a detection timestamp rather than the exact start of a fault. Only direct configured dependencies are considered. Action completion is an operator-entered status and does not verify deployment or effectiveness. Astral does not deploy, roll back, change configuration, call external ticketing APIs or perform remediation. Review exported reports for sensitive operational details before sharing.
