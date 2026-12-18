@@ -175,7 +175,10 @@ fn read_battery() -> BatteryHealth {
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output();
     let Ok(output) = output else {
-        return unknown_battery("Windows CIM", "Could not query Windows battery information.");
+        return unknown_battery(
+            "Windows CIM",
+            "Could not query Windows battery information.",
+        );
     };
     let text = String::from_utf8_lossy(&output.stdout);
     if text.contains("PRESENT=0") {
