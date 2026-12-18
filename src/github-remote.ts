@@ -20,7 +20,8 @@ let discussionComments: Array<{ id: number; body: string; user?: { login?: strin
 type GitHubNotification = { id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string; url?: string }; repository: { full_name: string; html_url: string } };
 type GitHubReviewThread = { id: string; isResolved: boolean; path: string; line?: number | null; comments: { nodes: Array<{ databaseId: number; body: string; author?: { login?: string }; createdAt: string }> } };
 let notifications: GitHubNotification[] = [];
-let reviewThreads: GitHubReviewThread[] = [];\nlet unreadNotificationsOnly = true;
+let reviewThreads: GitHubReviewThread[] = [];
+let unreadNotificationsOnly = true;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -361,7 +362,7 @@ export async function markGitHubNotificationRead(threadId: string): Promise<void
 
 /** Read inline review threads through GitHub GraphQL. */
 export async function listGitHubReviewThreads(slug: string, number: number): Promise<GitHubReviewThread[]> {
-  if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
   const [owner, name] = slug.split("/");
   const query = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved path line comments(first:20){nodes{databaseId body createdAt author{login}}}}}}}}`;
   const response = await fetch("https://api.github.com/graphql", { method: "POST", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables: { owner, name, number } }) });
