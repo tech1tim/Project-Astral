@@ -56,7 +56,18 @@ export interface NativeBatteryHealth {
   source: string;
   detail: string;
 }
-export interface NativeSmartDeviceHealth { device: string; status: string; detail: string; }
+export interface NativeSmartDeviceHealth {
+  device: string;
+  status: string;
+  detail: string;
+  temperature_celsius: number | null;
+  power_on_hours: number | null;
+  percentage_used: number | null;
+  available_spare_percent: number | null;
+  reallocated_sectors: number | null;
+  ssd_life_remaining_percent: number | null;
+  data_units_written: number | null;
+}
 export interface NativeStorageBatterySnapshot {
   battery: NativeBatteryHealth;
   smart_devices: NativeSmartDeviceHealth[];
