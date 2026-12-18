@@ -205,7 +205,7 @@ async function runMerge(root: HTMLElement, render: () => void): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Merge failed.";
     const details = error && typeof error === "object" && "data" in error ? String((error as { data?: unknown }).data ?? "") : "";
-    state.mergePreview = details ? message + "\\nConflicting paths: " + details : message;
+    state.mergePreview = details ? message + "\nConflicting paths: " + details : message;
     state.status = "Merge stopped safely. No conflict files were written.";
   } finally { state.busy = false; await refresh(render); }
 }
