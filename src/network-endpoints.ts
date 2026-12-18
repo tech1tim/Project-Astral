@@ -64,9 +64,9 @@ export function readNetworkEndpointHistories(raw: string | null | undefined, end
 export function networkFleetStatus(endpoints: NetworkEndpoint[], histories: NetworkEndpointHistories): "empty" | "healthy" | "attention" | "unknown" {
   const enabled = endpoints.filter(item => item.enabled);
   if (!enabled.length) return "empty";
-  const statuses = enabled.map(item => { const history = histories[item.id] ?? []; return history[history.length - 1]?.status ?? "unknown"; });
-  if (statuses.some(status => status === "unreachable" || status === "service-error")) return "attention";
-  if (statuses.every(status => status === "reachable" || status === "slow")) return "healthy";
+  const endpointStatuses = enabled.map(item => { const history = histories[item.id] ?? []; return history[history.length - 1]?.status ?? "unknown"; });
+  if (endpointStatuses.some(status => status === "unreachable" || status === "service-error")) return "attention";
+  if (endpointStatuses.every(status => status === "reachable" || status === "slow")) return "healthy";
   return "unknown";
 }
 export function networkEndpointHistoriesJson(histories: NetworkEndpointHistories): string {
