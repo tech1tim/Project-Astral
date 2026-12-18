@@ -927,3 +927,10 @@ The Code → GitHub remote workspace supports an optional fine-grained personal 
 For repository discovery, grant the token the minimum repository metadata read access required by the repositories you want to list. For Actions run inspection, grant **Actions: read-only** access on the selected repository. Creating branches, issues and pull requests requires the corresponding repository write permissions. GitHub may also require organization approval for fine-grained tokens.
 
 This is token-based authentication, not OAuth. Tokens are not saved to localStorage, IndexedDB, files, or the repository, but they are sent directly to `api.github.com` over HTTPS for each request. Do not paste a token into a shared or untrusted device. Disconnect to clear the in-memory token. Repository and Actions discovery are on-demand; this does not yet provide background notifications, comments/discussions, repository creation, or a hosted OAuth callback service.
+
+
+## Pull request collaboration (Stage 60)
+
+The GitHub remote workspace now includes a pull request discussion and review area. Enter a pull request number to load up to 100 top-level conversation comments, post a new conversation comment, or submit a review using GitHub's `COMMENT`, `APPROVE`, or `REQUEST_CHANGES` actions. Loaded comments are rendered as text content rather than interpreted HTML. The panel refreshes its discussion after posting a comment.
+
+The connected fine-grained token needs **Pull requests: read and write** for review submission and **Issues: read and write** for pull request conversation comments (GitHub represents PR conversation comments through the Issues API). Use the narrowest repository access possible. GitHub permissions and branch/repository protection rules remain authoritative; Astral does not bypass required reviews or restrictions. Inline diff comments, review-thread resolution, and notification subscriptions are not included in this stage.

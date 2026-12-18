@@ -9,6 +9,7 @@ let busy = false;
 let repository = "";
 let openPullRequests: RemoteItem[] = [];
 let openIssues: RemoteItem[] = [];
+let discussionComments: Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }> = [];
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -77,8 +78,13 @@ export function renderGitHubRemotePanel(): string {
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
       <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
     </div>
+    <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list">${renderDiscussionComments()}</div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
+}
+
+function renderDiscussionComments(): string {
+  return discussionComments.length ? discussionComments.map((comment) => `<article class="code-github-item"><strong>${escapeHtml(comment.user?.login ?? "Unknown")} · ${escapeHtml(comment.created_at ?? "")}</strong><p>${escapeHtml(comment.body)}</p></article>`).join("") : `<small class="code-git-hint">Load a pull request to view its conversation.</small>`;
 }
 
 function renderItems(items: RemoteItem[], empty: string): string {
@@ -105,6 +111,25 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
   }));
 
+
+  const getDiscussionNumber = () => Number(root.querySelector<HTMLInputElement>("#github-discussion-number")?.value);
+  root.querySelector<HTMLButtonElement>('[data-action="github-discussion-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = getDiscussionNumber();
+    discussionComments = await fetchPullRequestConversation(repoPath(), number);
+    statusMessage = "Loaded " + discussionComments.length + " comments for PR #" + number + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-comment-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const body = root.querySelector<HTMLTextAreaElement>("#github-comment-body")?.value ?? "";
+    await postPullRequestComment(repoPath(), getDiscussionNumber(), body);
+    discussionComments = await fetchPullRequestConversation(repoPath(), getDiscussionNumber());
+    statusMessage = "Comment posted to PR #" + getDiscussionNumber() + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-review-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const event = root.querySelector<HTMLSelectElement>("#github-review-event")?.value as "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
+    const body = root.querySelector<HTMLTextAreaElement>("#github-review-body")?.value ?? "";
+    await submitPullRequestReview(repoPath(), getDiscussionNumber(), event, body);
+    statusMessage = "Review submitted for PR #" + getDiscussionNumber() + ".";
+  }));
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
@@ -126,6 +151,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     authenticatedUser = null;
     openPullRequests = [];
     openIssues = [];
+    discussionComments = [];
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
@@ -187,4 +213,23 @@ export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
   const result = await api<{ workflow_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }> }>("/repos/" + slug + "/actions/runs?per_page=20");
   return result.workflow_runs ?? [];
+}
+
+/** Fetch top-level conversation comments for a pull request. */
+export async function fetchPullRequestConversation(slug: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  return api<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>>("/repos/" + slug + "/issues/" + number + "/comments?per_page=100");
+}
+
+/** Post a top-level conversation comment on a pull request. */
+export async function postPullRequestComment(slug: string, number: number, body: string): Promise<void> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1 || !body.trim()) throw new Error("A valid repository, pull request number and comment are required.");
+  await api("/repos/" + slug + "/issues/" + number + "/comments", { method: "POST", body: JSON.stringify({ body: body.trim() }) });
+}
+
+/** Submit a pull request review. GitHub enforces the token's repository permissions. */
+export async function submitPullRequestReview(slug: string, number: number, event: "COMMENT" | "APPROVE" | "REQUEST_CHANGES", body = ""): Promise<void> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  if (event !== "APPROVE" && !body.trim()) throw new Error("A review body is required for comments and change requests.");
+  await api("/repos/" + slug + "/pulls/" + number + "/reviews", { method: "POST", body: JSON.stringify({ event, body: body.trim() }) });
 }
