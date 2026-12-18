@@ -66,6 +66,11 @@ let githubActionsSelectedWorkflow = "all";
 let githubActionsStatusFilter = "all";
 let githubActionsLogJob = 0;
 let githubActionsLogText = "";
+type GitHubActionsArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean; expires_at: string | null; archive_download_url: string; workflow_run?: { id: number } };
+type GitHubDeployment = { id: number; ref: string; sha: string; environment: string; description: string | null; created_at: string; updated_at: string; statuses_url: string; creator?: { login?: string } };
+type GitHubDeploymentStatus = { state: string; description: string | null; environment_url: string | null; log_url: string | null; created_at: string };
+let githubActionsArtifacts: GitHubActionsArtifact[] = [];
+let githubDeployments: Array<{ deployment: GitHubDeployment; latestStatus: GitHubDeploymentStatus | null }> = [];
 let projectCalendarMode: "day" | "month" | "week" | "list" = "month";
 let projectCalendarOffset = 0;
 
@@ -1000,8 +1005,8 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Loaded " + githubActionsWorkflows.length + " workflow(s) and " + githubActionsRuns.length + " recent Actions run(s).";
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-actions-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
-    await loadGitHubActionsCenter(repoPath());
-    statusMessage = "Refreshed GitHub Actions workflows and run history.";
+    await Promise.all([loadGitHubActionsCenter(repoPath()), loadGitHubDeployments(repoPath())]);
+    statusMessage = "Refreshed workflows, run history and deployment history.";
   }));
   root.querySelector<HTMLSelectElement>("#github-actions-workflow-filter")?.addEventListener("change", (event) => { githubActionsSelectedWorkflow = (event.currentTarget as HTMLSelectElement).value; render(); });
   root.querySelector<HTMLSelectElement>("#github-actions-status-filter")?.addEventListener("change", (event) => { githubActionsStatusFilter = (event.currentTarget as HTMLSelectElement).value; render(); });
@@ -1010,6 +1015,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     if (!Number.isSafeInteger(runId) || runId < 1) throw new Error("Invalid workflow run ID.");
     const result = await api<{ jobs: GitHubActionsJob[] }>("/repos/" + repoPath() + "/actions/runs/" + runId + "/jobs?per_page=100");
     githubActionsSelectedRun = runId; githubActionsJobs = result.jobs ?? []; githubActionsLogJob = 0; githubActionsLogText = "";
+    await loadGitHubActionsArtifacts(repoPath(), runId);
     statusMessage = "Loaded " + githubActionsJobs.length + " job(s) for workflow run #" + runId + ".";
   })));
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-actions-log"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
@@ -1017,6 +1023,10 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     githubActionsLogText = await fetchGitHubActionsJobLogs(repoPath(), jobId); githubActionsLogJob = jobId;
     statusMessage = "Loaded logs for job #" + jobId + ".";
   })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-deployments-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    await loadGitHubDeployments(repoPath());
+    statusMessage = "Loaded " + githubDeployments.length + " deployment record(s).";
+  }));
   root.querySelector<HTMLButtonElement>('[data-action="github-actions-log-clear"]')?.addEventListener("click", () => { githubActionsLogText = ""; githubActionsLogJob = 0; render(); });
   root.querySelector<HTMLButtonElement>('[data-action="github-actions-rerun-failed"]')?.addEventListener("click", () => {
     const runId = Number(root.querySelector<HTMLButtonElement>('[data-action="github-actions-rerun-failed"]')?.dataset.runId);
@@ -1290,6 +1300,21 @@ export async function listAccessibleGitHubRepositories(): Promise<Array<{ full_n
   return api<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>>("/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member");
 }
 
+async function loadGitHubActionsArtifacts(slug: string, runId: number): Promise<void> {
+  if (!Number.isSafeInteger(runId) || runId < 1) throw new Error("Select a valid workflow run first.");
+  const result = await api<{ artifacts: GitHubActionsArtifact[] }>("/repos/" + slug + "/actions/runs/" + runId + "/artifacts?per_page=100");
+  githubActionsArtifacts = result.artifacts ?? [];
+}
+async function loadGitHubDeployments(slug: string): Promise<void> {
+  const result = await api<GitHubDeployment[]>("/repos/" + slug + "/deployments?per_page=30");
+  const deployments = result ?? [];
+  githubDeployments = await Promise.all(deployments.map(async (deployment) => {
+    try {
+      const statuses = await api<GitHubDeploymentStatus[]>("/repos/" + slug + "/deployments/" + deployment.id + "/statuses?per_page=1");
+      return { deployment, latestStatus: statuses[0] ?? null };
+    } catch { return { deployment, latestStatus: null }; }
+  }));
+}
 async function loadGitHubActionsCenter(slug: string): Promise<void> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
   const [workflowResult, runResult] = await Promise.all([
@@ -1308,8 +1333,13 @@ function renderGitHubActionsCenter(): string {
   const runs = filtered.length ? filtered.map((run) => `<article class="code-actions-run ${run.id === githubActionsSelectedRun ? "selected" : ""}"><button type="button" class="code-actions-run-select" data-action="github-actions-run" data-run-id="${run.id}"><strong>${escapeHtml(run.name)} #${run.run_number}</strong><small>${escapeHtml(run.head_branch)} · ${escapeHtml(run.event)} · ${escapeHtml(new Date(run.created_at).toLocaleString())}</small><span class="code-actions-status" data-status="${escapeHtml(run.conclusion || run.status)}">${escapeHtml(run.conclusion || run.status)}</span></button><a href="${escapeHtml(run.html_url)}" target="_blank" rel="noopener noreferrer">Open run</a></article>`).join("") : `<small class="code-git-hint">No runs match the selected filters.</small>`;
   const jobs = githubActionsJobs.length ? githubActionsJobs.map((job) => `<article class="code-actions-job"><div><strong>${escapeHtml(job.name)}</strong><small>${escapeHtml(job.conclusion || job.status)}${job.steps?.length ? " · " + job.steps.filter((step) => step.conclusion === "success").length + "/" + job.steps.length + " steps passed" : ""}</small></div><button type="button" class="small-action" data-action="github-actions-log" data-job-id="${job.id}">View logs</button>${(job.conclusion === "failure" || job.conclusion === "cancelled") ? `<button type="button" class="small-action" data-action="github-actions-rerun-job" data-job-id="${job.id}">Rerun job</button>` : ""}<a href="${escapeHtml(job.html_url)}" target="_blank" rel="noopener noreferrer">GitHub</a></article>`).join("") : `<small class="code-git-hint">Select a workflow run to inspect its jobs and steps.</small>`;
   const failedButton = selected?.status === "completed" && selected.conclusion === "failure" ? `<button type="button" class="small-action" data-action="github-actions-rerun-failed" data-run-id="${selected.id}">Rerun failed jobs</button>` : "";
+  const artifacts = githubActionsArtifacts.length ? githubActionsArtifacts.map((artifact) => `<article class="code-actions-artifact"><div><strong>${escapeHtml(artifact.name)}</strong><small>${(artifact.size_in_bytes / 1048576).toFixed(2)} MB · ${artifact.expired ? "Expired" : "Available"}${artifact.expires_at ? " · expires " + escapeHtml(new Date(artifact.expires_at).toLocaleDateString()) : ""}</small></div>${artifact.expired ? `<span class="code-actions-status" data-status="failure">Expired</span>` : `<a href="${escapeHtml(selected?.html_url ?? "#")}#artifacts" target="_blank" rel="noopener noreferrer">Download on GitHub</a>`}</article>`).join("") : `<small class="code-git-hint">${selected ? "No artifacts were uploaded for this run." : "Select a run to inspect its artifacts."}</small>`;
+  const deployments = githubDeployments.length ? githubDeployments.map(({ deployment, latestStatus }) => `<article class="code-actions-deployment"><div><strong>${escapeHtml(deployment.environment)}</strong><small>${escapeHtml(deployment.ref)} · ${escapeHtml(deployment.sha.slice(0, 8))} · ${escapeHtml(new Date(deployment.created_at).toLocaleString())}</small><small>${escapeHtml(latestStatus?.description || deployment.description || latestStatus?.state || "No deployment status reported")}</small></div><span class="code-actions-status" data-status="${escapeHtml(latestStatus?.state || "unknown")}">${escapeHtml(latestStatus?.state || "unknown")}</span>${latestStatus?.environment_url ? `<a href="${escapeHtml(latestStatus.environment_url)}" target="_blank" rel="noopener noreferrer">Environment</a>` : ""}${latestStatus?.log_url ? `<a href="${escapeHtml(latestStatus.log_url)}" target="_blank" rel="noopener noreferrer">Logs</a>` : ""}</article>`).join("") : `<small class="code-git-hint">No GitHub deployments found, or deployment read permission is unavailable.</small>`;
+  const artifactPanel = `<section class="code-actions-subpanel"><div class="code-github-release-heading"><strong>Build artifacts · ${githubActionsArtifacts.length}</strong><a href="${selected ? escapeHtml(selected.html_url) + "#artifacts" : "#"}" target="_blank" rel="noopener noreferrer">Open run artifacts</a></div>${artifacts}</section>`;
+  const deploymentPanel = `<section class="code-actions-subpanel"><div class="code-github-release-heading"><strong>Deployment history · ${githubDeployments.length}</strong><button type="button" class="small-action" data-action="github-deployments-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh deployments</button></div>${deployments}</section>`;
+
   const logs = githubActionsLogText ? `<section class="code-actions-log"><div><strong>Job log · #${githubActionsLogJob}</strong><button type="button" class="small-action" data-action="github-actions-log-clear">Close log</button></div><pre>${escapeHtml(githubActionsLogText)}</pre></section>` : "";
-  return `<section class="code-github-form code-github-actions-center"><div class="code-github-release-heading"><strong>GitHub Actions · CI/CD Control Center</strong><button type="button" class="small-action" data-action="github-actions-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh workflows & history</button></div><p class="code-git-hint">Inspect workflow runs, job results and logs. Reruns are explicit and require Actions write permission.</p><div class="code-actions-workflows">${workflows}</div><div class="code-actions-toolbar"><label>Workflow<select id="github-actions-workflow-filter"><option value="all">All workflows</option>${githubActionsWorkflows.map((workflow) => `<option value="${workflow.id}" ${githubActionsSelectedWorkflow === String(workflow.id) ? "selected" : ""}>${escapeHtml(workflow.name)}</option>`).join("")}</select></label><label>Status<select id="github-actions-status-filter"><option value="all" ${githubActionsStatusFilter === "all" ? "selected" : ""}>All statuses</option><option value="in_progress" ${githubActionsStatusFilter === "in_progress" ? "selected" : ""}>Queued / running</option><option value="success" ${githubActionsStatusFilter === "success" ? "selected" : ""}>Success</option><option value="failure" ${githubActionsStatusFilter === "failure" ? "selected" : ""}>Failure</option><option value="cancelled" ${githubActionsStatusFilter === "cancelled" ? "selected" : ""}>Cancelled</option><option value="completed" ${githubActionsStatusFilter === "completed" ? "selected" : ""}>Completed</option></select></label></div><div class="code-actions-history"><strong>Recent runs (${filtered.length})</strong>${runs}</div><div class="code-actions-job-list"><div><strong>${selected ? "Jobs · " + escapeHtml(selected.name) + " #" + selected.run_number : "Run details"}</strong>${failedButton}</div>${jobs}</div>${logs}</section>`;
+  return `<section class="code-github-form code-github-actions-center"><div class="code-github-release-heading"><strong>GitHub Actions · CI/CD Control Center</strong><button type="button" class="small-action" data-action="github-actions-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh workflows & history</button></div><p class="code-git-hint">Inspect workflow runs, job results and logs. Reruns are explicit and require Actions write permission.</p><div class="code-actions-workflows">${workflows}</div><div class="code-actions-toolbar"><label>Workflow<select id="github-actions-workflow-filter"><option value="all">All workflows</option>${githubActionsWorkflows.map((workflow) => `<option value="${workflow.id}" ${githubActionsSelectedWorkflow === String(workflow.id) ? "selected" : ""}>${escapeHtml(workflow.name)}</option>`).join("")}</select></label><label>Status<select id="github-actions-status-filter"><option value="all" ${githubActionsStatusFilter === "all" ? "selected" : ""}>All statuses</option><option value="in_progress" ${githubActionsStatusFilter === "in_progress" ? "selected" : ""}>Queued / running</option><option value="success" ${githubActionsStatusFilter === "success" ? "selected" : ""}>Success</option><option value="failure" ${githubActionsStatusFilter === "failure" ? "selected" : ""}>Failure</option><option value="cancelled" ${githubActionsStatusFilter === "cancelled" ? "selected" : ""}>Cancelled</option><option value="completed" ${githubActionsStatusFilter === "completed" ? "selected" : ""}>Completed</option></select></label></div><div class="code-actions-history"><strong>Recent runs (${filtered.length})</strong>${runs}</div><div class="code-actions-job-list"><div><strong>${selected ? "Jobs · " + escapeHtml(selected.name) + " #" + selected.run_number : "Run details"}</strong>${failedButton}</div>${jobs}</div>${artifactPanel}${deploymentPanel}${logs}</section>`;
 }
 async function fetchGitHubActionsJobLogs(slug: string, jobId: number): Promise<string> {
   if (!Number.isSafeInteger(jobId) || jobId < 1) throw new Error("Invalid GitHub Actions job ID.");
