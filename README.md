@@ -856,3 +856,16 @@ The Git panel colors added, removed and hunk-header lines. This is a focused wor
 - Restore a single file from the selected commit after confirmation. The operation is blocked if staged or unstaged changes exist, preventing accidental loss of user work.
 - Contextual working-tree diff normalizes CRLF line endings.
 - Cherry-pick and reset/undo are not part of this stage.
+
+
+## Git release tags (Stage 55)
+
+Astral Code now supports local annotated release tags:
+
+- List tags stored in the selected local repository.
+- Create an annotated tag at the current `HEAD`, with a user-provided release message and Git identity.
+- Refuse invalid names and existing tags; existing tags are never silently overwritten.
+- Delete a local tag only after explicit confirmation. Deleting a tag removes its reference, not the commits it points to.
+- Tags are local to the browser-backed repository until the user separately pushes them with a Git client that supports tag publishing. Automatic tag push/fetch UI is not included in this stage.
+
+Tags are not a substitute for backups. Local tags and repositories remain in browser storage and can be lost if that storage is cleared.
