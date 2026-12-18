@@ -939,3 +939,20 @@ This is token-based authentication, not OAuth. Tokens are not saved to localStor
 The GitHub remote workspace now includes a pull request discussion and review area. Enter a pull request number to load up to 100 top-level conversation comments, post a new conversation comment, or submit a review using GitHub's `COMMENT`, `APPROVE`, or `REQUEST_CHANGES` actions. Loaded comments are rendered as text content rather than interpreted HTML. The panel refreshes its discussion after posting a comment.
 
 The connected fine-grained token needs **Pull requests: read and write** for review submission and **Issues: read and write** for pull request conversation comments (GitHub represents PR conversation comments through the Issues API). Use the narrowest repository access possible. GitHub permissions and branch/repository protection rules remain authoritative; Astral does not bypass required reviews or restrictions. Inline diff comments, review-thread resolution, and notification subscriptions are not included in this stage.
+
+
+## GitHub notifications and inline review threads (Stage 61)
+
+The GitHub remote workspace adds on-demand inbox and code-review tools:
+
+- **Notifications:** load up to 50 current inbox notifications, optionally show unread items only, and mark individual notification threads as read.
+- **Inline review threads:** load up to 100 review threads for a pull request through GitHub GraphQL, including file path, line, comment authors and resolved state. Unresolved threads can be marked resolved.
+- Notification and review-thread data stays in module memory and is cleared when the GitHub connection is disconnected. No background polling or browser notification permission is used.
+
+### Required permissions and limitations
+
+- Notifications require the GitHub token's **Notifications: read and write** permission (or the equivalent classic-token `notifications` scope); marking a thread read is a write operation.
+- Review-thread listing uses GraphQL and requires repository access sufficient to read pull requests and review comments. Resolving a thread requires permission to write pull-request review discussions. GitHub's own authorization and repository rules remain authoritative.
+- Notifications are loaded only when the user presses **Refresh notifications**; this is not a background notification service. The inbox endpoint returns GitHub's notification reason and repository, but not a reliable author for every event, so Astral does not invent author names or claim to filter by author.
+- The interface supports an unread-only filter and per-notification read action. Advanced filters by author, date ranges, organization, or notification reason are not included.
+- Inline threads can be inspected and resolved. Replying directly to an inline thread, batch resolution, and automatic review-request subscriptions are not included.
