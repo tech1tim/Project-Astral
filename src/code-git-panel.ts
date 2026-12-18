@@ -77,26 +77,26 @@ export function renderCodeGitPanel(): string {
         <button class="small-action" data-action="git-merge-run" ${!state.selected || state.busy ? "disabled" : ""}>Merge branch…</button>
       </div>
       <small class="code-git-hint">Requires a clean working tree. A preview never changes files. If Git detects conflicts, the merge is aborted without changing the index or working files.</small>
-      \${state.mergePreview ? \`<pre class="code-git-merge-preview">\${esc(state.mergePreview)}</pre>\` : ""}
-      <button class="small-action" data-action="git-merge-resolve" \${!state.selected || state.busy || !state.mergeSource ? "disabled" : ""}>Start interactive conflict resolution…</button>
+      ${state.mergePreview ? \`<pre class="code-git-merge-preview">${esc(state.mergePreview)}</pre>\` : ""}
+      <button class="small-action" data-action="git-merge-resolve" ${!state.selected || state.busy || !state.mergeSource ? "disabled" : ""}>Start interactive conflict resolution…</button>
     </div>
-    \${state.mergeSession ? \`<div class="code-git-stash code-git-conflict-resolver">
-      <div class="code-git-heading"><strong>Merge conflict resolver</strong><small>\${esc(state.mergeSession.ours)} ← \${esc(state.mergeSession.theirs)}</small></div>
-      \${state.mergeSession.files.length ? \`
-        <div class="code-git-conflict-files">\${state.mergeSession.files.map((file) => \`<button type="button" class="small-action \${file.path === state.conflictPath ? "is-selected" : ""}" data-action="git-conflict-select" data-conflict-path="\${esc(file.path)}">\${esc(file.path)}\${file.resolution ? " · saved" : " · unresolved"}</button>\`).join("")}</div>
-        \${(() => { const file = state.mergeSession!.files.find((entry) => entry.path === state.conflictPath) ?? state.mergeSession!.files[0]!; return \`
-          <strong>\${esc(file.path)}</strong>
+    ${state.mergeSession ? \`<div class="code-git-stash code-git-conflict-resolver">
+      <div class="code-git-heading"><strong>Merge conflict resolver</strong><small>${esc(state.mergeSession.ours)} ← ${esc(state.mergeSession.theirs)}</small></div>
+      ${state.mergeSession.files.length ? \`
+        <div class="code-git-conflict-files">${state.mergeSession.files.map((file) => \`<button type="button" class="small-action ${file.path === state.conflictPath ? "is-selected" : ""}" data-action="git-conflict-select" data-conflict-path="${esc(file.path)}">${esc(file.path)}${file.resolved ? " · saved" : " · unresolved"}</button>\`).join("")}</div>
+        ${(() => { const file = state.mergeSession!.files.find((entry) => entry.path === state.conflictPath) ?? state.mergeSession!.files[0]!; return \`
+          <strong>${esc(file.path)}</strong>
           <div class="code-git-conflict-columns">
-            <div><strong>BASE</strong><pre>\${esc(file.base)}</pre></div>
-            <div><strong>OURS</strong><pre>\${esc(file.ours)}</pre><button type="button" class="small-action" data-action="git-conflict-use-ours">Use OURS</button></div>
-            <div><strong>THEIRS</strong><pre>\${esc(file.theirs)}</pre><button type="button" class="small-action" data-action="git-conflict-use-theirs">Use THEIRS</button></div>
+            <div><strong>BASE</strong><pre>${esc(file.base)}</pre></div>
+            <div><strong>OURS</strong><pre>${esc(file.ours)}</pre><button type="button" class="small-action" data-action="git-conflict-use-ours">Use OURS</button></div>
+            <div><strong>THEIRS</strong><pre>${esc(file.theirs)}</pre><button type="button" class="small-action" data-action="git-conflict-use-theirs">Use THEIRS</button></div>
           </div>
-          <label>Final merged content<textarea id="git-conflict-editor" rows="12" spellcheck="false">\${esc(state.conflictDraft || file.resolution || file.ours)}</textarea></label>
+          <label>Final merged content<textarea id="git-conflict-editor" rows="12" spellcheck="false">${esc(state.conflictDraft || file.resolution || file.ours)}</textarea></label>
           <div class="code-git-sync-actions">
             <button type="button" class="small-action" data-action="git-conflict-use-base">Use BASE</button>
-            <button type="button" class="small-action" data-action="git-conflict-save" \${state.busy ? "disabled" : ""}>Save resolution</button>
-            <button type="button" class="primary-button" data-action="git-conflict-continue" \${state.busy ? "disabled" : ""}>Continue merge</button>
-            <button type="button" class="small-action danger-action" data-action="git-conflict-abort" \${state.busy ? "disabled" : ""}>Abort merge…</button>
+            <button type="button" class="small-action" data-action="git-conflict-save" ${state.busy ? "disabled" : ""}>Save resolution</button>
+            <button type="button" class="primary-button" data-action="git-conflict-continue" ${state.busy ? "disabled" : ""}>Continue merge</button>
+            <button type="button" class="small-action danger-action" data-action="git-conflict-abort" ${state.busy ? "disabled" : ""}>Abort merge…</button>
           </div>\`; })()}
       \` : \`<p>A merge operation was interrupted before conflict details were saved. You can safely abort it to restore the original branch.</p><button type="button" class="small-action danger-action" data-action="git-conflict-abort">Abort interrupted merge…</button>\`}
       <small class="code-git-hint">The merge session is stored in IndexedDB so it survives reloads. Each file must be saved without conflict-marker lines before continuing.</small>
