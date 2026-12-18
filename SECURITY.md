@@ -210,3 +210,8 @@ Resource optimisation uses locally collected desktop telemetry and retained perf
 ## Adaptive workload scheduling (Stage 121)
 
 The workload scheduler accepts only in-process tasks explicitly submitted by Project Astral. Its queue, task metadata and executable callbacks are held in memory for the current app session; no callbacks or queue contents are restored and executed after restart. Task labels and errors are bounded before display/export. Priority controls dispatch order only, and cancellation applies only to tasks that have not started. Running tasks are not forcefully interrupted when the queue is paused or the profile changes. The scheduler does not suspend/terminate external processes, invoke shell commands, change operating-system power plans, or upload telemetry. Exported queue reports may contain task labels and error messages; review them before sharing.
+
+
+## Background task automation (Stage 122)
+
+Automation plans are stored in local storage and contain only schedule metadata for the built-in System Monitor diagnostics task. No arbitrary command strings, shell execution, external process control, or persistent executable callbacks are accepted. Due work is dispatched only after explicit user action while the application is open. Review exported Markdown reports before sharing because they may include schedule names and recent error messages. Storage failures disable persistence rather than falling back to remote storage.

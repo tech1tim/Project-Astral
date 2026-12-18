@@ -1,0 +1,12 @@
+import { describe, expect, it } from "vitest";
+import { AUTOMATION_STORAGE_KEY, automationMarkdown, createAutomationPlan, dueAutomationPlans, readAutomationPlans, recordAutomationRun, writeAutomationPlans, type AutomationStorage } from "../src/background-automation";
+class MemoryStorage implements AutomationStorage { data=new Map<string,string>(); getItem(k:string){return this.data.get(k)??null;} setItem(k:string,v:string){this.data.set(k,v);} }
+describe("background automation",()=>{
+ it("creates valid hourly, daily and weekly plans",()=>{ for(const frequency of ["hourly","daily","weekly"] as const){const p=createAutomationPlan({id:frequency,name:"Diagnostics",frequency},100);expect(p.nextRunAt).toBeGreaterThan(100);expect(p.enabled).toBe(true);} });
+ it("persists plans locally and tolerates malformed storage",()=>{const s=new MemoryStorage();const p=createAutomationPlan({id:"daily",name:"Daily scan",frequency:"daily"},100);expect(writeAutomationPlans(s,[p])).toBe(true);expect(readAutomationPlans(s)).toEqual([p]);s.setItem(AUTOMATION_STORAGE_KEY,"{");expect(readAutomationPlans(s)).toEqual([]);});
+ it("selects only enabled plans that are due",()=>{const a=createAutomationPlan({id:"a",name:"A",frequency:"hourly"},0);const b={...createAutomationPlan({id:"b",name:"B",frequency:"hourly"},0),enabled:false};expect(dueAutomationPlans([a,b],3600000).map(p=>p.id)).toEqual(["a"]);});
+ it("records one run and schedules the next interval without catch-up storms",()=>{const p=createAutomationPlan({id:"a",name:"A",frequency:"hourly"},0);const next=recordAutomationRun(p,10_000_000);expect(next.lastStatus).toBe("completed");expect(next.lastRunAt).toBe(10_000_000);expect(next.nextRunAt).toBe(13_600_000);});
+ it("stores bounded error details and supports failed status",()=>{const p=createAutomationPlan({id:"a",name:"A",frequency:"daily"},0);const failed=recordAutomationRun(p,100,"failure");expect(failed.lastStatus).toBe("failed");expect(failed.lastError).toBe("failure");});
+ it("rejects invalid identifiers and labels",()=>{expect(()=>createAutomationPlan({id:"bad id",name:"x",frequency:"daily"})).toThrow();expect(()=>createAutomationPlan({id:"ok",name:" ",frequency:"daily"})).toThrow();});
+ it("exports a clear local-only automation report",()=>{const p=createAutomationPlan({id:"a",name:"Diagnostics",frequency:"daily"},0);const md=automationMarkdown([p],0);expect(md).toContain("stored locally");expect(md).toContain("No shell commands");});
+});
