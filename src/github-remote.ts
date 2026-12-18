@@ -159,3 +159,9 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Created issue #" + issue.number + ".";
   }));
 }
+
+
+/** Credentials are exposed only to the Git transport adapter and remain in memory. */
+export function getGitHubAuth(): { username: string; password: string } | undefined {
+  return accessToken ? { username: "x-access-token", password: accessToken } : undefined;
+}
