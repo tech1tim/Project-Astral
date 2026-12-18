@@ -1221,3 +1221,15 @@ The GitHub Actions Control Center flags a potential regression when a completed 
 When a job log is loaded, Astral scans it locally and groups recognizable error lines into categories such as TypeScript, tests, Rust, dependencies, build tooling, network, and permissions. Findings show representative line numbers, excerpts, and occurrence counts. The full log remains available for inspection.
 
 **Limits:** regression detection is a success-to-failure heuristic, not proof that the latest commit caused the failure. It only compares adjacent eligible runs in the currently loaded history for the same workflow/branch. Log analysis uses patterns, may miss errors or produce false positives, and only analyzes the selected job log. Astral does not automatically edit source code, create fixes, or rerun jobs.
+
+## Stage 87 — Assisted Code Repair & Regression Prevention
+
+The local Git panel now includes a review-first repair assistant:
+
+- Paste a CI error log and receive focused guidance for common TypeScript, test, Rust, dependency, and build failures.
+- Select an existing file in the cloned repository and enter an exact text fragment plus a replacement.
+- Preview the replacement before applying it. The preview is enabled only when the target file exists and the exact search text occurs exactly once.
+- Applying a reviewed change requires a clean working tree and a new local branch name. Astral creates and checks out that branch, rechecks the exact match, and writes the selected file.
+- The change remains uncommitted and local. Review it in the Git diff panel, then commit and push only through the existing explicit Git controls.
+
+**Safety and limitations:** repair guidance is heuristic and does not prove root cause. Astral does not invent or autonomously generate source-code fixes from logs; the user supplies and reviews the exact replacement. Existing working-tree changes block repair application. Paths are constrained to existing repository-relative files and `.git`/traversal paths are rejected. The repair flow never commits, pushes, or modifies the remote `main` branch.
