@@ -1656,6 +1656,21 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
 }
+async function refreshStorageBatteryDiagnostics(): Promise<void> {
+  if (!isNativeDesktop() || storageBatteryBusy) return;
+  storageBatteryBusy = true;
+  storageBatteryMessage = "Checking battery information and supported SMART devices locally…";
+  render();
+  try {
+    storageBatterySnapshot = await getStorageBatterySnapshot();
+    storageBatteryMessage = "Read-only diagnostics completed. No disk tests, writes or repairs were performed.";
+  } catch (error) {
+    storageBatteryMessage = error instanceof Error ? error.message : "Could not read battery and SMART information.";
+  } finally {
+    storageBatteryBusy = false;
+    render();
+  }
+}
 async function refreshSystemMonitor(): Promise<void> {
   systemBusy = true; systemMessage = "Collecting local system diagnostics…"; render();
   try {
@@ -1825,6 +1840,7 @@ function render(): void {
   if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
+    app!.querySelector<HTMLButtonElement>('[data-action="scan-storage-battery"]')?.addEventListener("click", () => void refreshStorageBatteryDiagnostics());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
     app!.querySelector<HTMLInputElement>("#monitor-process-search")?.addEventListener("input", event => {
       processSearchQuery = (event.currentTarget as HTMLInputElement).value;
