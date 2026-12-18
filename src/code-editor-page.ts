@@ -635,6 +635,9 @@ const STYLES = `
 .code-github-item{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:6px;background:rgba(128,128,160,.08);color:inherit;text-decoration:none;font-size:11px}
 .code-github-item span{min-width:0;overflow-wrap:anywhere}.code-github-item small{flex-shrink:0;color:var(--muted-color,#9a9ab8)}
 @media(max-width:760px){.code-github-actions{grid-template-columns:1fr}}
+.code-git-branch-tools,.code-git-stash{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border-color,#33334d);border-radius:9px}
+.code-git-branch-create{display:flex;gap:7px;flex-wrap:wrap}.code-git-branch-create input{flex:1 1 150px;min-width:0;padding:8px;border:1px solid var(--border-color,#33334d);border-radius:7px;background:var(--panel-bg);color:inherit;font:inherit}
+.code-git-stash-row{display:flex;align-items:center;gap:7px;padding:7px 0;border-top:1px solid var(--border-color,#33334d)}.code-git-stash-row span{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.code-git-stash-row small{color:var(--muted-color,#999);font-size:10px}
 .code-git-sync{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid var(--border-color,#33334d);border-radius:9px;background:rgba(128,128,160,.04)}
 .code-git-proxy-label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted-color,#9a9ab8)}.code-git-proxy-label input{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--border-color,#33334d);border-radius:7px;background:var(--panel-bg);color:inherit;font:inherit;font-size:12px}
 .code-git-sync-actions{display:flex;gap:7px;flex-wrap:wrap}
