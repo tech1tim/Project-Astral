@@ -82,12 +82,28 @@ export function renderGitHubRemotePanel(): string {
         <strong>Create issue</strong>
         <input id="github-issue-title" placeholder="Issue title">
         <textarea id="github-issue-body" rows="2" placeholder="Describe the issue"></textarea>
+        <input id="github-issue-labels" placeholder="Labels (comma-separated)">
+        <input id="github-issue-assignees" placeholder="Assignees (usernames, comma-separated)">
+        <input id="github-issue-milestone" type="number" min="1" placeholder="Milestone number (optional)">
+        <small class="code-git-hint">Repository labels and open milestones load with remote data.</small>
         <button type="button" class="small-action" data-action="github-issue" ${busy || !authenticatedUser ? "disabled" : ""}>Create issue</button>
       </div>
     </div>
     <div class="code-github-results">
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
-      <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
+      <div><strong>Issues</strong>
+        <div class="code-github-issue-filters"><select id="github-issue-state"><option value="open" ${issueFilterState === "open" ? "selected" : ""}>Open</option><option value="closed" ${issueFilterState === "closed" ? "selected" : ""}>Closed</option><option value="all" ${issueFilterState === "all" ? "selected" : ""}>All</option></select><input id="github-issue-filter" value="${escapeHtml(issueFilterText)}" placeholder="Filter title, label or assignee"><button type="button" class="small-action" data-action="github-issues-refresh">Refresh</button></div>
+        <div id="github-issue-list" class="code-github-list">${renderIssueItems(openIssues, "No matching issues.")}</div></div>
+    </div>
+    <div class="code-github-form"><strong>Edit issue</strong>
+      <input id="github-edit-issue-number" type="number" min="1" placeholder="Issue number">
+      <input id="github-edit-issue-title" placeholder="New title">
+      <textarea id="github-edit-issue-body" rows="2" placeholder="Replace description"></textarea>
+      <input id="github-edit-issue-labels" placeholder="Replace labels (comma-separated)">
+      <input id="github-edit-issue-assignees" placeholder="Replace assignees (usernames, comma-separated)">
+      <input id="github-edit-issue-milestone" type="number" min="1" placeholder="Milestone number">
+      <select id="github-edit-issue-state"><option value="">Keep current state</option><option value="open">Open</option><option value="closed">Close</option></select>
+      <button type="button" class="small-action" data-action="github-issue-update">Save issue changes</button>
     </div>
     <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" ${unreadNotificationsOnly ? "checked" : ""}> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
     <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
@@ -106,6 +122,12 @@ function renderNotifications(): string {
 }
 function renderReviewThreads(): string {
   return reviewThreads.length ? reviewThreads.map((thread) => `<article class="code-github-item"><strong>${escapeHtml(thread.path)}${thread.line ? ":" + thread.line : ""} · ${thread.isResolved ? "Resolved" : "Unresolved"}</strong>${thread.comments.nodes.map((comment) => `<p><b>${escapeHtml(comment.author?.login ?? "Unknown")}</b>: ${escapeHtml(comment.body)}</p>`).join("")}${thread.isResolved ? "" : `<button type="button" class="small-action" data-action="github-thread-resolve" data-thread-id="${escapeHtml(thread.id)}">Resolve thread</button>`}</article>`).join("") : `<small class="code-git-hint">Load a pull request to inspect inline review threads.</small>`;
+}
+
+function renderIssueItems(items: RemoteIssue[], empty: string): string {
+  const query = issueFilterText.trim().toLowerCase();
+  const visible = items.filter((item) => !query || [item.title, item.user?.login ?? "", ...(item.labels ?? []).map((label) => label.name), ...(item.assignees ?? []).map((person) => person.login)].join(" ").toLowerCase().includes(query));
+  return visible.length ? visible.slice(0, 50).map((item) => '<article class="code-github-item"><a href="' + escapeHtml(item.html_url) + '" target="_blank" rel="noopener noreferrer"><strong>#' + item.number + ' · ' + escapeHtml(item.title) + '</strong></a><small>' + escapeHtml(item.state) + ' · ' + escapeHtml(item.user?.login ?? "") + ' · Labels: ' + escapeHtml((item.labels ?? []).map((label) => label.name).join(", ") || "none") + ' · Assignees: ' + escapeHtml((item.assignees ?? []).map((person) => person.login).join(", ") || "none") + (item.milestone ? ' · Milestone: ' + escapeHtml(item.milestone.title) : "") + '</small></article>').join("") : '<small class="code-git-hint">' + escapeHtml(empty) + '</small>';
 }
 
 function renderItems(items: RemoteItem[], empty: string): string {
