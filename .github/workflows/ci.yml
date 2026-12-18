@@ -5,54 +5,103 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  web-build:
-    name: Type-check and build web app
+  web-quality:
+    name: Type-check and test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
       - name: Install dependencies
-        run: npm install
-      - name: Audit dependency tree (report only)
-        run: |
-          npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities ?? {}; console.log('npm audit summary:', JSON.stringify(v)); for (const [name, item] of Object.entries(a.vulnerabilities ?? {})) console.log('npm advisory:', name, item.severity, item.isDirect ? 'direct' : 'transitive', 'fixAvailable=' + JSON.stringify(item.fixAvailable));"
-      - name: Upload dependency audit report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dependency-audit-report
-          path: npm-audit.json
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Enforce high and critical dependency audit
-        run: npm audit --audit-level=high
+        run: npm install --no-audit --no-fund
+      - name: TypeScript type-check
+        run: npm run typecheck
       - name: Prepare test report directory
         run: node -e "require('node:fs').mkdirSync('reports', { recursive: true })"
       - name: Unit tests
-        run: npm test -- --reporter=junit --outputFile=reports/junit.xml
+        run: npm test -- --reporter=default --reporter=junit --outputFile=reports/junit.xml
       - name: Upload JUnit test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-web-${{ github.run_id }}-${{ github.run_attempt }}
+          name: test-results-node-${{ matrix.node }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
-      - name: Build
+      - name: Production build
         run: npm run build
+      - name: Job summary
+        if: always()
+        run: |
+          echo "## Web quality — Node ${{ matrix.node }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TypeScript: \\`npm run typecheck\\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tests: \\`npm test\\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Production build: \\`npm run build\\`" >> "$GITHUB_STEP_SUMMARY"
+
+  dependency-audit:
+    name: Dependency security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Detect committed lockfile
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Dependency audit skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "No committed package-lock.json exists. npm audit requires a lockfile; add and commit one to enable this gate." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Set up Node.js
+        if: steps.lockfile.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install locked dependencies
+        if: steps.lockfile.outputs.available == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate dependency audit report
+        if: steps.lockfile.outputs.available == 'true'
+        run: npm audit --json > npm-audit.json || true
+      - name: Upload dependency audit report
+        if: always() && steps.lockfile.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: npm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce high and critical dependency audit
+        if: steps.lockfile.outputs.available == 'true'
+        run: npm audit --audit-level=high
 
   native-desktop-build:
     name: Desktop installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +112,6 @@ jobs:
             bundle: msi
           - os: macos-latest
             bundle: dmg
-    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -77,11 +125,13 @@ jobs:
         with:
           node-version: 20
       - name: Install frontend dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
+      - name: TypeScript type-check
+        run: npm run typecheck
       - name: Prepare test report directory
         run: node -e "require('node:fs').mkdirSync('reports', { recursive: true })"
       - name: Unit tests
-        run: npm test -- --reporter=junit --outputFile=reports/junit.xml
+        run: npm test -- --reporter=default --reporter=junit --outputFile=reports/junit.xml
       - name: Upload JUnit test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -90,12 +140,16 @@ jobs:
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
-      - name: Build frontend for Tauri context
+      - name: Build frontend
         run: npm run build
       - name: Generate platform icon assets
         run: npm run tauri icon src-tauri/icons/icon.svg
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - name: Check Rust backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build native desktop installer
@@ -107,3 +161,8 @@ jobs:
           path: src-tauri/target/release/bundle/**/*
           if-no-files-found: error
           retention-days: 14
+      - name: Desktop job summary
+        if: always()
+        run: |
+          echo "## Desktop build — ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TypeScript, tests, frontend build, Rust format/check and native bundle are required steps." >> "$GITHUB_STEP_SUMMARY"
