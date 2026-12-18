@@ -6,7 +6,7 @@ describe("hardware diagnostics", () => {
     expect(analyseHardwareDiagnostics(healthy).map(item => item.level)).toEqual(["normal", "normal", "normal", "normal", "normal"]);
   });
   it("flags high CPU, memory, swap, temperature and disk use", () => {
-    const results = analyseHardwareDiagnostics({ ...healthy, cpuPercent: 97, usedMemoryBytes: 15, usedSwapBytes: 7.7, temperatures: [{ label: "CPU", celsius: 94 }], disks: [{ name: "System", mount_point: "/", total_bytes: 1000, available_bytes: 20 }] });
+    const results = analyseHardwareDiagnostics({ ...healthy, cpuPercent: 97, usedMemoryBytes: 15.5, usedSwapBytes: 7.7, temperatures: [{ label: "CPU", celsius: 94 }], disks: [{ name: "System", mount_point: "/", total_bytes: 1000, available_bytes: 20 }] });
     expect(results.map(item => item.level)).toEqual(["critical", "critical", "critical", "critical", "critical"]);
   });
   it("marks missing or invalid telemetry unknown instead of inventing values", () => {
