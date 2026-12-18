@@ -26,6 +26,7 @@ import { AdaptiveWorkloadScheduler, workloadSchedulerMarkdown, type WorkloadPrio
 import { automationMarkdown, createAutomationPlan, dueAutomationPlans, readAutomationPlans, recordAutomationRun, writeAutomationPlans, type AutomationFrequency } from "./background-automation";
 import { IntelligentTaskOrchestrator } from "./task-orchestrator";
 import { WorkflowPipelineManager, pipelineHistoryMarkdown, type PipelineStep } from "./workflow-pipelines";
+import { addDesignerNode, connectDesignerNodes, createDesignerDraft, designerToPipelineSteps, moveDesignerNode, parseDesignerDraft, readDesignerDraft, removeDesignerNode, serializeDesignerDraft, updateDesignerNode, validateDesignerDraft, writeDesignerDraft, type DesignerNode, type WorkflowDesignerDraft } from "./workflow-designer";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -176,6 +177,7 @@ const workflowPipelines = new WorkflowPipelineManager(localStorage, {
     const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-workflow-report.md"; link.click(); URL.revokeObjectURL(url);
   }
 }, () => { if (activeSection === "monitor") render(); });
+let workflowDesignerDraft: WorkflowDesignerDraft = readDesignerDraft(localStorage);
 const runningAutomationIds = new Set<string>();
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
@@ -1769,6 +1771,13 @@ function renderMonitorPage(): string {
   const automationPanel = '<section class="settings-section workload-scheduler-panel"><div class="settings-section-heading"><div><h2>Background Task Automation</h2><p>Schedule local System Monitor diagnostics while Astral is running.</p></div></div><div class="workload-scheduler-controls"><label>Schedule name <input id="automation-name" maxlength="100" value="Routine diagnostics"></label><label>Frequency <select id="automation-frequency"><option value="daily">Daily</option><option value="hourly">Hourly</option><option value="weekly">Weekly</option></select></label><button class="primary-button" data-action="add-automation">Add schedule</button><button class="secondary-button" data-action="run-due-automation">Run due tasks</button><button class="secondary-button" data-action="export-automation">Export schedules</button></div><div class="workload-task-list">' + (automationRows || '<p class="monitor-note">No automation schedules configured.</p>') + '</div><p class="monitor-note">Schedules persist locally and run only while Astral is open. Missed intervals are coalesced; no background service runs after the app closes. Only the built-in diagnostics task is supported.</p></section>';
   const workloadRows = workloadState.tasks.slice(-8).reverse().map(task => '<div class="workload-task-row"><div><strong>' + escapeHtml(task.label) + '</strong><small>' + task.status.toUpperCase() + ' · ' + task.priority + (task.error ? ' · ' + escapeHtml(task.error) : "") + '</small></div>' + (task.status === "queued" ? '<button class="secondary-button" data-action="cancel-workload" data-task-id="' + escapeHtml(task.id) + '">Cancel</button>' : "") + '</div>').join("");
   const workloadPanel = '<section class="settings-section workload-scheduler-panel"><div class="settings-section-heading"><div><h2>Adaptive Workload Scheduler</h2><p>Queue Astral background work and adapt parallel execution to the selected performance profile.</p></div><span class="resource-severity-badge">' + workloadState.profile.replace("-", " ").toUpperCase() + '</span></div><div class="resource-optimization-metrics"><div><span>Running</span><strong>' + workloadState.runningCount + '</strong></div><div><span>Queued</span><strong>' + workloadState.queuedCount + '</strong></div><div><span>Parallel limit</span><strong>' + workloadState.concurrencyLimit + '</strong></div><div><span>Queue state</span><strong>' + (workloadState.paused ? "Paused" : "Active") + '</strong></div></div><div class="workload-scheduler-controls"><label>Priority <select id="workload-priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="critical">Critical</option></select></label><button class="primary-button" data-action="queue-orchestrated-diagnostics" ' + (systemBusy || orchestrationState.queuedCount >= 100 ? "disabled" : "") + '>Orchestrated diagnostics</button><button class="primary-button" data-action="queue-diagnostics" ' + (systemBusy || workloadState.queuedCount >= 100 ? "disabled" : "") + '>Queue diagnostics</button><button class="secondary-button" data-action="toggle-workload-queue">' + (workloadState.paused ? "Resume queue" : "Pause queue") + '</button><button class="secondary-button" data-action="export-workload-queue">Export queue report</button></div><div class="workload-task-list">' + (workloadRows || '<p class="monitor-note">No queued tasks in this app session.</p>') + '</div><p class="monitor-note">The queue is in-memory for this session; executable callbacks are not persisted. Profile limits: Performance 3 concurrent tasks, Balanced 2, Power Saver and Low Resource 1. Only explicitly submitted Astral tasks are controlled; external processes and operating-system settings are untouched.</p></section>';
+  const designerValidation = validateDesignerDraft(workflowDesignerDraft);
+  const designerById = new Map(workflowDesignerDraft.nodes.map(node => [node.id, node]));
+  const designerLines = workflowDesignerDraft.edges.map(edge => { const from = designerById.get(edge.from); const to = designerById.get(edge.to); return from && to ? '<path d="M ' + (from.x + 190) + ' ' + (from.y + 95) + ' C ' + (from.x + 235) + ' ' + (from.y + 95) + ', ' + (to.x - 45) + ' ' + (to.y + 95) + ', ' + to.x + ' ' + (to.y + 95) + '" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#workflow-arrow)"/>' : ""; }).join("");
+  const designerNodes = workflowDesignerDraft.nodes.map(node => '<div class="workflow-designer-node" draggable="true" data-node-id="' + escapeHtml(node.id) + '" style="left:' + node.x + 'px;top:' + node.y + 'px"><div class="workflow-node-grip">⠿ Drag node</div><label>Name<input data-node-field="name" data-node-id="' + escapeHtml(node.id) + '" maxlength="120" value="' + escapeHtml(node.name) + '"></label><label>Operation<select data-node-field="taskType" data-node-id="' + escapeHtml(node.id) + '"><option value="system-diagnostics" ' + (node.taskType === "system-diagnostics" ? "selected" : "") + '>System diagnostics</option><option value="export-report" ' + (node.taskType === "export-report" ? "selected" : "") + '>Export report</option></select></label><label>Run condition<select data-node-field="condition" data-node-id="' + escapeHtml(node.id) + '"><option value="always" ' + (node.condition === "always" ? "selected" : "") + '>Always</option><option value="on-success" ' + (node.condition === "on-success" ? "selected" : "") + '>On success</option><option value="on-failure" ' + (node.condition === "on-failure" ? "selected" : "") + '>On failure</option></select></label><button class="secondary-button" data-action="remove-designer-node" data-node-id="' + escapeHtml(node.id) + '">Remove</button></div>').join("");
+  const designerOptions = workflowDesignerDraft.nodes.map(node => '<option value="' + escapeHtml(node.id) + '">' + escapeHtml(node.name) + '</option>').join("");
+  const designerErrors = designerValidation.errors.map(error => '<li>' + escapeHtml(error) + '</li>').join("");
+  const designerPanel = '<section class="settings-section workload-scheduler-panel workflow-designer-panel"><div class="settings-section-heading"><div><h2>Visual Workflow Designer</h2><p>Drag nodes, edit operations, connect a single execution path and save it as a reusable workflow.</p></div><span class="resource-severity-badge">' + (designerValidation.valid ? "VALID" : "DRAFT") + '</span></div><div class="workload-scheduler-controls"><label>Workflow name<input id="designer-name" maxlength="100" value="' + escapeHtml(workflowDesignerDraft.name) + '"></label><button class="secondary-button" data-action="designer-add-diagnostics" ' + (workflowDesignerDraft.nodes.length >= 20 ? "disabled" : "") + '>+ Diagnostics node</button><button class="secondary-button" data-action="designer-add-report" ' + (workflowDesignerDraft.nodes.length >= 20 ? "disabled" : "") + '>+ Report node</button><label>From<select id="designer-connect-from">' + designerOptions + '</select></label><label>To<select id="designer-connect-to">' + designerOptions + '</select></label><button class="secondary-button" data-action="designer-connect" ' + (workflowDesignerDraft.nodes.length < 2 ? "disabled" : "") + '>Connect nodes</button><button class="primary-button" data-action="designer-save" ' + (!designerValidation.valid ? "disabled" : "") + '>Save workflow</button><button class="secondary-button" data-action="designer-export" ' + (!designerValidation.valid ? "disabled" : "") + '>Export JSON</button><button class="secondary-button" data-action="designer-import">Import JSON</button><input id="designer-import-file" type="file" accept=".json,application/json" hidden></div><div class="workflow-designer-canvas" data-workflow-canvas><svg class="workflow-designer-links" viewBox="0 0 1100 520" aria-hidden="true"><defs><marker id="workflow-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="currentColor"/></marker></defs>' + designerLines + '</svg>' + designerNodes + (workflowDesignerDraft.nodes.length ? "" : '<div class="workflow-designer-empty">Add a node to begin building your workflow.</div>') + '</div><div class="workflow-designer-validation">' + (designerValidation.valid ? '<span>✓ Workflow is valid and ready to save.</span>' : '<strong>Validation</strong><ul>' + designerErrors + '</ul>') + '</div><p class="monitor-note">The current execution engine supports one connected path with conditional steps (always, on success, on failure). Dragging changes layout only. The editor does not yet execute arbitrary graph branches or scripts. Drafts are stored locally.</p></section>';
   const pipelineState = workflowPipelines.snapshot();
   const pipelineRows = pipelineState.templates.map(template => '<div class="workload-task-row"><div><strong>' + escapeHtml(template.name) + '</strong><small>' + template.steps.length + ' steps · Updated ' + escapeHtml(new Date(template.updatedAt).toLocaleString()) + '</small></div><button class="secondary-button" data-action="run-pipeline" data-pipeline-id="' + escapeHtml(template.id) + '" ' + (pipelineState.status === "running" || pipelineState.status === "paused" ? "disabled" : "") + '>Run</button><button class="secondary-button" data-action="delete-pipeline" data-pipeline-id="' + escapeHtml(template.id) + '">Delete</button></div>').join("");
   const pipelineHistoryRows = pipelineState.history.slice(-5).reverse().map(entry => '<div class="workload-task-row"><div><strong>' + escapeHtml(entry.templateName) + '</strong><small>' + entry.status.toUpperCase() + ' · ' + entry.completedSteps + '/' + entry.totalSteps + ' steps · ' + escapeHtml(new Date(entry.startedAt).toLocaleString()) + (entry.error ? ' · ' + escapeHtml(entry.error) : "") + '</small></div></div>').join("");
@@ -1783,6 +1792,7 @@ function renderMonitorPage(): string {
   html += resourcePanel;
   html += workloadPanel;
   html += automationPanel;
+  html += designerPanel;
   html += pipelinePanel;
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
@@ -2182,6 +2192,60 @@ function render(): void {
       render();
     });
     app!.querySelector<HTMLButtonElement>('[data-action="export-automation"]')?.addEventListener("click", () => { const blob = new Blob([automationMarkdown(readAutomationPlans(localStorage))], {type:"text/markdown;charset=utf-8"}); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-automation.md"; link.click(); URL.revokeObjectURL(url); });
+
+    const persistWorkflowDesigner = () => { workflowDesignerDraft.name = app!.querySelector<HTMLInputElement>("#designer-name")?.value ?? workflowDesignerDraft.name; writeDesignerDraft(localStorage, workflowDesignerDraft); };
+    app!.querySelector<HTMLInputElement>("#designer-name")?.addEventListener("change", () => { persistWorkflowDesigner(); render(); });
+    const appendDesignerNode = (taskType: "system-diagnostics" | "export-report") => {
+      try {
+        const id = "node-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+        const index = workflowDesignerDraft.nodes.length;
+        const node: DesignerNode = { id, name: taskType === "system-diagnostics" ? "System diagnostics" : "Export report", taskType, condition: index ? "on-success" : "always", x: 55 + (index % 3) * 345, y: 55 + Math.floor(index / 3) * 175 };
+        const tail = workflowDesignerDraft.nodes.find(existing => !workflowDesignerDraft.edges.some(edge => edge.from === existing.id));
+        workflowDesignerDraft = addDesignerNode(workflowDesignerDraft, node);
+        if (tail) workflowDesignerDraft = connectDesignerNodes(workflowDesignerDraft, tail.id, id);
+        persistWorkflowDesigner(); render();
+      } catch (error) { systemMessage = error instanceof Error ? error.message : "Could not add workflow node."; render(); }
+    };
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-add-diagnostics"]')?.addEventListener("click", () => appendDesignerNode("system-diagnostics"));
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-add-report"]')?.addEventListener("click", () => appendDesignerNode("export-report"));
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-connect"]')?.addEventListener("click", () => {
+      try { const from = app!.querySelector<HTMLSelectElement>("#designer-connect-from")?.value ?? ""; const to = app!.querySelector<HTMLSelectElement>("#designer-connect-to")?.value ?? ""; workflowDesignerDraft = connectDesignerNodes(workflowDesignerDraft, from, to); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not connect workflow nodes."; render(); }
+    });
+    app!.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-node-field]").forEach(control => control.addEventListener("change", () => {
+      const id = control.dataset.nodeId ?? ""; const field = control.dataset.nodeField ?? ""; const value = control.value;
+      try {
+        if (field === "name") workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { name: value });
+        else if (field === "taskType" && (value === "system-diagnostics" || value === "export-report")) workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { taskType: value });
+        else if (field === "condition" && (value === "always" || value === "on-success" || value === "on-failure")) workflowDesignerDraft = updateDesignerNode(workflowDesignerDraft, id, { condition: value });
+        persistWorkflowDesigner(); render();
+      } catch (error) { systemMessage = error instanceof Error ? error.message : "Invalid node settings."; render(); }
+    }));
+    app!.querySelectorAll<HTMLButtonElement>('[data-action="remove-designer-node"]').forEach(button => button.addEventListener("click", () => { workflowDesignerDraft = removeDesignerNode(workflowDesignerDraft, button.dataset.nodeId ?? ""); persistWorkflowDesigner(); render(); }));
+    const designerCanvas = app!.querySelector<HTMLElement>("[data-workflow-canvas]");
+    designerCanvas?.querySelectorAll<HTMLElement>(".workflow-designer-node").forEach(nodeElement => {
+      nodeElement.addEventListener("dragstart", event => { event.dataTransfer?.setData("text/plain", nodeElement.dataset.nodeId ?? ""); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; });
+    });
+    designerCanvas?.addEventListener("dragover", event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "move"; });
+    designerCanvas?.addEventListener("drop", event => {
+      event.preventDefault(); const id = event.dataTransfer?.getData("text/plain") ?? ""; const rect = designerCanvas.getBoundingClientRect();
+      try { workflowDesignerDraft = moveDesignerNode(workflowDesignerDraft, id, event.clientX - rect.left + designerCanvas.scrollLeft, event.clientY - rect.top + designerCanvas.scrollTop); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not move workflow node."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-save"]')?.addEventListener("click", () => {
+      try { persistWorkflowDesigner(); const steps = designerToPipelineSteps(workflowDesignerDraft) as PipelineStep[]; workflowPipelines.createTemplate({ id: "pipeline-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7), name: workflowDesignerDraft.name, steps }); workflowDesignerDraft = createDesignerDraft(); writeDesignerDraft(localStorage, workflowDesignerDraft); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not save workflow template."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-export"]')?.addEventListener("click", () => {
+      try { const blob = new Blob([serializeDesignerDraft(workflowDesignerDraft)], { type: "application/json;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-workflow.json"; link.click(); URL.revokeObjectURL(url); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not export workflow."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="designer-import"]')?.addEventListener("click", () => app!.querySelector<HTMLInputElement>("#designer-import-file")?.click());
+    app!.querySelector<HTMLInputElement>("#designer-import-file")?.addEventListener("change", async event => {
+      const input = event.currentTarget as HTMLInputElement; const file = input.files?.[0]; if (!file) return;
+      try { workflowDesignerDraft = parseDesignerDraft(await file.text()); persistWorkflowDesigner(); render(); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not import workflow file."; render(); }
+    });
 
     app!.querySelector<HTMLButtonElement>('[data-action="create-pipeline"]')?.addEventListener("click", () => {
       try {
