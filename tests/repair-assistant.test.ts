@@ -12,6 +12,7 @@ describe("assisted code repair", () => {
     expect(preview.ok).toBe(true);
     expect(preview.content).toBe("const count = 2;\n");
     expect(preview.preview).toContain("before");
+    expect(previewExactReplacement("const x = 1;", "const x = 1;", "    expect(preview.preview).toContain("before"); literal").content).toBe("    expect(preview.preview).toContain("before"); literal");
   });
   it("rejects missing or ambiguous replacements without modifying content", () => {
     expect(previewExactReplacement("a\na", "b", "c").ok).toBe(false);
