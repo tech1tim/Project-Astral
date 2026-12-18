@@ -804,6 +804,7 @@ Astral Code now supports synchronizing a locally cloned Git repository with its 
 - **Push** publishes the current local branch without force-pushing.
 - Remote branch names are displayed after fetching, and local branch tracking configuration is recorded after successful push/pull.
 - Git transport reuses the in-memory GitHub token from the Stage 48 connection panel. No credential is written to IndexedDB, localStorage or repository files.
+- Cloning, fetch, pull and push use the user-configured HTTPS CORS proxy because GitHub's Git Smart HTTP endpoints do not provide browser CORS headers.
 
 ### Required token permissions
 
@@ -816,3 +817,7 @@ Use a fine-grained token restricted to the target repository. Grant **Contents: 
 - Fetch/pull/push require the selected clone to have an `origin` remote. Astral initializes it from the clone URL if missing.
 - This stage does not provide an interactive merge-conflict editor, rebase, stash, OAuth/device flow, or multi-remote management.
 - Browser/desktop network policy must allow GitHub's Git transport endpoint as well as the GitHub API.
+
+### CORS proxy configuration
+
+Enter the URL of a self-hosted or otherwise trusted CORS proxy in the Git panel before cloning or synchronizing a GitHub repository. isomorphic-git uses this proxy for Git Smart HTTP. The GitHub REST API panel continues to communicate directly with `api.github.com`. The proxy must support Git Smart HTTP and must be configured to forward Git Basic Authentication securely. The proxy URL is held only in the current panel session and is not persisted.
