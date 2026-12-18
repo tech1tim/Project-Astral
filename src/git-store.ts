@@ -341,7 +341,7 @@ export async function getRemoteBranches(repoId: string, remote = "origin"): Prom
 export async function fetchRemote(repoId: string): Promise<{ branches: string[]; fetched: string[] }> {
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
-  const result = await git.fetch({ fs, http, dir, remote: "origin", prune: true, ...authOptions() });
+  await git.fetch({ fs, http, dir, remote: "origin", prune: true, ...authOptions() });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
   return { branches, fetched: branches };
 }
