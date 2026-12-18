@@ -1144,3 +1144,13 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Suggest a semantic version increment from conventional commit messages: breaking changes take precedence, then `feat` increments minor, otherwise patch. The suggestion is a hint only and never changes tags or publishes a release automatically.
 - Generated notes and the suggested tag remain editable in the existing release form. Creating a release remains an explicit user action and draft mode stays enabled by default.
 - The comparison uses up to the first 100 commits returned by GitHub Compare API; the UI reports when additional commits are omitted. It requires a published base release and GitHub API access to the repository default branch. Repositories without semantic version tags or conventional commit subjects may not receive a useful version suggestion.
+
+
+## Stage 78 — GitHub Actions & CI/CD Control Center
+
+- Load up to 100 repository workflows and the 30 most recent GitHub Actions runs for the selected repository.
+- Filter run history by workflow and status; inspect branch, trigger event, run number, conclusion and GitHub run page.
+- Select a run to load up to 100 jobs, inspect each job's result and view its decoded log output in Astral (up to 120,000 characters per displayed log). The GitHub job page remains available for full logs and step details.
+- Rerun all failed jobs in a failed run, or rerun an individual failed/cancelled job. Each rerun requires an explicit confirmation and GitHub Actions write permission.
+- The panel is read-only until a rerun is explicitly requested. It does not cancel runs, edit workflow files, create workflow dispatch events, or change repository secrets.
+- GitHub limits the Actions API by token permissions and rate limits. Workflows/runs/jobs are limited to the first API page in this version; log access may require permission to view Actions.
