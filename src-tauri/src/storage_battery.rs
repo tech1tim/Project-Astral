@@ -73,7 +73,10 @@ fn read_battery() -> BatteryHealth {
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn read_battery() -> BatteryHealth { unknown_battery("Unsupported platform", "Battery telemetry is not implemented for this platform.") }
 fn parse_percent(text: &str) -> Option<f32> {
-    text.split(|c: char| !c.is_ascii_digit() && c != '.').find_map(|part| part.parse::<f32>().ok()).filter(|v| *v <= 100.0)
+    let marker = text.find('%')?;
+    let prefix = &text[..marker];
+    let start = prefix.rfind(|c: char| !c.is_ascii_digit() && c != '.').map(|index| index + 1).unwrap_or(0);
+    prefix[start..].parse::<f32>().ok().filter(|value| value.is_finite() && *value <= 100.0)
 }
 fn parse_key_number(text: &str, key: &str) -> Option<f32> {
     text.lines().find(|line| line.contains(&format!("\"{key}\""))).and_then(|line| line.split('=').nth(1)).and_then(|value| value.trim().trim_matches(',').parse::<f32>().ok()).filter(|v| v.is_finite() && *v >= 0.0)
