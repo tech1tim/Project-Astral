@@ -758,7 +758,7 @@ async function assertNoActiveGitMerge(repoId: string, operation: string): Promis
 export async function startGitConflictMerge(
   repoId: string,
   sourceBranch: string,
-): Promise<GitMergeConflictSession> {
+): Promise<GitMergeConflictSession | null> {
   const dir = "/git/" + repoId;
   const ours = await git.currentBranch({ fs, dir, fullname: false });
   const theirs = sourceBranch.trim();
@@ -799,7 +799,7 @@ export async function startGitConflictMerge(
   try {
     await git.merge({ fs, dir, ours, theirs, abortOnConflict: false, mergeDriver });
     await removeMergeSession(repoId);
-    throw new Error("The merge completed without unresolved conflicts. Refresh the repository state.");
+    return null;
   } catch (error) {
     if (session.files.length) {
       await writeMergeSession(session);
