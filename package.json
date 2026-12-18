@@ -36,7 +36,7 @@
     "jszip": "^3.10.1",
     "leaflet": "^1.9.4",
     "mammoth": "^1.9.1",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "^6.5.438",
     "sql.js": "^1.13.0"
   },
   "engines": {
