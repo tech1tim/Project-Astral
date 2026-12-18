@@ -856,3 +856,17 @@ The Git panel colors added, removed and hunk-header lines. This is a focused wor
 - Restore a single file from the selected commit after confirmation. The operation is blocked if staged or unstaged changes exist, preventing accidental loss of user work.
 - Contextual working-tree diff normalizes CRLF line endings.
 - Cherry-pick and reset/undo are not part of this stage.
+
+
+## Safe branch merge and conflict checks (Stage 56)
+
+Astral Code now supports local branch merge previews and guarded merges:
+
+- Preview a merge with isomorphic-git's `dryRun` mode before changing repository data.
+- Merge a selected local branch into the currently checked-out branch.
+- Keep fast-forward merges when possible; create a merge commit when histories have diverged.
+- Require a clean working tree and index before previewing or merging.
+- Use `abortOnConflict: true`: conflicts stop the operation without writing conflict markers, changing tracked files, or leaving a partially merged index.
+- Show the Git error and available conflict-path details when the merge cannot proceed.
+
+This stage deliberately does not offer interactive conflict editing or rebase. Rebase is not exposed by the current isomorphic-git API used by this project. Manual conflict resolution and rebase need a separate implementation with persistent recovery state and dedicated tests. Remote branch merge sources must first be fetched and made available locally; this UI currently selects local branches only.
