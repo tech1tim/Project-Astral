@@ -1,14 +1,14 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches } from "./git-store";
-import type { ClonedRepo, CommitLogEntry, GitFileStatus } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
+import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
-  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; remoteProxy: string; url: string; message: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; remoteProxy: string; url: string; message: string;
   busy: boolean; status: string; diffPath: string; diffText: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 export function renderCodeGitPanel(): string {
@@ -19,6 +19,10 @@ export function renderCodeGitPanel(): string {
     <div class="code-git-controls"><label>Repository<select id="git-repo-select" ${state.busy ? "disabled" : ""}><option value="">Select repository</option>${state.repos.map((repo) => `<option value="${esc(repo.id)}" ${repo.id === state.selected ? "selected" : ""}>${esc(repo.id)}</option>`).join("")}</select></label>
     <label>Branch<select id="git-branch-select" ${!state.selected || state.busy ? "disabled" : ""}>${state.branches.map((name) => `<option value="${esc(name)}" ${name === state.current ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
     <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
+    <div class="code-git-branch-tools">
+      <strong>Local branch management</strong>
+      <div class="code-git-branch-create"><input id="git-new-branch" placeholder="New branch name" value="${esc(state.branchName)}"><button class="small-action" data-action="git-branch-create" ${!state.selected || state.busy ? "disabled" : ""}>Create branch</button><button class="small-action" data-action="git-branch-delete" ${!state.selected || state.busy || !state.current ? "disabled" : ""}>Delete current</button></div>
+    </div>
     <div class="code-git-sync">
       <div class="code-git-heading"><div><strong>Remote synchronization</strong><small>Fetch · Pull · Push</small></div><span class="code-git-hint">${state.remoteBranches.length} remote branch(es)</span></div>
       <label class="code-git-proxy-label">Trusted Git CORS proxy
@@ -31,6 +35,11 @@ export function renderCodeGitPanel(): string {
         <button class="small-action" data-action="git-push" ${!state.selected || state.busy ? "disabled" : ""}>Push current branch</button>
       </div>
       <small class="code-git-hint">${state.remoteBranches.length ? state.remoteBranches.map(esc).join(" · ") : "Fetch to discover remote branches. Connect GitHub above before authenticated operations."}</small>
+    </div>
+    <div class="code-git-stash">
+      <div class="code-git-heading"><strong>Stash</strong><button class="small-action" data-action="git-stash-create" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Stash changes</button></div>
+      <small class="code-git-hint">Stores unstaged working-tree changes locally. Staged changes must be committed or unstaged first.</small>
+      ${state.stashes.length ? state.stashes.map((entry) => `<div class="code-git-stash-row"><span><strong>${esc(entry.id.slice(0, 14))}</strong><small>${esc(entry.branch)} · ${new Date(entry.createdAt).toLocaleString()}</small></span><button class="small-action" data-action="git-stash-apply" data-stash-id="${esc(entry.id)}">Apply</button><button class="small-action" data-action="git-stash-drop" data-stash-id="${esc(entry.id)}">Drop</button></div>`).join("") : `<small class="code-git-hint">No saved stashes.</small>`}
     </div>
     <div class="code-git-changes"><strong>Working tree changes (${state.changes.length})</strong>${state.changes.length ? state.changes.map((item) => `<button type="button" class="code-git-file" data-action="git-diff" data-path="${esc(item.path)}"><span>${esc(item.path)}</span><small class="git-state-${item.state}">${item.state}</small></button>`).join("") : `<small class="code-git-hint">No uncommitted changes, or no repository selected.</small>`}</div>
     ${state.diffPath ? `<div class="code-git-diff"><strong>Diff · ${esc(state.diffPath)}</strong><pre>${esc(state.diffText)}</pre></div>` : ""}
@@ -46,6 +55,12 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLInputElement>("#git-repo-url")?.addEventListener("input", (event) => { state.url = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-commit-message")?.addEventListener("input", (event) => { state.message = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-cors-proxy")?.addEventListener("input", (event) => { state.remoteProxy = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-new-branch")?.addEventListener("input", (event) => { state.branchName = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-branch-create"]')?.addEventListener("click", () => void createBranch(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-branch-delete"]')?.addEventListener("click", () => void deleteBranch(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-stash-create"]')?.addEventListener("click", () => void stashChanges(render));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-apply"]').forEach((button) => button.addEventListener("click", () => void applySavedStash(button.dataset.stashId ?? "", render)));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-drop"]').forEach((button) => button.addEventListener("click", () => void dropSavedStash(button.dataset.stashId ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
   root.querySelector<HTMLSelectElement>("#git-repo-select")?.addEventListener("change", (event) => { state.selected = (event.currentTarget as HTMLSelectElement).value; void refresh(render); });
@@ -73,9 +88,9 @@ async function refresh(render: () => void): Promise<void> {
     if (!state.selected || !state.repos.some((repo) => repo.id === state.selected)) state.selected = state.repos[0]?.id ?? "";
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
-      const [branches, current, changes, log, remoteBranches] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log; state.remoteBranches = remoteBranches;
-    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; }
+      const [branches, current, changes, log, remoteBranches, stashes] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected)]);
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log; state.remoteBranches = remoteBranches; state.stashes = stashes;
+    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();
 }
@@ -146,5 +161,44 @@ async function pushAndRefresh(render: () => void): Promise<void> {
     const result = await pushRemote(state.selected, state.remoteProxy);
     state.status = "Pushed " + result.branch + " to origin.";
   } catch (error) { state.status = error instanceof Error ? error.message : "Git push failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+
+async function createBranch(render: () => void): Promise<void> {
+  if (!state.selected) return;
+  state.busy = true; render();
+  try { await createLocalBranch(state.selected, state.branchName); state.status = "Created local branch " + state.branchName + "."; state.branchName = ""; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not create branch."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function deleteBranch(render: () => void): Promise<void> {
+  if (!state.selected || !state.current) return;
+  if (!window.confirm("Delete local branch '" + state.current + "'? This cannot be undone.")) return;
+  state.busy = true; render();
+  try { const old = state.current; await deleteLocalBranch(state.selected, old); state.status = "Deleted local branch " + old + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not delete branch."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function stashChanges(render: () => void): Promise<void> {
+  if (!state.selected) return;
+  state.busy = true; render();
+  try { const entry = await createStash(state.selected); state.status = "Saved stash " + entry.id.slice(0, 14) + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not create stash."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function applySavedStash(id: string, render: () => void): Promise<void> {
+  if (!state.selected || !id) return;
+  state.busy = true; render();
+  try { await applyStash(state.selected, id); state.status = "Applied stash. It remains saved until you drop it."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not apply stash."; }
+  finally { state.busy = false; await refresh(render); }
+}
+async function dropSavedStash(id: string, render: () => void): Promise<void> {
+  if (!state.selected || !id) return;
+  if (!window.confirm("Permanently delete this saved stash?")) return;
+  state.busy = true; render();
+  try { await dropStash(state.selected, id); state.status = "Deleted saved stash."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not delete stash."; }
   finally { state.busy = false; await refresh(render); }
 }
