@@ -198,6 +198,17 @@ export async function getCommitLog(repoId: string, maxCount: number = 100): Prom
   }
 }
 
+export async function getCommitDetails(repoId: string, oid: string): Promise<CommitLogEntry> {
+  const result = await git.readCommit({ fs, dir: "/git/" + repoId, oid });
+  const commit = result.commit;
+  return {
+    oid,
+    message: commit.message,
+    author: { name: commit.author.name, email: commit.author.email, timestamp: commit.author.timestamp },
+    parents: commit.parent ?? [],
+  };
+}
+
 export async function getBranches(repoId: string): Promise<string[]> {
   const dir = `/git/${repoId}`;
   return git.listBranches({ fs, dir }).catch(() => [] as string[]);
