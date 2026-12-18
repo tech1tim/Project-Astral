@@ -188,3 +188,22 @@ export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{
   const result = await api<{ workflow_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }> }>("/repos/" + slug + "/actions/runs?per_page=20");
   return result.workflow_runs ?? [];
 }
+
+/** Fetch top-level conversation comments for a pull request. */
+export async function fetchPullRequestConversation(slug: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  return api<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>>("/repos/" + slug + "/issues/" + number + "/comments?per_page=100");
+}
+
+/** Post a top-level conversation comment on a pull request. */
+export async function postPullRequestComment(slug: string, number: number, body: string): Promise<void> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1 || !body.trim()) throw new Error("A valid repository, pull request number and comment are required.");
+  await api("/repos/" + slug + "/issues/" + number + "/comments", { method: "POST", body: JSON.stringify({ body: body.trim() }) });
+}
+
+/** Submit a pull request review. GitHub enforces the token's repository permissions. */
+export async function submitPullRequestReview(slug: string, number: number, event: "COMMENT" | "APPROVE" | "REQUEST_CHANGES", body = ""): Promise<void> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  if (event !== "APPROVE" && !body.trim()) throw new Error("A review body is required for comments and change requests.");
+  await api("/repos/" + slug + "/pulls/" + number + "/reviews", { method: "POST", body: JSON.stringify({ event, body: body.trim() }) });
+}
