@@ -28,7 +28,7 @@ describe("hardware health history", () => {
     expect(alerts[1]).toContain("decreased by 7.0");
   });
   it("exports escaped CSV rows for each SMART device", () => {
-    const csv = hardwareHealthHistoryCsv([{ ...sample, smartDevices: [{ device: '/dev/"disk", status: "PASSED" }, { device: "/dev/sdb", status: "UNKNOWN" }] }]);
+    const csv = hardwareHealthHistoryCsv([{ ...sample, smartDevices: [{ device: "/dev/\\"disk", status: "PASSED" }, { device: "/dev/sdb", status: "UNKNOWN" }] }]);
     expect(csv).toContain('"/dev/""disk"');
     expect(csv.split("\n")).toHaveLength(4);
   });
