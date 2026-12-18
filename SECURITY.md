@@ -138,3 +138,7 @@ Dependency links are configured manually by the user and validated to reject sel
 ## Stage 109 — network incident alerting
 
 Incident thresholds and up to 200 incident records are stored locally in the browser/webview. Endpoint checks occur only through the existing manual action or the user's opt-in visible-page monitor. Browser notifications are disabled by default; permission is requested only after an explicit user action. Notifications are emitted for newly opened or severity-escalated incidents, not every repeated failed check. Unknown results do not create or resolve incidents. A recovery is recorded only after a successful endpoint observation satisfying the relevant condition. The feature does not perform remediation or change endpoint settings. Exported reports may include endpoint labels, incident timestamps and status details; review them before sharing.
+
+## Network Operations Center summary (Stage 110)
+
+The NOC overview is computed locally from configured endpoint histories and locally stored incident records. Its health indicator is an advisory weighted snapshot, not an SLA or measured uptime guarantee. Unknown observations are excluded from the score denominator; slow endpoints receive partial weight. Incident and correlated-failure counts inherit the retention and browser/CORS limitations of the underlying monitoring features. The dashboard performs no remediation and transmits no telemetry.
