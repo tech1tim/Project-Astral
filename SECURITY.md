@@ -142,3 +142,6 @@ Incident thresholds and up to 200 incident records are stored locally in the bro
 ## Network Operations Center summary (Stage 110)
 
 The NOC overview is computed locally from configured endpoint histories and locally stored incident records. Its health indicator is an advisory weighted snapshot, not an SLA or measured uptime guarantee. Unknown observations are excluded from the score denominator; slow endpoints receive partial weight. Incident and correlated-failure counts inherit the retention and browser/CORS limitations of the underlying monitoring features. The dashboard performs no remediation and transmits no telemetry.
+## Infrastructure Observability privacy and limits (Stage 111)
+
+Topology uses only user-configured endpoint dependency metadata. Performance baselines, observed availability and event timelines are derived locally from retained HTTP probe history and local incident records. The feature does not upload telemetry or discover hosts. Availability percentages represent observed checks in a UTC day, not continuous uptime. Unknown/CORS-blocked outcomes are excluded from success/failure denominators. Anomaly flags are advisory heuristics and do not establish root cause or predict failure.

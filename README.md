@@ -1462,3 +1462,13 @@ System Monitor includes a consolidated Network Operations Center overview built 
 - A consolidated status of healthy, degraded, critical, unknown or empty.
 
 The indicator is not an SLA, uptime calculation or service guarantee. It reflects only the latest retained endpoint observation and local incident history. Correlated failures do not prove a common root cause. No new telemetry is uploaded, and this dashboard does not automatically remediate services.
+## Infrastructure Observability (Stage 111)
+
+System Monitor includes an Infrastructure Observability view built from locally retained endpoint probes, configured dependency links and local incident records:
+- A service topology overview with dependency and downstream counts, plus a readable dependency-edge list.
+- Per-endpoint performance baselines using prior successful observations and advisory latency-spike / repeated-failure signals.
+- Seven-day observed availability grouped by UTC calendar day. Unknown outcomes are reported separately and excluded from the availability denominator.
+- A combined timeline of incident open/recovery events and transitions between failed and successful probe states.
+- Markdown report export.
+
+Baselines require sufficient retained samples; the latest five observations are compared with up to twenty earlier observations. A latency anomaly requires at least a 50% increase and 500 ms latest latency. Repeated failures can trigger an availability-drop flag. These thresholds are heuristic and are not an SLA or root-cause diagnosis. All analysis uses local data and performs no network requests beyond the existing explicitly configured endpoint checks.
