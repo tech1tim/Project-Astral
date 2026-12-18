@@ -804,6 +804,9 @@ function hasGitConflictMarkers(content: string): boolean {
 export async function saveGitConflictResolution(repoId: string, filepath: string, content: string): Promise<void> {
   const session = await getGitMergeConflictSession(repoId);
   if (!session) throw new Error("There is no active merge conflict session.");
+  if (!filepath || filepath.startsWith("/") || filepath.split("/").includes("..") || filepath.split("/").includes(".git")) {
+    throw new Error("The conflict file path is not a safe repository-relative path.");
+  }
   const file = session.files.find((entry) => entry.path === filepath);
   if (!file) throw new Error("The selected file is not part of this merge session.");
   if (hasGitConflictMarkers(content)) {
