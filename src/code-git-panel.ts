@@ -1,10 +1,15 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch } from "./git-store";
 import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, listGitTags, createGitTag, deleteGitTag } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; mergeSource: string; mergePreview: string; remoteProxy: string; url: string; message: string;
+  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
+}
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", mergeSource: "", mergePreview: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
   changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; tags: string[]; tagName: string; tagMessage: string; branchName: string; remoteProxy: string; url: string; message: string;
   busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
 }
@@ -56,6 +61,19 @@ export function renderCodeGitPanel(): string {
       <small class="code-git-hint">${state.remoteBranches.length ? state.remoteBranches.map(esc).join(" · ") : "Fetch to discover remote branches. Connect GitHub above before authenticated operations."}</small>
     </div>
     <div class="code-git-stash">
+      <div class="code-git-heading"><strong>Safe branch merge</strong><small>Preview · Merge · Conflict protection</small></div>
+      <div class="code-git-branch-create">
+        <select id="git-merge-source" aria-label="Source branch" ${!state.selected || state.busy ? "disabled" : ""}>
+          <option value="">Select source branch</option>
+          ${state.branches.filter((name) => name !== state.current).map((name) => `<option value="${esc(name)}" ${name === state.mergeSource ? "selected" : ""}>${esc(name)}</option>`).join("")}
+        </select>
+        <button class="small-action" data-action="git-merge-preview" ${!state.selected || state.busy ? "disabled" : ""}>Preview merge</button>
+        <button class="small-action" data-action="git-merge-run" ${!state.selected || state.busy ? "disabled" : ""}>Merge branch…</button>
+      </div>
+      <small class="code-git-hint">Requires a clean working tree. A preview never changes files. If Git detects conflicts, the merge is aborted without changing the index or working files.</small>
+      ${state.mergePreview ? `<pre class="code-git-merge-preview">${esc(state.mergePreview)}</pre>` : ""}
+    </div>
+    <div class="code-git-stash">
       <div class="code-git-heading"><strong>Stash</strong><button class="small-action" data-action="git-stash-create" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Stash changes</button></div>
       <small class="code-git-hint">Stores unstaged working-tree changes locally. Staged changes must be committed or unstaged first.</small>
       ${state.stashes.length ? state.stashes.map((entry) => `<div class="code-git-stash-row"><span><strong>${esc(entry.id.slice(0, 14))}</strong><small>${esc(entry.branch)} · ${new Date(entry.createdAt).toLocaleString()}</small></span><button class="small-action" data-action="git-stash-apply" data-stash-id="${esc(entry.id)}">Apply</button><button class="small-action" data-action="git-stash-drop" data-stash-id="${esc(entry.id)}">Drop</button></div>`).join("") : `<small class="code-git-hint">No saved stashes.</small>`}
@@ -92,6 +110,9 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLInputElement>("#git-commit-message")?.addEventListener("input", (event) => { state.message = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-cors-proxy")?.addEventListener("input", (event) => { state.remoteProxy = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-new-branch")?.addEventListener("input", (event) => { state.branchName = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLSelectElement>("#git-merge-source")?.addEventListener("change", (event) => { state.mergeSource = (event.currentTarget as HTMLSelectElement).value; state.mergePreview = ""; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-merge-preview"]')?.addEventListener("click", () => void previewMerge(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-merge-run"]')?.addEventListener("click", () => void runMerge(root, render));
   root.querySelector<HTMLInputElement>("#git-tag-name")?.addEventListener("input", (event) => { state.tagName = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-tag-message")?.addEventListener("input", (event) => { state.tagMessage = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLButtonElement>('[data-action="git-tag-create"]')?.addEventListener("click", () => void createReleaseTag(root, render));
@@ -170,6 +191,42 @@ async function showDiff(path: string, render: () => void): Promise<void> {
   render();
 }
 
+async function previewMerge(render: () => void): Promise<void> {
+  if (!state.selected || !state.mergeSource) { state.status = "Choose a source branch to preview."; render(); return; }
+  state.busy = true; state.status = "Checking merge without changing repository files…"; render();
+  try {
+    const result = await previewBranchMerge(state.selected, state.mergeSource);
+    state.mergePreview = result.alreadyMerged
+      ? result.theirs + " is already contained in " + result.ours + ". No merge is needed."
+      : result.fastForward
+        ? "Safe fast-forward: " + result.ours + " can advance to " + result.theirs + "."
+        : result.mergeCommit
+          ? "Merge commit required: " + result.theirs + " will be merged into " + result.ours + "."
+          : "Merge preview completed.";
+    state.status = "Merge preview completed. No files or refs were changed.";
+  } catch (error) {
+    state.mergePreview = error instanceof Error ? error.message : "Merge preview failed.";
+    state.status = "Merge preview could not complete. Repository was not changed.";
+  } finally { state.busy = false; render(); }
+}
+
+async function runMerge(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected || !state.mergeSource) { state.status = "Choose a source branch to merge."; render(); return; }
+  const name = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  if (!name || !email) { state.status = "Enter your Git name and email before merging."; render(); return; }
+  if (!window.confirm("Merge '" + state.mergeSource + "' into '" + state.current + "'? The working tree must be clean. Conflicts will abort without changing files.")) return;
+  state.busy = true; state.status = "Merging branches…"; render();
+  try {
+    const result = await mergeLocalBranch(state.selected, state.mergeSource, { name, email });
+    state.mergePreview = result.alreadyMerged ? "Already up to date." : result.fastForward ? "Fast-forward merge completed." : "Merge commit created: " + result.oid;
+    state.status = "Merge completed at " + result.oid.slice(0, 10) + ".";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Merge failed.";
+    const details = error && typeof error === "object" && "data" in error ? String((error as { data?: unknown }).data ?? "") : "";
+    state.mergePreview = details ? message + "\nConflicting paths: " + details : message;
+    state.status = "Merge stopped safely. No conflict files were written.";
+  } finally { state.busy = false; await refresh(render); }
 async function createReleaseTag(root: HTMLElement, render: () => void): Promise<void> {
   if (!state.selected) return;
   const name = root.querySelector<HTMLInputElement>("#git-tag-name")?.value.trim() ?? "";

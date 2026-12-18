@@ -615,6 +615,61 @@ export async function cherryPickCommit(repoId: string, oid: string, committer: {
 }
 
 
+export interface GitMergePreview {
+  ours: string;
+  theirs: string;
+  fastForward: boolean;
+  alreadyMerged: boolean;
+  mergeCommit: boolean;
+}
+
+/** Simulate a merge without changing the working tree, index, or branch refs. */
+export async function previewBranchMerge(repoId: string, sourceBranch: string): Promise<GitMergePreview> {
+  const dir = "/git/" + repoId;
+  const ours = await git.currentBranch({ fs, dir, fullname: false });
+  const theirs = sourceBranch.trim();
+  if (!ours || !theirs) throw new Error("Select a current branch and a source branch.");
+  if (ours === theirs) throw new Error("The source branch is already checked out.");
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(theirs)) throw new Error("The selected source branch does not exist locally. Fetch remote branches first.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) {
+    throw new Error("Merge preview requires a clean working tree and index. Commit or stash local changes first.");
+  }
+  const result = await git.merge({ fs, dir, ours, theirs, dryRun: true, abortOnConflict: true });
+  return {
+    ours,
+    theirs,
+    fastForward: result.fastForward === true,
+    alreadyMerged: result.alreadyMerged === true,
+    mergeCommit: result.mergeCommit === true,
+  };
+}
+
+/** Merge a local branch only after a clean-tree check; conflicts abort without touching files or index. */
+export async function mergeLocalBranch(
+  repoId: string,
+  sourceBranch: string,
+  identity: { name: string; email: string },
+): Promise<{ oid: string; fastForward: boolean; alreadyMerged: boolean; mergeCommit: boolean }> {
+  const dir = "/git/" + repoId;
+  const preview = await previewBranchMerge(repoId, sourceBranch);
+  if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email before merging.");
+  const result = await git.merge({
+    fs, dir, ours: preview.ours, theirs: preview.theirs,
+    abortOnConflict: true,
+    fastForward: true,
+    message: "Merge branch '" + preview.theirs.replace(/'/g, "") + "' into " + preview.ours,
+    author: { name: identity.name.trim(), email: identity.email.trim() },
+    committer: { name: identity.name.trim(), email: identity.email.trim() },
+  });
+  const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  return {
+    oid,
+    fastForward: result.fastForward === true,
+    alreadyMerged: result.alreadyMerged === true,
+    mergeCommit: result.mergeCommit === true,
+  };
 /** List local tag names in a cloned repository. */
 export async function listGitTags(repoId: string): Promise<string[]> {
   return git.listTags({ fs, dir: "/git/" + repoId });
