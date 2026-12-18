@@ -198,6 +198,48 @@ export async function getCommitLog(repoId: string, maxCount: number = 100): Prom
   }
 }
 
+export interface GitBranchHistoryComparison {
+  baseOid: string | null;
+  currentOnly: CommitLogEntry[];
+  targetOnly: CommitLogEntry[];
+  currentRef: string;
+  targetRef: string;
+}
+
+/** Compare two local branch histories without modifying refs or the working tree. */
+export async function compareLocalBranchHistories(
+  repoId: string,
+  currentRef: string,
+  targetRef: string,
+): Promise<GitBranchHistoryComparison> {
+  const dir = "/git/" + repoId;
+  const branches = await git.listBranches({ fs, dir });
+  if (!branches.includes(currentRef) || !branches.includes(targetRef)) {
+    throw new Error("Both selected branches must exist locally. Fetch remote branches first.");
+  }
+  if (currentRef === targetRef) throw new Error("Choose two different branches to compare.");
+  const [currentLog, targetLog] = await Promise.all([
+    git.log({ fs, dir, ref: currentRef, depth: 1000 }),
+    git.log({ fs, dir, ref: targetRef, depth: 1000 }),
+  ]) as [Array<{ oid: string; commit: { message: string; author: { name: string; email: string; timestamp: number }; parent: string[] } }>, Array<{ oid: string; commit: { message: string; author: { name: string; email: string; timestamp: number }; parent: string[] } }>];
+  const targetOids = new Set(targetLog.map((entry) => entry.oid));
+  const currentOids = new Set(currentLog.map((entry) => entry.oid));
+  const base = currentLog.find((entry) => targetOids.has(entry.oid))?.oid ?? null;
+  const toEntry = (entry: typeof currentLog[number]): CommitLogEntry => ({
+    oid: entry.oid,
+    message: entry.commit.message,
+    author: { name: entry.commit.author.name, email: entry.commit.author.email, timestamp: entry.commit.author.timestamp },
+    parents: entry.commit.parent ?? [],
+  });
+  return {
+    baseOid: base,
+    currentOnly: currentLog.filter((entry) => !targetOids.has(entry.oid)).map(toEntry),
+    targetOnly: targetLog.filter((entry) => !currentOids.has(entry.oid)).map(toEntry),
+    currentRef,
+    targetRef,
+  };
+}
+
 export async function getCommitDetails(repoId: string, oid: string): Promise<CommitLogEntry> {
   const result = await git.readCommit({ fs, dir: "/git/" + repoId, oid });
   const commit = result.commit;

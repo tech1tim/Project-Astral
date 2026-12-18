@@ -1,5 +1,5 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch, listGitTags, createGitTag, deleteGitTag, startGitConflictMerge, getGitMergeConflictSession, saveGitConflictResolution, continueGitConflictMerge, abortGitConflictMerge } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch, compareLocalBranchHistories, listGitTags, createGitTag, deleteGitTag, startGitConflictMerge, getGitMergeConflictSession, saveGitConflictResolution, continueGitConflictMerge, abortGitConflictMerge } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
@@ -8,6 +8,7 @@ interface GitPanelState {
   changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[];
   tags: string[]; tagName: string; tagMessage: string; branchName: string; mergeSource: string; mergePreview: string;
   mergeSession: import("./git-store").GitMergeConflictSession | null; conflictPath: string; conflictDraft: string;
+  historyTarget: string; historyComparison: import("./git-store").GitBranchHistoryComparison | null;
   remoteProxy: string; url: string; message: string; busy: boolean; status: string;
   diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null;
   compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
@@ -15,7 +16,7 @@ interface GitPanelState {
 const state: GitPanelState = {
   repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [],
   tags: [], tagName: "", tagMessage: "", branchName: "", mergeSource: "", mergePreview: "",
-  mergeSession: null, conflictPath: "", conflictDraft: "", remoteProxy: "", url: "", message: "",
+  mergeSession: null, conflictPath: "", conflictDraft: "", historyTarget: "", historyComparison: null, remoteProxy: "", url: "", message: "",
   busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "",
   selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "",
   compareText: "", restorePath: "", cherryPickOid: ""
@@ -110,6 +111,23 @@ export function renderCodeGitPanel(): string {
     ${state.diffPath ? `<div class="code-git-diff"><div class="code-git-heading"><strong>Unified Diff · ${esc(state.diffPath)}</strong><small>Context: 3 lines</small></div><pre>${renderDiffLines(state.diffText)}</pre></div>` : ""}
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
     <div class="code-git-history"><div class="code-git-heading"><strong>Commit history graph</strong><small>${state.log.length} recent commits</small></div>${state.log.length ? state.log.slice(0, 30).map((entry, index) => `<button type="button" class="code-git-graph-row ${entry.oid === state.selectedCommit ? "is-selected" : ""}" data-action="git-commit-select" data-commit-oid="${esc(entry.oid)}"><svg viewBox="0 0 28 42" aria-hidden="true"><path d="M14 0 V42" class="git-graph-line git-graph-lane-${index % 5}"/><circle cx="14" cy="21" r="5" class="git-graph-node git-graph-lane-${index % 5}"/></svg><span class="code-git-graph-copy"><strong>${esc(entry.message.split("\n")[0] ?? "")}</strong><small>${esc(entry.oid.slice(0, 10))} · ${esc(entry.author.name)} · ${new Date(entry.author.timestamp * 1000).toLocaleString()}</small></span></button>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}${state.commitDetails ? `<div class="code-git-commit-details"><strong>${esc(state.commitDetails.message.split("\n")[0] ?? "")}</strong><small>${esc(state.commitDetails.oid)}</small><small>Author: ${esc(state.commitDetails.author.name)} · ${esc(state.commitDetails.author.email)}</small><small>Parents: ${state.commitDetails.parents.length ? state.commitDetails.parents.map((parent) => esc(parent.slice(0, 12))).join(" · ") : "Root commit (no parents)"}</small></div>` : ""}</div>
+    <div class="code-git-compare code-git-history-manager">
+      <div class="code-git-heading"><strong>Branch history comparison</strong><small>Read-only · no refs or files are changed</small></div>
+      <label>Compare current branch <strong>${esc(state.current || "—")}</strong> with
+        <select id="git-history-target">${state.branches.filter((name) => name !== state.current).map((name) => `<option value="${esc(name)}" ${name === state.historyTarget ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>
+      </label>
+      <button type="button" class="small-action" data-action="git-history-compare" ${!state.selected || !state.current || state.branches.length < 2 || state.busy ? "disabled" : ""}>Compare branch histories</button>
+      ${state.historyComparison ? `<div class="code-git-history-summary">
+        <strong>${esc(state.historyComparison.currentRef)}: ${state.historyComparison.currentOnly.length} unique commit(s)</strong>
+        <strong>${esc(state.historyComparison.targetRef)}: ${state.historyComparison.targetOnly.length} unique commit(s)</strong>
+        <small>Shared commit in loaded history: ${state.historyComparison.baseOid ? esc(state.historyComparison.baseOid.slice(0, 12)) : "not found in the loaded history"}</small>
+        <div class="code-git-history-columns">
+          <div><strong>Current only</strong>${state.historyComparison.currentOnly.slice(0, 20).map((entry) => `<small>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</small>`).join("") || "<small>None</small>"}</div>
+          <div><strong>Target only</strong>${state.historyComparison.targetOnly.slice(0, 20).map((entry) => `<small>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</small>`).join("") || "<small>None</small>"}</div>
+        </div>
+      </div>` : ""}
+      <small class="code-git-hint">The comparison loads up to 1,000 commits per branch. A missing common ancestor may mean the repository is shallow or the histories do not share a base.</small>
+    </div>
     <div class="code-git-compare"><strong>Compare two commits</strong>
       <select id="git-compare-older">${state.log.map((entry) => `<option value="${esc(entry.oid)}" ${entry.oid === (state.compareOlder || state.log[state.log.length - 1]?.oid) ? "selected" : ""}>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</option>`).join("")}</select>
       <select id="git-compare-newer">${state.log.map((entry) => `<option value="${esc(entry.oid)}" ${entry.oid === (state.compareNewer || state.log[0]?.oid) ? "selected" : ""}>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</option>`).join("")}</select>
@@ -167,6 +185,8 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLInputElement>("#git-cherry-pick-oid")?.addEventListener("input", (event) => { state.cherryPickOid = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLSelectElement>("#git-compare-older")?.addEventListener("change", (event) => { state.compareOlder = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLSelectElement>("#git-compare-newer")?.addEventListener("change", (event) => { state.compareNewer = (event.currentTarget as HTMLSelectElement).value; });
+  root.querySelector<HTMLSelectElement>("#git-history-target")?.addEventListener("change", (event) => { state.historyTarget = (event.currentTarget as HTMLSelectElement).value; state.historyComparison = null; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-history-compare"]')?.addEventListener("click", () => void compareBranchHistories(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-compare"]')?.addEventListener("click", () => void compareCommits(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-restore"]')?.addEventListener("click", () => void restoreHistoricalFile(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-cherry-pick"]')?.addEventListener("click", () => void runCherryPick(root, render));
@@ -215,6 +235,27 @@ async function runCherryPick(root: HTMLElement, render: () => void): Promise<voi
   try { const result = await cherryPickCommit(state.selected, oid, { name, email }); state.cherryPickOid = ""; state.status = "Cherry-picked " + oid.slice(0, 8) + " as " + result.slice(0, 8) + "."; }
   catch (error) { state.status = error instanceof Error ? error.message : "Cherry-pick failed."; }
   finally { state.busy = false; await refresh(render); }
+}
+
+async function compareBranchHistories(render: () => void): Promise<void> {
+  if (!state.selected || !state.current || !state.historyTarget) {
+    state.status = "Select a second local branch to compare.";
+    render();
+    return;
+  }
+  state.busy = true;
+  state.status = "Comparing local branch histories…";
+  render();
+  try {
+    state.historyComparison = await compareLocalBranchHistories(state.selected, state.current, state.historyTarget);
+    state.status = "Branch history comparison completed. No repository data was changed.";
+  } catch (error) {
+    state.historyComparison = null;
+    state.status = error instanceof Error ? error.message : "Could not compare branch histories.";
+  } finally {
+    state.busy = false;
+    render();
+  }
 }
 
 async function selectCommit(oid: string, render: () => void): Promise<void> {
@@ -362,8 +403,8 @@ async function refresh(render: () => void): Promise<void> {
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
       const [branches, current, changes, log, remoteBranches, stashes, tags, mergeSession] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected), listGitTags(state.selected), getGitMergeConflictSession(state.selected)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes; state.tags = tags; state.mergeSession = mergeSession; if (mergeSession && !mergeSession.files.some((file) => file.path === state.conflictPath)) { state.conflictPath = mergeSession.files[0]?.path ?? ""; state.conflictDraft = mergeSession.files[0]?.resolution || mergeSession.files[0]?.ours || ""; }
-    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; state.tags = []; state.mergeSession = null; state.conflictPath = ""; state.conflictDraft = ""; }
+      state.branches = branches; state.current = current; if (!state.historyTarget || state.historyTarget === current || !branches.includes(state.historyTarget)) state.historyTarget = branches.find((name) => name !== current) ?? ""; if (state.historyComparison && (state.historyComparison.currentRef !== current || !branches.includes(state.historyComparison.targetRef))) state.historyComparison = null; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes; state.tags = tags; state.mergeSession = mergeSession; if (mergeSession && !mergeSession.files.some((file) => file.path === state.conflictPath)) { state.conflictPath = mergeSession.files[0]?.path ?? ""; state.conflictDraft = mergeSession.files[0]?.resolution || mergeSession.files[0]?.ours || ""; }
+    } else { state.branches = []; state.current = ""; state.historyTarget = ""; state.historyComparison = null; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; state.tags = []; state.mergeSession = null; state.conflictPath = ""; state.conflictDraft = ""; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();
 }
