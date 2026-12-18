@@ -1792,6 +1792,7 @@ function renderMonitorPage(): string {
   html += resourcePanel;
   html += workloadPanel;
   html += automationPanel;
+  html += designerPanel;
   html += pipelinePanel;
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
