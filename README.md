@@ -909,7 +909,7 @@ Astral Code now provides a recoverable interactive workflow for local branch mer
 Astral Code adds a read-only local branch history comparison:
 
 - Select another local branch and compare its history with the checked-out branch.
-- Show commits unique to each branch and the latest common ancestor found in the loaded history.
+- Show commits unique to each branch and a shared commit found in the loaded histories. This is a bounded history intersection, not a full merge-base calculation for complex merge graphs.
 - Read up to 1,000 commits per branch; a shallow clone or histories beyond that limit may hide the common ancestor.
 - Keep this operation read-only: it does not check out branches, rewrite commits, move refs, or modify working files.
 
