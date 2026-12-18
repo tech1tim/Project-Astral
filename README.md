@@ -1351,3 +1351,8 @@ The Rust quality workflow does not replace RustSec dependency auditing, CodeQL, 
 The Tauri system monitor now has unit tests for process-termination PID safeguards, CPU/memory process ranking, and the 40-process display limit. Process ranking uses a total floating-point ordering so unusual CPU readings cannot make the comparator depend on partial comparisons.
 
 The process termination command now reports an explicit error if the operating system refuses to terminate a process instead of returning `false` as if the request completed normally. PID 0 and the application's own PID remain protected. Process termination still requires the user-facing confirmation flow and may fail because of operating-system permissions or process races.
+
+
+## System performance history (Stage 96)
+
+The desktop System Monitor keeps up to 120 local snapshots from diagnostics scans and plots CPU utilisation and physical-memory usage using the latest 60 samples. The history is stored in this device's local browser/webview storage, is not uploaded, and can be exported as CSV or cleared from the monitor. Samples are collected when the user runs diagnostics; this is not a continuous background sampler, so gaps between scans are expected. Browser mode does not fabricate CPU utilisation or hardware telemetry.
