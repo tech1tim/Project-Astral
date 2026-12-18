@@ -956,3 +956,20 @@ The GitHub remote workspace adds on-demand inbox and code-review tools:
 - Notifications are loaded only when the user presses **Refresh notifications**; this is not a background notification service. The inbox endpoint returns GitHub's notification reason and repository, but not a reliable author for every event, so Astral does not invent author names or claim to filter by author.
 - The interface supports an unread-only filter and per-notification read action. Advanced filters by author, date ranges, organization, or notification reason are not included.
 - Inline threads can be inspected and resolved. Replying directly to an inline thread, batch resolution, and automatic review-request subscriptions are not included.
+
+
+## GitHub issue management (Stage 62)
+
+The GitHub remote workspace now supports a broader issue workflow:
+
+- Create issues with optional comma-separated labels, assignees, and a milestone number.
+- Load up to 100 issues at a time with Open, Closed, or All state selection.
+- Filter the loaded issue list locally by title, label, or assignee.
+- Inspect issue labels, assignees, author, state, and milestone in the list.
+- Update an issue's title, description, labels, assignees, milestone, and open/closed state.
+- Enter `-` in the labels or assignees update field to clear that collection. Empty fields are treated as “leave unchanged”.
+- Loading repository data also retrieves up to 100 labels and up to 100 open milestones; these are offered as input suggestions for issue creation.
+
+### Permissions and limits
+
+The connected token needs **Issues: read and write** for listing, creating, and updating issues, plus repository metadata read access. Labels and milestones are read from the selected repository. GitHub validates label names, assignee eligibility, milestone numbers, repository permissions, and organization rules. The UI does not create or edit repository label definitions or milestones themselves. Issue list paging is capped at the first 100 results per refresh; use a narrower state filter if the repository has more issues. This workspace does not currently provide bulk issue editing or milestone creation.
