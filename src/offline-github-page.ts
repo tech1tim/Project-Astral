@@ -106,9 +106,11 @@ export async function handleClone(state: OfflineGithubState, repo: CuratedRepo, 
   const check = canClone(totalBytes, repo.estSizeKb * 1024);
   if (!check.ok) { state.status = check.reason ?? "Storage cap exceeded."; ctx.render(); return; }
   if (!window.confirm(`Clone ${repo.id}? Estimated size: ${formatBytes(repo.estSizeKb * 1024)}. This requires a network connection.`)) return;
+  const corsProxy = window.prompt("Enter your trusted HTTPS Git CORS proxy URL. Do not use a public proxy with credentials.");
+  if (!corsProxy?.trim()) { state.status = "Clone cancelled: a trusted HTTPS CORS proxy is required."; ctx.render(); return; }
   state.cloning = true; state.cloneProgress = "Initializing clone…"; state.status = `Cloning ${repo.id}…`; ctx.render();
   try {
-    await cloneRepo(repo.url, repo.owner, repo.name, (event) => {
+    await cloneRepo(repo.url, repo.owner, repo.name, corsProxy.trim(), (event) => {
       state.cloneProgress = `${event.phase}: ${event.loaded}${event.total ? ` / ${event.total}` : ""}`;
       const statusEl = ctx.app.querySelector<HTMLElement>("#clone-progress");
       if (statusEl) statusEl.textContent = state.cloneProgress;
