@@ -533,10 +533,10 @@ mod tests {
     fn parses_ata_smart_attributes() {
         let output = "5 Reallocated_Sector_Ct 0x0033 100 100 010 Pre-fail Always - 2\n9 Power_On_Hours 0x0032 099 099 000 Old_age Always - 4567\n194 Temperature_Celsius 0x0022 066 066 000 Old_age Always - 38 (Min/Max 20/48)\n202 Percent_Lifetime_Remain 0x0030 099 099 001 Old_age Offline - 91";
         let metrics = parse_smart_metrics(output);
-        assert_eq!(metrics.0, Some(38.0));
-        assert_eq!(metrics.1, Some(4567));
+        assert_eq!(metrics.temperature_celsius, Some(38.0));
+        assert_eq!(metrics.power_on_hours, Some(4567));
         assert_eq!(metrics.reallocated_sectors, Some(2));
-        assert_eq!(metrics.5, Some(91.0));
+        assert_eq!(metrics.ssd_life_remaining_percent, Some(91.0));
     }
 
     #[test]
