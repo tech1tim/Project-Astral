@@ -75,3 +75,9 @@ export function sparklinePoints(values: number[], width = 320, height = 64, padd
     return x.toFixed(1) + "," + y.toFixed(1);
   }).join(" ");
 }
+
+export type MonitorSamplingIntervalSeconds = 10 | 30 | 60;
+
+export function normaliseMonitorSamplingInterval(value: unknown): MonitorSamplingIntervalSeconds {
+  return value === 30 || value === "30" ? 30 : value === 60 || value === "60" ? 60 : 10;
+}

@@ -69,3 +69,8 @@ The native process command rejects PID 0 and the application's own PID, checks t
 ## Local performance telemetry history
 
 System Monitor performance history is stored in local browser/webview storage on the device and is not sent to Project Astral servers. It contains timestamps and aggregate CPU, memory, swap, and process-count metrics, not process command lines or file contents. Users can export the history as CSV or clear it from System Monitor. Local storage is not encrypted by this feature; use the app's separate encrypted backup features where appropriate and protect access to the device.
+
+
+## Live sampling behaviour
+
+Live performance sampling is disabled by default and requires an explicit user action. When enabled, the interval is limited to 10, 30, or 60 seconds and collection pauses while the System Monitor is not the active page or the app is not visible. It records aggregate resource metrics only; it does not collect process command lines, file contents, or transmit telemetry.

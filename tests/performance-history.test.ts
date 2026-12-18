@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendPerformanceSample, PERFORMANCE_HISTORY_LIMIT, performanceHistoryCsv, readPerformanceHistory, sparklinePoints } from "../src/performance-history";
+import { appendPerformanceSample, normaliseMonitorSamplingInterval, PERFORMANCE_HISTORY_LIMIT, performanceHistoryCsv, readPerformanceHistory, sparklinePoints } from "../src/performance-history";
 
 const sample = (timestamp: number, cpuPercent = 20) => ({ timestamp, cpuPercent, memoryUsedBytes: 50, memoryTotalBytes: 100, swapUsedBytes: 10, swapTotalBytes: 20, processCount: 5 });
 
@@ -37,5 +37,14 @@ describe("performance history", () => {
     expect(sparklinePoints([])).toBe("");
     expect(sparklinePoints([10, 20, 30]).split(" ")).toHaveLength(3);
     expect(sparklinePoints([5])).toBe("160.0,60.0");
+  });
+});
+
+describe("monitor sampling interval", () => {
+  it("allows only the supported 10, 30 and 60 second intervals", () => {
+    expect(normaliseMonitorSamplingInterval("30")).toBe(30);
+    expect(normaliseMonitorSamplingInterval(60)).toBe(60);
+    expect(normaliseMonitorSamplingInterval("5")).toBe(10);
+    expect(normaliseMonitorSamplingInterval("invalid")).toBe(10);
   });
 });

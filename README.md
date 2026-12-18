@@ -1356,3 +1356,8 @@ The process termination command now reports an explicit error if the operating s
 ## System performance history (Stage 96)
 
 The desktop System Monitor keeps up to 120 local snapshots from diagnostics scans and plots CPU utilisation and physical-memory usage using the latest 60 samples. The history is stored in this device's local browser/webview storage, is not uploaded, and can be exported as CSV or cleared from the monitor. Samples are collected when the user runs diagnostics; this is not a continuous background sampler, so gaps between scans are expected. Browser mode does not fabricate CPU utilisation or hardware telemetry.
+
+
+## Live system performance sampling (Stage 97)
+
+The desktop System Monitor offers opt-in live sampling at 10, 30, or 60 second intervals. Sampling runs only while the System Monitor page is open and the application is visible; it pauses when the user navigates away or the window is hidden. The preference and interval are stored locally. Every sample still goes through the native diagnostics command, and the bounded history remains capped at 120 records.

@@ -1,7 +1,7 @@
 import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
 import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
-import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, type PerformanceSample } from "./performance-history";
+import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -99,6 +99,9 @@ let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
+let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
+let monitorSamplingInterval: MonitorSamplingIntervalSeconds = normaliseMonitorSamplingInterval(readLocalSetting("astral-monitor-sampling-interval", "10"));
+let monitorSamplingTimer: number | null = null;
 type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-resource";
 let performanceProfile: PerformanceProfile = readPerformanceProfile();
 let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
@@ -1486,6 +1489,28 @@ function renderSettings(): string {
     </section>
 `;
 }
+function syncMonitorSampling(): void {
+  const shouldRun = activeSection === "monitor" && monitorSamplingEnabled;
+  if (!shouldRun && monitorSamplingTimer !== null) {
+    window.clearInterval(monitorSamplingTimer);
+    monitorSamplingTimer = null;
+  }
+  if (shouldRun && monitorSamplingTimer === null) {
+    monitorSamplingTimer = window.setInterval(() => {
+      if (activeSection === "monitor" && !systemBusy && !securityLocked && document.visibilityState === "visible") {
+        void refreshSystemMonitor();
+      }
+    }, monitorSamplingInterval * 1000);
+  }
+}
+
+function setMonitorSamplingEnabled(enabled: boolean): void {
+  monitorSamplingEnabled = enabled;
+  try { window.localStorage.setItem("astral-monitor-live-sampling", String(enabled)); } catch { /* Session-only setting when storage is unavailable. */ }
+  syncMonitorSampling();
+  if (enabled && activeSection === "monitor") void refreshSystemMonitor();
+  else render();
+}
 function renderPerformanceHistory(): string {
   const history = performanceHistory.slice(-60);
   const latest = history[history.length - 1];
@@ -1495,6 +1520,9 @@ function renderPerformanceHistory(): string {
     '<article class="performance-chart"><div class="performance-chart-heading"><span>' + label + '</span><strong>' + latestValue + '</strong></div>' +
     (points ? '<svg viewBox="0 0 320 64" role="img" aria-label="' + label + ' trend"><polyline points="' + points + '" /></svg>' : '<p class="monitor-note">Run diagnostics several times to build a trend.</p>') + '</article>';
   let html = '<section class="settings-section performance-history"><div class="settings-section-heading"><div><h2>Performance history</h2><p>Up to 120 local snapshots; the chart shows the latest 60 diagnostics scans.</p></div><div class="performance-history-actions"><button class="secondary-button" data-action="export-performance-history" ' + (history.length ? "" : "disabled") + '>Export CSV</button><button class="secondary-button" data-action="clear-performance-history" ' + (history.length ? "" : "disabled") + '>Clear history</button></div></div>';
+  html += '<div class="performance-sampling-control"><div><strong>Live sampling</strong><small>Refresh while this page is open and visible; pauses when you leave the monitor.</small></div>'+
+    '<label class="performance-sampling-interval">Interval <select data-monitor-interval aria-label="Live sampling interval"><option value="10" ' + (monitorSamplingInterval === 10 ? "selected" : "") + '>10 seconds</option><option value="30" ' + (monitorSamplingInterval === 30 ? "selected" : "") + '>30 seconds</option><option value="60" ' + (monitorSamplingInterval === 60 ? "selected" : "") + '>60 seconds</option></select></label>' +
+    '<button class="secondary-button" data-action="toggle-monitor-sampling">' + (monitorSamplingEnabled ? "Stop live sampling" : "Start live sampling") + '</button></div>';
   html += '<p class="monitor-note" role="status">' + escapeHtml(performanceHistoryMessage) + '</p>';
   if (latest) {
     const memoryPct = latest.memoryTotalBytes > 0 ? latest.memoryUsedBytes / latest.memoryTotalBytes * 100 : 0;
@@ -1648,6 +1676,7 @@ function renderPage(): string {
 }
 function render(): void {
   if (securityLocked && securityProfile) { renderSecurityLock(); return; }
+  syncMonitorSampling();
   if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.performance = performanceProfile;
@@ -1733,6 +1762,13 @@ function render(): void {
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
+    app!.querySelector<HTMLButtonElement>('[data-action="toggle-monitor-sampling"]')?.addEventListener("click", () => setMonitorSamplingEnabled(!monitorSamplingEnabled));
+    app!.querySelector<HTMLSelectElement>("[data-monitor-interval]")?.addEventListener("change", (event) => {
+      monitorSamplingInterval = normaliseMonitorSamplingInterval((event.currentTarget as HTMLSelectElement).value);
+      try { window.localStorage.setItem("astral-monitor-sampling-interval", String(monitorSamplingInterval)); } catch { /* Session-only interval when storage is unavailable. */ }
+      if (monitorSamplingTimer !== null) { window.clearInterval(monitorSamplingTimer); monitorSamplingTimer = null; }
+      syncMonitorSampling();
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="clear-performance-history"]')?.addEventListener("click", () => {
       if (!window.confirm("Clear all locally stored performance history?")) return;
       performanceHistory = [];
