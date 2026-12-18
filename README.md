@@ -973,3 +973,18 @@ The GitHub remote workspace now supports a broader issue workflow:
 ### Permissions and limits
 
 The connected token needs **Issues: read and write** for listing, creating, and updating issues, plus repository metadata read access. Labels and milestones are read from the selected repository. GitHub validates label names, assignee eligibility, milestone numbers, repository permissions, and organization rules. The UI does not create or edit repository label definitions or milestones themselves. Issue list paging is capped at the first 100 results per refresh; use a narrower state filter if the repository has more issues. This workspace does not currently provide bulk issue editing or milestone creation.
+
+## GitHub milestones and labels (Stage 63)
+
+The GitHub remote workspace now includes repository-level milestone and label management:
+
+- Load up to 100 milestones (open and closed) and up to 100 repository labels.
+- Create milestones with a title, description, and optional due date; edit their details; close or reopen them; and delete them after explicit confirmation.
+- View milestone progress using GitHub's open/closed issue counts and a completion percentage.
+- Create labels with a name, six-digit hexadecimal color, and optional description; edit all three properties; and delete labels after confirmation.
+- Attach an issue to a selected milestone or detach it by choosing “No milestone”.
+- Milestone and label lists are refreshed on demand and remain in memory only.
+
+### Permissions and safeguards
+
+The fine-grained token needs **Issues: read and write** for issue/milestone operations and **Metadata: read** for repository access. Label creation, editing, and deletion require the repository **Issues: read and write** permission. GitHub remains authoritative for permissions, validation, and repository rules. Deleting a milestone or label can affect issues that reference it, so Astral asks for confirmation before deletion. The lists are capped at the first 100 records; pagination and bulk operations are not included. Milestone editing uses focused prompts for title, description, and due date; issue assignment is performed for one issue at a time.
