@@ -37,13 +37,13 @@ fn read_battery() -> BatteryHealth {
     for entry in entries.flatten() {
         let path = entry.path();
         if read_text(&path.join("type")).as_deref() != Some("Battery") { continue; }
-        let charge = read_number(&path.join("capacity"));
+        let charge_percent = read_number(&path.join("capacity"));
         let status = read_text(&path.join("status"));
         let energy = (read_number(&path.join("energy_full")), read_number(&path.join("energy_full_design")));
-        let charge = (read_number(&path.join("charge_full")), read_number(&path.join("charge_full_design")));
-        let health = if energy.0.is_some() && energy.1.is_some() { ratio_percent(energy.0, energy.1) } else { ratio_percent(charge.0, charge.1) };
+        let charge_capacity = (read_number(&path.join("charge_full")), read_number(&path.join("charge_full_design")));
+        let health = if energy.0.is_some() && energy.1.is_some() { ratio_percent(energy.0, energy.1) } else { ratio_percent(charge_capacity.0, charge_capacity.1) };
         let cycles = read_number(&path.join("cycle_count")).map(|v| v as u32);
-        return BatteryHealth { present: true, status, charge_percent: charge.filter(|v| *v <= 100.0), health_percent: health, cycle_count: cycles, source: "Linux power_supply".to_owned(), detail: "Read from kernel power_supply sysfs; health and cycle counters depend on firmware exposure.".to_owned() };
+        return BatteryHealth { present: true, status, charge_percent: charge_percent.filter(|v| *v <= 100.0), health_percent: health, cycle_count: cycles, source: "Linux power_supply".to_owned(), detail: "Read from kernel power_supply sysfs; health and cycle counters depend on firmware exposure.".to_owned() };
     }
     unknown_battery("Linux power_supply", "No battery device was detected. This is normal on desktop computers.")
 }
