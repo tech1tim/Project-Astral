@@ -1563,6 +1563,8 @@ function refreshProcessRows(): void {
   const container = app!.querySelector<HTMLDivElement>("#monitor-process-rows");
   if (!container) return;
   container.innerHTML = renderProcessRows();
+  const count = app!.querySelector<HTMLElement>("#monitor-process-count");
+  if (count) count.textContent = "Showing " + filterAndSortProcesses(nativeSnapshot?.processes ?? [], processSearchQuery, processSortMode).length + " of " + (nativeSnapshot?.processes.length ?? 0) + " available processes (top 40).";
   bindProcessTerminationEvents();
 }
 
@@ -1596,7 +1598,7 @@ function renderMonitorPage(): string {
       }).join('') : '<p class="monitor-note">No disk volumes were reported by the operating system.</p>';
       html += '</section><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Running processes</h2><p>Sorted by CPU activity; memory values are resident process memory. Terminating a process can cause unsaved work to be lost.</p></div>';
       const visibleProcesses = filterAndSortProcesses(native.processes, processSearchQuery, processSortMode);
-      html += '<div class="process-explorer-controls"><input id="monitor-process-search" type="search" value="' + escapeHtml(processSearchQuery) + '" placeholder="Search name, PID or status" aria-label="Search processes"><label>Sort by <select id="monitor-process-sort" aria-label="Sort processes"><option value="cpu" ' + (processSortMode === "cpu" ? "selected" : "") + '>CPU</option><option value="memory" ' + (processSortMode === "memory" ? "selected" : "") + '>Memory</option><option value="name" ' + (processSortMode === "name" ? "selected" : "") + '>Name</option></select></label><small>Showing ' + visibleProcesses.length + ' of ' + native.processes.length + ' available processes (top 40).</small></div>';
+      html += '<div class="process-explorer-controls"><input id="monitor-process-search" type="search" value="' + escapeHtml(processSearchQuery) + '" placeholder="Search name, PID or status" aria-label="Search processes"><label>Sort by <select id="monitor-process-sort" aria-label="Sort processes"><option value="cpu" ' + (processSortMode === "cpu" ? "selected" : "") + '>CPU</option><option value="memory" ' + (processSortMode === "memory" ? "selected" : "") + '>Memory</option><option value="name" ' + (processSortMode === "name" ? "selected" : "") + '>Name</option></select></label><small id="monitor-process-count">Showing ' + visibleProcesses.length + ' of ' + native.processes.length + ' available processes (top 40).</small></div>';
       html += '<div class="monitor-process-list"><div class="monitor-process-head"><span>Process / PID</span><span>CPU</span><span>Memory</span><span>Action</span></div><div id="monitor-process-rows">' + renderProcessRows() + '</div></div></section>';
       html += renderPerformanceHistory();
     } else if (nativeMonitorError) {
