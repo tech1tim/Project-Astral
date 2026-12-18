@@ -1,14 +1,14 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
   changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; branchName: string; remoteProxy: string; url: string; message: string;
-  busy: boolean; status: string; diffPath: string; diffText: string;
+  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 
@@ -53,7 +53,7 @@ export function renderCodeGitPanel(): string {
     <div class="code-git-changes"><strong>Working tree changes (${state.changes.length})</strong>${state.changes.length ? state.changes.map((item) => `<button type="button" class="code-git-file" data-action="git-diff" data-path="${esc(item.path)}"><span>${esc(item.path)}</span><small class="git-state-${item.state}">${item.state}</small></button>`).join("") : `<small class="code-git-hint">No uncommitted changes, or no repository selected.</small>`}</div>
     ${state.diffPath ? `<div class="code-git-diff"><div class="code-git-heading"><strong>Unified Diff · ${esc(state.diffPath)}</strong><small>Context: 3 lines</small></div><pre>${renderDiffLines(state.diffText)}</pre></div>` : ""}
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
-    <div class="code-git-history"><strong>Recent commits</strong>${state.log.length ? state.log.slice(0, 8).map((entry) => `<div class="code-git-commit-row"><code>${esc(entry.oid.slice(0, 8))}</code><span>${esc(entry.message.split("\n")[0] ?? "")}</span><small>${esc(entry.author.name)}</small></div>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}</div>
+    <div class="code-git-history"><div class="code-git-heading"><strong>Commit history graph</strong><small>${state.log.length} recent commits</small></div>${state.log.length ? state.log.slice(0, 30).map((entry, index) => `<button type="button" class="code-git-graph-row ${entry.oid === state.selectedCommit ? "is-selected" : ""}" data-action="git-commit-select" data-commit-oid="${esc(entry.oid)}"><svg viewBox="0 0 28 42" aria-hidden="true"><path d="M14 0 V42" class="git-graph-line git-graph-lane-${index % 5}"/><circle cx="14" cy="21" r="5" class="git-graph-node git-graph-lane-${index % 5}"/></svg><span class="code-git-graph-copy"><strong>${esc(entry.message.split("\n")[0] ?? "")}</strong><small>${esc(entry.oid.slice(0, 10))} · ${esc(entry.author.name)} · ${new Date(entry.author.timestamp * 1000).toLocaleString()}</small></span></button>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}${state.commitDetails ? `<div class="code-git-commit-details"><strong>${esc(state.commitDetails.message.split("\n")[0] ?? "")}</strong><small>${esc(state.commitDetails.oid)}</small><small>Author: ${esc(state.commitDetails.author.name)} · ${esc(state.commitDetails.author.email)}</small><small>Parents: ${state.commitDetails.parents.length ? state.commitDetails.parents.map((parent) => esc(parent.slice(0, 12))).join(" · ") : "Root commit (no parents)"}</small></div>` : ""}</div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
     ${renderGitHubRemotePanel()}
   </section>`;
@@ -70,6 +70,7 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLButtonElement>('[data-action="git-stash-create"]')?.addEventListener("click", () => void stashChanges(render));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-apply"]').forEach((button) => button.addEventListener("click", () => void applySavedStash(button.dataset.stashId ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-stash-drop"]').forEach((button) => button.addEventListener("click", () => void dropSavedStash(button.dataset.stashId ?? "", render)));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="git-commit-select"]').forEach((button) => button.addEventListener("click", () => void selectCommit(button.dataset.commitOid ?? "", render)));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-refresh"]')?.addEventListener("click", () => void refresh(render));
   root.querySelector<HTMLSelectElement>("#git-repo-select")?.addEventListener("change", (event) => { state.selected = (event.currentTarget as HTMLSelectElement).value; void refresh(render); });
@@ -83,6 +84,13 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
 }
 
 let initialized = false;
+
+async function selectCommit(oid: string, render: () => void): Promise<void> {
+  if (!state.selected || !oid) return;
+  try { state.selectedCommit = oid; state.commitDetails = await getCommitDetails(state.selected, oid); }
+  catch (error) { state.commitDetails = null; state.status = error instanceof Error ? error.message : "Could not load commit details."; }
+  render();
+}
 
 async function showDiff(path: string, render: () => void): Promise<void> {
   if (!state.selected || !path) return;
@@ -98,7 +106,7 @@ async function refresh(render: () => void): Promise<void> {
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
       const [branches, current, changes, log, remoteBranches, stashes] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log; state.remoteBranches = remoteBranches; state.stashes = stashes;
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes;
     } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();

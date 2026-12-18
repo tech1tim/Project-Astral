@@ -198,6 +198,17 @@ export async function getCommitLog(repoId: string, maxCount: number = 100): Prom
   }
 }
 
+export async function getCommitDetails(repoId: string, oid: string): Promise<CommitLogEntry> {
+  const result = await git.readCommit({ fs, dir: "/git/" + repoId, oid });
+  const commit = result.commit;
+  return {
+    oid,
+    message: commit.message,
+    author: { name: commit.author.name, email: commit.author.email, timestamp: commit.author.timestamp },
+    parents: commit.parent ?? [],
+  };
+}
+
 export async function getBranches(repoId: string): Promise<string[]> {
   const dir = `/git/${repoId}`;
   return git.listBranches({ fs, dir }).catch(() => [] as string[]);
@@ -401,8 +412,8 @@ export async function getFileDiff(repoId: string, filepath: string, context = 3)
   try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); }
   catch { /* deleted file */ }
   if (before.includes("\0") || after.includes("\0")) return "Binary file — text diff is unavailable.";
-  const oldLines = before.replace(/\\r\\n/g, "\\n").split("\\n");
-  const newLines = after.replace(/\\r\\n/g, "\\n").split("\\n");
+  const oldLines = before.replace(/\r\n/g, "\n").split("\n");
+  const newLines = after.replace(/\r\n/g, "\n").split("\n");
   if (oldLines.length * newLines.length > 250000) {
     return "Diff is too large for the in-browser contextual algorithm (maximum 250,000 line-pairs).\\nOld: " + oldLines.length + " lines\\nNew: " + newLines.length + " lines";
   }
@@ -447,7 +458,7 @@ export async function getFileDiff(repoId: string, filepath: string, context = 3)
     output.push("@@ -" + oldStart + "," + oldCount + " +" + newStart + "," + newCount + " @@");
     for (const edit of slice) output.push(edit.kind + edit.line);
   }
-  return output.join("\\n");
+  return output.join("\n");
 }
 
 
