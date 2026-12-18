@@ -1233,3 +1233,15 @@ The local Git panel now includes a review-first repair assistant:
 - The change remains uncommitted and local. Review it in the Git diff panel, then commit and push only through the existing explicit Git controls.
 
 **Safety and limitations:** repair guidance is heuristic and does not prove root cause. Astral does not invent or autonomously generate source-code fixes from logs; the user supplies and reviews the exact replacement. Existing working-tree changes block repair application. Paths are constrained to existing repository-relative files and `.git`/traversal paths are rejected. The repair flow never commits, pushes, or modifies the remote `main` branch.
+
+## Stage 88 — Advanced Code Intelligence
+
+The Software Quality Center includes a local source-graph and regression-analysis panel:
+
+- Import a current source folder or selected source files; folder selection preserves relative paths where the browser supports it.
+- Extract relative TypeScript/JavaScript imports and display resolved edges, unresolved relative imports, and dependency cycles.
+- Select a changed module to list transitive reverse dependants that may be affected.
+- Optionally import a previous successful source snapshot to compare added, removed, and modified files and estimate changed-line counts.
+- Paste a CI failure log to rank changed files when their path or filename appears in the diagnostics. Export the result as Markdown.
+
+**Limitations:** all analysis runs locally on user-selected files. Import extraction is regex-based and does not fully resolve aliases, TypeScript path mappings, package imports, generated files, or all syntax forms. A missing file in the selected set can make an import appear unresolved. Regression scores are simple correlations, not probabilities or proof of causation; they do not run tests, fetch GitHub commits, or automatically edit source code. Use the same relative folder layout when comparing snapshots.
