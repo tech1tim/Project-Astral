@@ -2165,6 +2165,49 @@ function render(): void {
       const blob = new Blob([predictiveInfrastructureMarkdown(report)], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-predictive-infrastructure.md"; link.click(); URL.revokeObjectURL(url);
     });
+    app!.querySelector<HTMLButtonElement>('[data-action="add-operational-change"]')?.addEventListener("click", () => {
+      const title = app!.querySelector<HTMLInputElement>("#prevention-change-title")?.value ?? "";
+      const category = (app!.querySelector<HTMLSelectElement>("#prevention-change-category")?.value ?? "other") as ChangeCategory;
+      const endpointId = app!.querySelector<HTMLSelectElement>("#prevention-change-endpoint")?.value ?? "";
+      const changedAt = new Date(app!.querySelector<HTMLInputElement>("#prevention-change-time")?.value ?? "").getTime();
+      const summary = app!.querySelector<HTMLTextAreaElement>("#prevention-change-summary")?.value ?? "";
+      const status = (app!.querySelector<HTMLSelectElement>("#prevention-change-status")?.value ?? "applied") as ChangeStatus;
+      const rollbackAvailable = app!.querySelector<HTMLInputElement>("#prevention-change-rollback")?.checked ?? false;
+      try {
+        const change = createOperationalChange({ title, category, endpointIds: endpointId ? [endpointId] : [], changedAt, summary, status, rollbackAvailable }, "change:" + crypto.randomUUID(), networkEndpoints, Date.now());
+        operationalChanges = appendOperationalChange(operationalChanges, change);
+        window.localStorage.setItem("astral-operational-changes-v1", operationalChangesJson(operationalChanges));
+        preventionMessage = "Change record saved locally. Applied changes are included in the timeline analysis.";
+      } catch (error) { preventionMessage = error instanceof Error ? error.message : "Could not save the change record."; }
+      render();
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="add-preventive-action"]')?.addEventListener("click", () => {
+      const title = app!.querySelector<HTMLInputElement>("#prevention-action-title")?.value ?? "";
+      const description = app!.querySelector<HTMLTextAreaElement>("#prevention-action-description")?.value ?? "";
+      const endpointId = app!.querySelector<HTMLSelectElement>("#prevention-action-endpoint")?.value || null;
+      const sourceIncidentId = app!.querySelector<HTMLSelectElement>("#prevention-action-incident")?.value || null;
+      const dueValue = app!.querySelector<HTMLInputElement>("#prevention-action-due")?.value ?? "";
+      const dueAt = dueValue ? new Date(dueValue + "T23:59:59").getTime() : null;
+      try {
+        const action = createPreventiveAction({ title, description, endpointId, sourceIncidentId, createdAt: Date.now(), dueAt, status: "open" }, "action:" + crypto.randomUUID(), networkEndpoints, networkIncidents, Date.now());
+        preventiveActions = appendPreventiveAction(preventiveActions, action);
+        window.localStorage.setItem("astral-preventive-actions-v1", preventiveActionsJson(preventiveActions));
+        preventionMessage = "Preventive action added to the local register.";
+      } catch (error) { preventionMessage = error instanceof Error ? error.message : "Could not add the preventive action."; }
+      render();
+    });
+    app!.querySelectorAll<HTMLSelectElement>("[data-preventive-action-status]").forEach(select => select.addEventListener("change", () => {
+      const actionId = select.dataset.actionId ?? "";
+      preventiveActions = updatePreventiveAction(preventiveActions, actionId, select.value as PreventiveActionStatus, Date.now());
+      try { window.localStorage.setItem("astral-preventive-actions-v1", preventiveActionsJson(preventiveActions)); preventionMessage = "Preventive action status updated locally."; }
+      catch { preventionMessage = "Action updated for this session; local storage is unavailable."; }
+      render();
+    }));
+    app!.querySelector<HTMLButtonElement>('[data-action="export-incident-prevention"]')?.addEventListener("click", () => {
+      const report = analyseChangeIntelligence(operationalChanges, preventiveActions, networkIncidents, networkEndpoints, Date.now(), 30, 72);
+      const blob = new Blob([changeIntelligenceMarkdown(report)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-incident-prevention.md"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="export-advanced-incident-intelligence"]')?.addEventListener("click", () => {
       const report = analyseAdvancedIncidentIntelligence(networkEndpoints, networkEndpointHistories, networkIncidents, analyseRootCauses(networkEndpoints, networkEndpointHistories, networkIncidents, Date.now(), 30), Date.now(), 30);
       const blob = new Blob([advancedIncidentIntelligenceMarkdown(report)], { type: "text/markdown;charset=utf-8" });
