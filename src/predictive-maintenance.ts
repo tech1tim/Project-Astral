@@ -34,7 +34,6 @@ export function analysePredictiveMaintenance(history:HardwareHealthHistorySample
  const add=(finding:MaintenanceFinding)=>findings.push(finding);
  if(latest){
   for(const device of latest.smartDevices??[]){
-   const previousStatuses=samples.map(s=>s.smartDevices?.find(d=>d.device===device.device)?.status).filter((v):v is string=>typeof v==="string");
    if(device.status==="FAILED")add({id:"smart-failed:"+device.device,subject:device.device,severity:"critical",confidence:"moderate",title:"SMART reports a failing device",evidence:"Latest SMART status is FAILED; this is a device-reported health warning, not a remaining-life estimate.",recommendation:"Back up important data promptly. Review the manufacturer's diagnostics and arrange qualified storage replacement if the failure is confirmed.",trend:null});
    else if(device.status==="UNKNOWN"||device.status==="UNAVAILABLE")add({id:"smart-unknown:"+device.device,subject:device.device,severity:"unknown",confidence:"insufficient",title:"SMART health is unavailable",evidence:"The latest device health result is "+device.status+".",recommendation:"Check smartmontools availability, controller support and read permissions; do not interpret missing data as a healthy drive.",trend:null});
    const metricPoints=(key:"temperatureCelsius"|"percentageUsed"|"availableSparePercent"|"reallocatedSectors"|"ssdLifeRemainingPercent"|"powerOnHours"|"dataUnitsWritten")=>samples.flatMap(s=>{const v=s.smartDevices?.find(d=>d.device===device.device)?.[key];return valid(v)?[{at:s.capturedAt,value:v}]:[];});
@@ -42,7 +41,7 @@ export function analysePredictiveMaintenance(history:HardwareHealthHistorySample
    const lifeTrend=addTrend("ssdLifeRemainingPercent","SSD life remaining",20,true);
    const wearTrend=addTrend("percentageUsed","SSD percentage used",80,false);
    const reallocTrend=addTrend("reallocatedSectors","Reallocated sectors",null,false);
-   addTrend("temperatureCelsius","Drive temperature",null,false);
+   const temperatureTrend=addTrend("temperatureCelsius","Drive temperature",null,false);
    addTrend("powerOnHours","Power-on hours",null,false);
    addTrend("dataUnitsWritten","Data units written",null,false);
    if(device.ssdLifeRemainingPercent!==null&&device.ssdLifeRemainingPercent!==undefined){
