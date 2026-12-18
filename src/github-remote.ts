@@ -10,6 +10,10 @@ let repository = "";
 let openPullRequests: RemoteItem[] = [];
 let openIssues: RemoteItem[] = [];
 let discussionComments: Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }> = [];
+type GitHubNotification = { id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string; url?: string }; repository: { full_name: string; html_url: string } };
+type GitHubReviewThread = { id: string; isResolved: boolean; path: string; line?: number | null; comments: { nodes: Array<{ databaseId: number; body: string; author?: { login?: string }; createdAt: string }> } };
+let notifications: GitHubNotification[] = [];
+let reviewThreads: GitHubReviewThread[] = [];\nlet unreadNotificationsOnly = true;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -78,6 +82,8 @@ export function renderGitHubRemotePanel(): string {
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
       <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
     </div>
+    <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" checked> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
+    <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
     <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list">${renderDiscussionComments()}</div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
@@ -85,6 +91,15 @@ export function renderGitHubRemotePanel(): string {
 
 function renderDiscussionComments(): string {
   return discussionComments.length ? discussionComments.map((comment) => `<article class="code-github-item"><strong>${escapeHtml(comment.user?.login ?? "Unknown")} · ${escapeHtml(comment.created_at ?? "")}</strong><p>${escapeHtml(comment.body)}</p></article>`).join("") : `<small class="code-git-hint">Load a pull request to view its conversation.</small>`;
+}
+
+function renderNotifications(): string {
+  const visible = notifications.filter((item) => !unreadNotificationsOnly || item.unread);
+  return visible.length ? visible.map((item) => `<article class="code-github-item"><a href="${escapeHtml(item.repository.html_url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(item.subject.title)}</strong></a><small>${escapeHtml(item.repository.full_name)} · ${escapeHtml(item.subject.type)} · ${escapeHtml(item.reason)} · ${escapeHtml(item.updated_at)}</small><button type="button" class="small-action" data-action="github-notification-read" data-thread-id="${escapeHtml(item.id)}" ${item.unread ? "" : "disabled"}>Mark read</button></article>`).join("") : `<small class="code-git-hint">No notifications to show. Refresh after connecting.</small>`;
+}
+function rootCheckboxPlaceholder(_item: GitHubNotification): boolean { return false; }
+function renderReviewThreads(): string {
+  return reviewThreads.length ? reviewThreads.map((thread) => `<article class="code-github-item"><strong>${escapeHtml(thread.path)}${thread.line ? ":" + thread.line : ""} · ${thread.isResolved ? "Resolved" : "Unresolved"}</strong>${thread.comments.nodes.map((comment) => `<p><b>${escapeHtml(comment.author?.login ?? "Unknown")}</b>: ${escapeHtml(comment.body)}</p>`).join("")}${thread.isResolved ? "" : `<button type="button" class="small-action" data-action="github-thread-resolve" data-thread-id="${escapeHtml(thread.id)}">Resolve thread</button>`}</article>`).join("") : `<small class="code-git-hint">Load a pull request to inspect inline review threads.</small>`;
 }
 
 function renderItems(items: RemoteItem[], empty: string): string {
@@ -111,6 +126,32 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
   }));
 
+
+  root.querySelector<HTMLInputElement>("#github-notifications-unread")?.addEventListener("change", (event) => {
+    unreadNotificationsOnly = (event.currentTarget as HTMLInputElement).checked;
+    render();
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="github-notifications-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    notifications = await listGitHubNotifications();
+    statusMessage = "Loaded " + notifications.length + " GitHub notification(s).";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-notification-read"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const id = button.dataset.threadId ?? "";
+    await markGitHubNotificationRead(id);
+    notifications = notifications.map((item) => item.id === id ? { ...item, unread: false } : item);
+    statusMessage = "Notification marked as read.";
+  })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-threads-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(root.querySelector<HTMLInputElement>("#github-thread-number")?.value);
+    reviewThreads = await listGitHubReviewThreads(repoPath(), number);
+    statusMessage = "Loaded " + reviewThreads.length + " inline review thread(s) for PR #" + number + ".";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-thread-resolve"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const id = button.dataset.threadId ?? "";
+    await resolveGitHubReviewThread(id);
+    reviewThreads = reviewThreads.map((thread) => thread.id === id ? { ...thread, isResolved: true } : thread);
+    statusMessage = "Review thread resolved.";
+  })));
 
   const getDiscussionNumber = () => Number(root.querySelector<HTMLInputElement>("#github-discussion-number")?.value);
   root.querySelector<HTMLButtonElement>('[data-action="github-discussion-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
@@ -232,4 +273,36 @@ export async function submitPullRequestReview(slug: string, number: number, even
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
   if (event !== "APPROVE" && !body.trim()) throw new Error("A review body is required for comments and change requests.");
   await api("/repos/" + slug + "/pulls/" + number + "/reviews", { method: "POST", body: JSON.stringify({ event, body: body.trim() }) });
+}
+
+
+/** List the authenticated user's inbox notifications. GitHub requires the Notifications permission/scope. */
+export async function listGitHubNotifications(): Promise<GitHubNotification[]> {
+  return api<GitHubNotification[]>("/notifications?all=false&per_page=50");
+}
+
+/** Mark a notification thread as read. */
+export async function markGitHubNotificationRead(threadId: string): Promise<void> {
+  if (!/^\\d+$/.test(threadId)) throw new Error("Invalid notification thread ID.");
+  await api("/notifications/threads/" + threadId, { method: "PATCH" });
+}
+
+/** Read inline review threads through GitHub GraphQL. */
+export async function listGitHubReviewThreads(slug: string, number: number): Promise<GitHubReviewThread[]> {
+  if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
+  const [owner, name] = slug.split("/");
+  const query = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved path line comments(first:20){nodes{databaseId body createdAt author{login}}}}}}}}`;
+  const response = await fetch("https://api.github.com/graphql", { method: "POST", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables: { owner, name, number } }) });
+  const payload = await response.json().catch(() => ({})) as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: GitHubReviewThread[] } } } }; errors?: Array<{ message?: string }> };
+  if (!response.ok || payload.errors?.length) throw new Error(payload.errors?.[0]?.message || "Unable to load review threads. Check token permissions.");
+  return payload.data?.repository?.pullRequest?.reviewThreads?.nodes ?? [];
+}
+
+/** Resolve a review thread using its GraphQL node ID. */
+export async function resolveGitHubReviewThread(threadId: string): Promise<void> {
+  if (!threadId.startsWith("PRRT_")) throw new Error("Invalid review thread ID.");
+  const query = `mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}`;
+  const response = await fetch("https://api.github.com/graphql", { method: "POST", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables: { id: threadId } }) });
+  const payload = await response.json().catch(() => ({})) as { errors?: Array<{ message?: string }> };
+  if (!response.ok || payload.errors?.length) throw new Error(payload.errors?.[0]?.message || "Unable to resolve review thread.");
 }
