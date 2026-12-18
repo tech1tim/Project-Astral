@@ -9,6 +9,7 @@ import { appendNetworkProbeHistory, networkProbeHistoryCsv, probeNetworkEndpoint
 import { networkLatencySparklinePoints, normaliseNetworkMonitorInterval, summarizeNetworkHistory, type NetworkMonitorIntervalSeconds } from "./network-monitoring";
 import { analyseNetworkReliability, networkReliabilityReportMarkdown } from "./network-reliability";
 import { analyseNetworkTraffic, networkTrafficReportMarkdown } from "./network-traffic-intelligence";
+import { DEFAULT_NETWORK_INCIDENT_SETTINGS, evaluateNetworkIncidents, networkIncidentsJson, networkIncidentsMarkdown, normaliseNetworkIncidentSettings, readNetworkIncidents, type NetworkIncident, type NetworkIncidentSettings } from "./network-incidents";
 import { addNetworkEndpoint, createNetworkEndpoint, networkEndpointHistoriesJson, networkEndpointsJson, networkFleetStatus, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointDependencies, setNetworkEndpointEnabled, type NetworkEndpoint, type NetworkEndpointHistories } from "./network-endpoints";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
@@ -114,6 +115,10 @@ if (!networkEndpoints.length) { try { networkEndpoints = [createNetworkEndpoint(
 let networkEndpointHistories: NetworkEndpointHistories = readNetworkEndpointHistories(readLocalSetting("astral-network-endpoint-histories-v1", ""), networkEndpoints);
 let networkFleetBusy = false;
 let networkFleetMessage = "Add up to eight endpoints you own or are authorised to test.";
+let networkIncidentSettings: NetworkIncidentSettings = normaliseNetworkIncidentSettings((() => { try { return JSON.parse(readLocalSetting("astral-network-incident-settings-v1", "{}")); } catch { return DEFAULT_NETWORK_INCIDENT_SETTINGS; } })());
+let networkIncidents: NetworkIncident[] = readNetworkIncidents(readLocalSetting("astral-network-incidents-v1", ""));
+let incidentNotificationsEnabled = readLocalSetting("astral-network-incident-notifications", "false") === "true";
+let networkIncidentMessage = "Incident tracking is active locally. Browser notifications are optional.";
 let networkSamplingEnabled = readLocalSetting("astral-network-live-sampling", "false") === "true";
 let networkSamplingInterval: NetworkMonitorIntervalSeconds = normaliseNetworkMonitorInterval(readLocalSetting("astral-network-sampling-interval", "30"));
 let networkSamplingTimer: number | null = null;
@@ -1777,22 +1782,60 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
 }
+function processNetworkIncidentObservations(endpointIds: string[]): void {
+  if (!endpointIds.length) return;
+  const evaluation = evaluateNetworkIncidents(networkIncidents, networkEndpoints, networkEndpointHistories, networkIncidentSettings, Date.now(), endpointIds);
+  networkIncidents = evaluation.incidents;
+  try { window.localStorage.setItem("astral-network-incidents-v1", networkIncidentsJson(networkIncidents)); } catch { networkIncidentMessage = "Incident state updated for this session, but local storage is unavailable."; }
+  const alerts = [...evaluation.opened, ...evaluation.escalated];
+  if (incidentNotificationsEnabled && typeof Notification !== "undefined" && Notification.permission === "granted") {
+    for (const incident of alerts) {
+      try { new Notification("Project Astral · " + incident.severity.toUpperCase(), { body: incident.message, tag: incident.id }); } catch { /* In-app alert remains available. */ }
+    }
+  }
+  if (evaluation.opened.length || evaluation.escalated.length || evaluation.recovered.length) {
+    networkIncidentMessage = evaluation.opened.length + " new · " + evaluation.escalated.length + " escalated · " + evaluation.recovered.length + " recovered incident(s).";
+  }
+}
+async function setIncidentNotificationsEnabled(enabled: boolean): Promise<void> {
+  if (!enabled) {
+    incidentNotificationsEnabled = false;
+    try { window.localStorage.setItem("astral-network-incident-notifications", "false"); } catch { /* Session-only preference. */ }
+    networkIncidentMessage = "Browser notifications disabled. In-app incident tracking remains active.";
+    render(); return;
+  }
+  if (typeof Notification === "undefined") { networkIncidentMessage = "This browser does not support desktop notifications. In-app incident tracking remains active."; render(); return; }
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  if (permission === "granted") {
+    incidentNotificationsEnabled = true;
+    try { window.localStorage.setItem("astral-network-incident-notifications", "true"); } catch { /* Session-only preference. */ }
+    networkIncidentMessage = "Browser notifications enabled for new and escalated incidents.";
+  } else {
+    incidentNotificationsEnabled = false;
+    networkIncidentMessage = permission === "denied" ? "Browser notifications are blocked in site settings. In-app alerts remain active." : "Notification permission was not granted.";
+  }
+  render();
+}
 async function runNetworkFleetProbe(automatic = false): Promise<void> {
   if (networkFleetBusy || networkProbeBusy || activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy) return;
   const targets = networkEndpoints.filter(item => item.enabled);
   if (!targets.length) { networkFleetMessage = "Enable at least one endpoint before checking."; render(); return; }
   networkFleetBusy = true; networkFleetMessage = (automatic ? "Scheduled check: " : "Manual check: ") + targets.length + " enabled endpoints sequentially…"; render();
   try {
+    const checkedEndpointIds: string[] = [];
     for (const endpoint of targets) {
       if (activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked) break;
       const result = await probeNetworkEndpoint(endpoint.url);
+      checkedEndpointIds.push(endpoint.id);
       networkEndpointHistories = { ...networkEndpointHistories, [endpoint.id]: appendNetworkProbeHistory(networkEndpointHistories[endpoint.id] ?? [], result) };
       networkProbeHistory = appendNetworkProbeHistory(networkProbeHistory, result);
       networkProbeResult = result;
       networkProbeEndpoint = endpoint.url;
       try { window.localStorage.setItem("astral-network-endpoint-histories-v1", networkEndpointHistoriesJson(networkEndpointHistories)); window.localStorage.setItem("astral-network-probe-history-v1", JSON.stringify(networkProbeHistory)); window.localStorage.setItem("astral-network-probe-endpoint", networkProbeEndpoint); } catch { networkFleetMessage = "Checks completed; browser storage could not save all history."; }
     }
-    networkFleetMessage = "Completed " + targets.length + " sequential endpoint checks. Results are stored separately per endpoint.";
+    processNetworkIncidentObservations(checkedEndpointIds);
+    networkFleetMessage = "Completed " + checkedEndpointIds.length + " sequential endpoint checks. Results are stored separately per endpoint.";
   } catch (error) { networkFleetMessage = error instanceof Error ? error.message : "One or more endpoint checks could not be completed."; }
   finally { networkFleetBusy = false; render(); }
 }
@@ -1805,8 +1848,13 @@ async function runNetworkEndpointProbe(automatic = false): Promise<void> {
   try {
     networkProbeResult = await probeNetworkEndpoint(networkProbeEndpoint);
     networkProbeHistory = appendNetworkProbeHistory(networkProbeHistory, networkProbeResult);
+    const matchingEndpoint = networkEndpoints.find(endpoint => endpoint.url === networkProbeResult?.url);
+    if (matchingEndpoint && networkProbeResult) {
+      networkEndpointHistories = { ...networkEndpointHistories, [matchingEndpoint.id]: appendNetworkProbeHistory(networkEndpointHistories[matchingEndpoint.id] ?? [], networkProbeResult) };
+      processNetworkIncidentObservations([matchingEndpoint.id]);
+    }
     networkProbeMessage = networkProbeResult.detail + (automatic ? " · Scheduled by your opt-in monitor." : " · One manual request completed.");
-    try { window.localStorage.setItem("astral-network-probe-history-v1", JSON.stringify(networkProbeHistory)); window.localStorage.setItem("astral-network-probe-endpoint", networkProbeEndpoint); }
+    try { window.localStorage.setItem("astral-network-probe-history-v1", JSON.stringify(networkProbeHistory)); window.localStorage.setItem("astral-network-endpoint-histories-v1", networkEndpointHistoriesJson(networkEndpointHistories)); window.localStorage.setItem("astral-network-probe-endpoint", networkProbeEndpoint); }
     catch { networkProbeMessage += " History could not be saved; it remains available for this session."; }
   } catch (error) { networkProbeResult = null; networkProbeMessage = error instanceof Error ? error.message : "Could not validate endpoint."; }
   finally { networkProbeBusy = false; render(); }
