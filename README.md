@@ -835,3 +835,16 @@ Astral Code adds local branch management and a browser-persistent stash:
 ### Stash safety
 
 Stash creation stores the snapshot before restoring tracked files from HEAD and removing untracked files. If the restore operation fails, the just-created stash record is removed and an error is reported. Stash data is stored in a separate IndexedDB database and is not pushed to GitHub. Keep backups of important work; browser storage can be cleared by the user or browser.
+
+## Git diff improvements (Stage 51)
+
+Astral Code now renders a contextual, unified-style diff for working-tree files:
+
+- Uses a longest-common-subsequence comparison to retain unchanged context around edits.
+- Displays hunk headers and separate added, removed and unchanged lines.
+- Handles new files and deleted files as text diffs.
+- Rejects binary text decoding and reports binary files as unsupported.
+- Limits the in-browser diff matrix to 250,000 old/new line pairs to avoid excessive memory use on very large files. For larger files it reports the limit instead of freezing the editor.
+- The current implementation compares the working tree against `HEAD`; staged/index-only changes are not separately represented yet.
+
+The Git panel colors added, removed and hunk-header lines. This is a focused working-tree diff, not yet a complete Git history graph or merge-conflict editor. Conflict resolution, rebase and cherry-pick remain deferred until dedicated recovery behavior and tests are available.

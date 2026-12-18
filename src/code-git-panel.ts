@@ -11,6 +11,15 @@ interface GitPanelState {
 const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
+
+function renderDiffLines(value: string): string {
+  return value.split("\n").map((line) => {
+    const safe = esc(line);
+    const cls = line.startsWith("@@") ? "git-diff-hunk" : line.startsWith("+") && !line.startsWith("+++") ? "git-diff-add" : line.startsWith("-") && !line.startsWith("---") ? "git-diff-remove" : "git-diff-context";
+    return '<span class="' + cls + '">' + safe + '</span>';
+  }).join("\n");
+}
+
 export function renderCodeGitPanel(): string {
   return `<section class="code-git-panel">
     <div class="code-git-heading"><div><strong>Git · Version Control</strong><small>Local repositories · branches · commits</small></div><button class="small-action" data-action="git-refresh" ${state.busy ? "disabled" : ""}>Refresh</button></div>
@@ -42,7 +51,7 @@ export function renderCodeGitPanel(): string {
       ${state.stashes.length ? state.stashes.map((entry) => `<div class="code-git-stash-row"><span><strong>${esc(entry.id.slice(0, 14))}</strong><small>${esc(entry.branch)} · ${new Date(entry.createdAt).toLocaleString()}</small></span><button class="small-action" data-action="git-stash-apply" data-stash-id="${esc(entry.id)}">Apply</button><button class="small-action" data-action="git-stash-drop" data-stash-id="${esc(entry.id)}">Drop</button></div>`).join("") : `<small class="code-git-hint">No saved stashes.</small>`}
     </div>
     <div class="code-git-changes"><strong>Working tree changes (${state.changes.length})</strong>${state.changes.length ? state.changes.map((item) => `<button type="button" class="code-git-file" data-action="git-diff" data-path="${esc(item.path)}"><span>${esc(item.path)}</span><small class="git-state-${item.state}">${item.state}</small></button>`).join("") : `<small class="code-git-hint">No uncommitted changes, or no repository selected.</small>`}</div>
-    ${state.diffPath ? `<div class="code-git-diff"><strong>Diff · ${esc(state.diffPath)}</strong><pre>${esc(state.diffText)}</pre></div>` : ""}
+    ${state.diffPath ? `<div class="code-git-diff"><div class="code-git-heading"><strong>Unified Diff · ${esc(state.diffPath)}</strong><small>Context: 3 lines</small></div><pre>${renderDiffLines(state.diffText)}</pre></div>` : ""}
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
     <div class="code-git-history"><strong>Recent commits</strong>${state.log.length ? state.log.slice(0, 8).map((entry) => `<div class="code-git-commit-row"><code>${esc(entry.oid.slice(0, 8))}</code><span>${esc(entry.message.split("\n")[0] ?? "")}</span><small>${esc(entry.author.name)}</small></div>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}</div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
