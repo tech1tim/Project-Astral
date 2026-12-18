@@ -1399,3 +1399,15 @@ The native System Monitor retains up to 120 manually triggered battery/SMART che
 - Export creates a CSV report. Clear history requires explicit confirmation.
 - Device labels and measurements remain in local storage; no telemetry is uploaded. Browser mode does not collect native SMART or battery information.
 - History is not continuous background monitoring and cannot guarantee detection between manual checks. Battery-health values are comparable only when the platform reports consistent design-capacity metrics.
+
+## Detailed SMART wear metrics (Stage 102)
+
+When `smartctl` exposes the data, the native System Monitor now displays additional read-only drive metrics:
+
+- Drive temperature and power-on hours.
+- NVMe percentage used and available spare percentage.
+- ATA reallocated sector count.
+- Estimated SSD life remaining when a recognised vendor attribute is present, or when NVMe Percentage Used can be inverted.
+- NVMe data units written.
+
+SMART attribute names and raw values vary by manufacturer, firmware and controller. Unsupported or unrecognised metrics remain blank. Values are not normalised across vendors, and estimated SSD life is not a guaranteed failure prediction. The app does not run SMART self-tests or write to the drive.
