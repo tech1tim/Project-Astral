@@ -47,6 +47,7 @@ export function renderGitHubRemotePanel(): string {
       <button type="button" class="small-action" data-action="github-disconnect" ${busy || !authenticatedUser ? "disabled" : ""}>Disconnect</button>
     </div>
     <small class="code-git-hint">Token stays in memory only; it is never written to browser storage. Re-enter it after restarting Astral.</small>
+    <div class="code-github-actions"><button type="button" class="small-action" data-action="github-repositories" ${busy || !authenticatedUser ? "disabled" : ""}>Discover repositories</button><button type="button" class="small-action" data-action="github-actions" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh Actions</button></div>
     <div class="code-github-repo-row">
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
@@ -95,6 +96,15 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
 }
 
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLButtonElement>('[data-action="github-repositories"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const repos = await listAccessibleGitHubRepositories();
+    statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-actions"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const runs = await listRecentGitHubActionsRuns(repoPath());
+    statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
+  }));
+
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
@@ -164,4 +174,17 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
 /** Credentials are exposed only to the Git transport adapter and remain in memory. */
 export function getGitHubAuth(): { username: string; password: string } | undefined {
   return accessToken ? { username: accessToken, password: "" } : undefined;
+}
+
+
+/** List repositories visible to the connected account. Results are not persisted. */
+export async function listAccessibleGitHubRepositories(): Promise<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>> {
+  return api<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>>("/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member");
+}
+
+/** Read recent Actions runs for the selected repository. */
+export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }>> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
+  const result = await api<{ workflow_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }> }>("/repos/" + slug + "/actions/runs?per_page=20");
+  return result.workflow_runs ?? [];
 }

@@ -918,3 +918,12 @@ Astral Code adds a read-only local branch history comparison:
 Interactive Rebase, Reword, Squash, Fixup, and history rewriting are **not enabled** in this stage. The current application uses isomorphic-git, whose supported command set includes `log` and `cherryPick` but does not expose a complete rebase engine. Reconstructing rewritten history by manually moving refs and replaying commits would not provide equivalent recovery and conflict semantics. Do not treat the branch comparison as a rebase preview, and do not force-push rewritten history.
 
 A future rebase implementation needs a dedicated tested engine with persistent operation state, backup refs, replay conflict handling, and reliable abort/continue recovery before destructive history editing can be enabled.
+
+
+## GitHub Collaboration workspace (Stage 59)
+
+The Code → GitHub remote workspace supports an optional fine-grained personal access token and keeps that token in module memory only (it is cleared when the app is reloaded or disconnected). The workspace can create remote branches, open pull requests and issues, list up to 50 repositories visible to the authenticated account, and inspect the 20 most recent GitHub Actions runs for a selected `owner/repository`.
+
+For repository discovery, grant the token the minimum repository metadata read access required by the repositories you want to list. For Actions run inspection, grant **Actions: read-only** access on the selected repository. Creating branches, issues and pull requests requires the corresponding repository write permissions. GitHub may also require organization approval for fine-grained tokens.
+
+This is token-based authentication, not OAuth. Tokens are not saved to localStorage, IndexedDB, files, or the repository, but they are sent directly to `api.github.com` over HTTPS for each request. Do not paste a token into a shared or untrusted device. Disconnect to clear the in-memory token. Repository and Actions discovery are on-demand; this does not yet provide background notifications, comments/discussions, repository creation, or a hosted OAuth callback service.
