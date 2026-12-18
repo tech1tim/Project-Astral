@@ -594,3 +594,22 @@ export async function pullRemote(
   await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
   return { branch, oid };
 }
+
+
+/** Cherry-pick one ordinary commit onto the checked-out branch. */
+export async function cherryPickCommit(repoId: string, oid: string, committer: { name: string; email: string }): Promise<string> {
+  const dir = "/git/" + repoId;
+  const target = oid.trim();
+  if (!/^[0-9a-f]{40}$/i.test(target)) throw new Error("Enter a full 40-character commit SHA.");
+  if (!committer.name.trim() || !committer.email.trim()) throw new Error("Enter your Git committer name and email.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("Check out a branch before cherry-picking.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) throw new Error("Cherry-pick requires a clean working tree and index. Commit, stash, or discard local changes first.");
+  const selected = await git.readCommit({ fs, dir, oid: target });
+  if (selected.commit.parent.length === 0) throw new Error("The initial commit cannot be cherry-picked.");
+  if (selected.commit.parent.length > 1) throw new Error("Merge commits are not supported by this cherry-pick workflow.");
+  const identity = { name: committer.name.trim(), email: committer.email.trim() };
+  await git.cherryPick({ fs, dir, oid: target, dryRun: true, abortOnConflict: true, committer: identity });
+  return git.cherryPick({ fs, dir, oid: target, abortOnConflict: true, committer: identity });
+}
