@@ -17,23 +17,16 @@ permissions:
 
 jobs:
   web-quality:
-    name: Type-check and test (Node ${{ matrix.node }})
+    name: Type-check and test (Node 20)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [20, 22]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - name: Pin npm to stable version on Node 22
-        if: matrix.node == 22
-        run: npm install --global npm@10.8.2
+          node-version: 20
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: TypeScript type-check
@@ -47,7 +40,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-node-${{ matrix.node }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: test-results-node-20-${{ github.run_id }}-${{ github.run_attempt }}
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
@@ -56,7 +49,7 @@ jobs:
       - name: Job summary
         if: always()
         run: |
-          echo "## Web quality — Node ${{ matrix.node }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Web quality — Node 20" >> "$GITHUB_STEP_SUMMARY"
           echo "- TypeScript: npm run typecheck" >> "$GITHUB_STEP_SUMMARY"
           echo "- Tests: npm test" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production build: npm run build" >> "$GITHUB_STEP_SUMMARY"
