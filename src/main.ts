@@ -2109,6 +2109,19 @@ function render(): void {
       const blob = new Blob([networkTrafficReportMarkdown(report)], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-network-traffic-intelligence.md"; link.click(); URL.revokeObjectURL(url);
     });
+    app!.querySelector<HTMLButtonElement>('[data-action="save-network-incident-settings"]')?.addEventListener("click", () => {
+      const consecutiveFailures = Number(app!.querySelector<HTMLSelectElement>("[data-incident-failure-threshold]")?.value ?? networkIncidentSettings.consecutiveFailures);
+      const latencyThresholdMs = Number(app!.querySelector<HTMLInputElement>("[data-incident-latency-threshold]")?.value ?? networkIncidentSettings.latencyThresholdMs);
+      networkIncidentSettings = normaliseNetworkIncidentSettings({ consecutiveFailures, latencyThresholdMs });
+      try { window.localStorage.setItem("astral-network-incident-settings-v1", JSON.stringify(networkIncidentSettings)); networkIncidentMessage = "Incident thresholds saved on this device."; }
+      catch { networkIncidentMessage = "Thresholds updated for this session; local storage is unavailable."; }
+      render();
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="toggle-incident-notifications"]')?.addEventListener("click", () => void setIncidentNotificationsEnabled(!incidentNotificationsEnabled));
+    app!.querySelector<HTMLButtonElement>('[data-action="export-network-incidents"]')?.addEventListener("click", () => {
+      const blob = new Blob([networkIncidentsMarkdown(networkIncidents)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-network-incidents.md"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="export-network-history"]')?.addEventListener("click", () => {
       const blob = new Blob([networkProbeHistoryCsv(networkProbeHistory)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-network-history.csv"; link.click(); URL.revokeObjectURL(url);
