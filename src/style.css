@@ -333,3 +333,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .code-github-project-card>small{color:var(--subtext)}
 .code-github-project-card select{width:100%;min-width:0}
 @media(max-width:640px){.code-github-project-board{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.code-github-project-tools>*{flex:1 1 100%}}
+
+/* Stage 65 — project planning, alternate views and custom fields */
+.code-github-project-tools select,.code-github-project-tools input{min-width:0;flex:1 1 150px}
+.code-github-project-field{display:grid;gap:4px;font-size:12px;color:var(--subtext)}
+.code-github-project-field input,.code-github-project-field select{width:100%;min-width:0}
+.code-github-project-card.is-overdue,.code-github-roadmap-item.is-overdue{border-color:#d97736}
+.code-github-overdue{color:#d97736!important;font-weight:700}
+.code-github-project-table{overflow:auto;max-width:100%}
+.code-github-project-table table{width:100%;border-collapse:collapse;font-size:12px}
+.code-github-project-table th,.code-github-project-table td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.code-github-project-table a{color:var(--text)}
+.code-github-roadmap{display:grid;gap:8px}
+.code-github-roadmap-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(110px,1fr);gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.code-github-roadmap-item small{color:var(--subtext)}
+@media(max-width:640px){.code-github-roadmap-item{grid-template-columns:1fr;gap:5px}.code-github-project-table table{min-width:540px}}

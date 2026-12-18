@@ -996,3 +996,13 @@ The GitHub remote workspace can load the connected user's Projects v2, create a 
 ### Permissions and limitations
 
 Use a fine-grained token with **Projects: read and write** for listing, creating, editing projects, adding items, and updating project fields. The token also needs **Issues: read** on the selected repository to add an issue. GitHub organization projects may require organization membership and organization-level authorization; this stage lists projects owned by the authenticated user, not organization-owned projects. Up to 30 projects, 30 fields per project, 100 items per project, and the first 100 field values per item are loaded. Projects without a single-select field named `Status` remain viewable, but their cards cannot be moved from the Astral board until a Status field is configured in GitHub. Project data is loaded on demand and held in memory only. No background sync, deletion, custom field creation, iteration planning, or bulk item editing is included.
+
+## GitHub Projects planning tools (Stage 65)
+
+Stage 65 expands Projects v2 with owner selection (personal account or organization), up to 50 projects per owner, up to 50 project fields, and up to 100 items per project. The workspace supports Kanban, Table, and Roadmap views; local text and priority filters; and Draft Issues.
+
+Create custom Project fields of type Single Select, Text, Date, or Number. Single-select fields accept 2–25 options. For planning, create date fields named `Start date` and `Due date`, and a single-select field named `Priority` with options such as Low, Medium, High, and Critical. Date and Priority values can be edited on cards; overdue items are highlighted based on the Due date field. Roadmap sorts by Start date when present, otherwise Due date.
+
+### Permissions and limitations
+
+Personal projects require **Projects: read and write**. Organization projects additionally require organization membership and organization authorization for the token; GitHub enforces access. Adding repository Issues requires **Issues: read** for the selected repository. Custom fields and Draft Issues require Projects write access. Data is fetched on demand and kept in memory only. Lists are limited to the first 50 projects/fields and 100 items per project; cursor pagination, bulk editing, iteration fields, cross-project dependencies, and automatic background sync are not included. The priority filter expects the field to be named `Priority`; the overdue indicator expects a date field named `Due date`, `Target date`, or `Deadline`.
