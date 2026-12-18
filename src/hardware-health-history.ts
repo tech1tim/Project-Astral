@@ -6,7 +6,7 @@ export interface HardwareHealthHistorySample {
   chargePercent: number | null;
   healthPercent: number | null;
   cycleCount: number | null;
-  smartDevices: Array<{ device: string; status: "PASSED" | "FAILED" | "UNKNOWN" | "UNAVAILABLE"; temperatureCelsius: number | null; powerOnHours: number | null; percentageUsed: number | null; availableSparePercent: number | null; reallocatedSectors: number | null; ssdLifeRemainingPercent: number | null; dataUnitsWritten: number | null }>;
+  smartDevices: Array<{ device: string; status: "PASSED" | "FAILED" | "UNKNOWN" | "UNAVAILABLE"; temperatureCelsius?: number | null; powerOnHours?: number | null; percentageUsed?: number | null; availableSparePercent?: number | null; reallocatedSectors?: number | null; ssdLifeRemainingPercent?: number | null; dataUnitsWritten?: number | null }>;
 }
 export const HARDWARE_HEALTH_HISTORY_LIMIT = 120;
 const validPercent = (value: unknown, max = 150): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max;
@@ -18,7 +18,8 @@ function cleanSample(value: unknown): HardwareHealthHistorySample | null {
     if (!device || typeof device !== "object") return [];
     const entry = device as Record<string, unknown>;
     if (typeof entry.device !== "string" || !entry.device.trim() || typeof entry.status !== "string" || !["PASSED", "FAILED", "UNKNOWN", "UNAVAILABLE"].includes(entry.status)) return [];
-    const safeMetric = (metric: unknown, max = Number.MAX_SAFE_INTEGER): number | null => typeof metric === "number" && Number.isFinite(metric) && metric >= 0 && metric <= max ? metric : null;\n    return [{ device: entry.device.slice(0, 160), status: entry.status as HardwareHealthHistorySample["smartDevices"][number]["status"], temperatureCelsius: safeMetric(entry.temperatureCelsius, 150), powerOnHours: safeMetric(entry.powerOnHours), percentageUsed: safeMetric(entry.percentageUsed, 1000), availableSparePercent: safeMetric(entry.availableSparePercent, 100), reallocatedSectors: safeMetric(entry.reallocatedSectors), ssdLifeRemainingPercent: safeMetric(entry.ssdLifeRemainingPercent, 100), dataUnitsWritten: safeMetric(entry.dataUnitsWritten) }];
+    const safeMetric = (metric: unknown, max = Number.MAX_SAFE_INTEGER): number | null => typeof metric === "number" && Number.isFinite(metric) && metric >= 0 && metric <= max ? metric : null;
+    return [{ device: entry.device.slice(0, 160), status: entry.status as HardwareHealthHistorySample["smartDevices"][number]["status"], temperatureCelsius: safeMetric(entry.temperatureCelsius, 150), powerOnHours: safeMetric(entry.powerOnHours), percentageUsed: safeMetric(entry.percentageUsed, 1000), availableSparePercent: safeMetric(entry.availableSparePercent, 100), reallocatedSectors: safeMetric(entry.reallocatedSectors), ssdLifeRemainingPercent: safeMetric(entry.ssdLifeRemainingPercent, 100), dataUnitsWritten: safeMetric(entry.dataUnitsWritten) }];
   }) : [];
   return {
     capturedAt: item.capturedAt,
