@@ -1212,3 +1212,12 @@ GitHub Actions now writes a JUnit XML report for the web test job and each Windo
 The Actions Control Center also summarizes the latest loaded workflow history: pass rate for the latest 10 completed runs, the preceding 10 completed runs when available, recent failures, and currently running jobs. Pass-rate calculations include only success/failure outcomes and exclude cancelled/skipped runs.
 
 **Limits:** the dashboard currently loads at most 30 recent runs and the first 100 artifacts for a selected run. Reports are downloadable artifacts, not automatically downloaded or parsed by the app. Artifact retention is 14 days. GitHub token permissions and repository settings control artifact visibility.
+
+ 
+## Stage 86 — CI Failure Intelligence
+
+The GitHub Actions Control Center flags a potential regression when a completed run fails immediately after a successful run for the same workflow and branch. The comparison uses the loaded run history (up to 30 recent runs), and excludes pending, cancelled, and skipped runs.
+
+When a job log is loaded, Astral scans it locally and groups recognizable error lines into categories such as TypeScript, tests, Rust, dependencies, build tooling, network, and permissions. Findings show representative line numbers, excerpts, and occurrence counts. The full log remains available for inspection.
+
+**Limits:** regression detection is a success-to-failure heuristic, not proof that the latest commit caused the failure. It only compares adjacent eligible runs in the currently loaded history for the same workflow/branch. Log analysis uses patterns, may miss errors or produce false positives, and only analyzes the selected job log. Astral does not automatically edit source code, create fixes, or rerun jobs.
