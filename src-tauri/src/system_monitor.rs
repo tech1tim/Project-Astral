@@ -61,8 +61,8 @@ fn rank_processes(mut processes: Vec<NativeProcess>) -> Vec<NativeProcess> {
 }
 
 #[tauri::command]
-pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
-    let mut system = System::new_all();
+pub fn get_native_system_snapshot() -> Result<NativeSystemSnapshot, String> {
+    let mut system = System::new_all().map_err(|error| format!("Could not initialize system telemetry: {error}"))?;
     system.refresh_all();
     thread::sleep(Duration::from_millis(180));
     system.refresh_cpu_usage();
@@ -83,31 +83,29 @@ pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
     );
 
     let disks = Disks::new_with_refreshed_list()
-        .iter()
-        .map(|disk| NativeDisk {
+        .map(|items| items.iter().map(|disk| NativeDisk {
             name: disk.name().to_string_lossy().into_owned(),
             mount_point: disk.mount_point().to_string_lossy().into_owned(),
             file_system: disk.file_system().to_string_lossy().into_owned(),
             total_bytes: disk.total_space(),
             available_bytes: disk.available_space(),
-        })
-        .collect();
+        }).collect())
+        .unwrap_or_default();
 
     let temperatures = Components::new_with_refreshed_list()
-        .iter()
-        .map(|component| NativeTemperature {
+        .map(|items| items.iter().map(|component| NativeTemperature {
             label: component.label().to_owned(),
             celsius: component.temperature(),
-        })
-        .collect();
+        }).collect())
+        .unwrap_or_default();
 
     NativeSystemSnapshot {
         platform: std::env::consts::OS.to_owned(),
-        os_name: System::name(),
-        os_version: System::os_version(),
-        kernel_version: System::kernel_version(),
-        host_name: System::host_name(),
-        uptime_seconds: System::uptime(),
+        os_name: System::name().ok(),
+        os_version: System::os_version().ok(),
+        kernel_version: System::kernel_version().ok(),
+        host_name: System::host_name().ok(),
+        uptime_seconds: System::uptime().unwrap_or_default(),
         cpu_usage_percent: system.global_cpu_usage(),
         logical_processors: system.cpus().len(),
         total_memory_bytes: system.total_memory(),
@@ -121,7 +119,7 @@ pub fn get_native_system_snapshot() -> NativeSystemSnapshot {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis(),
-    }
+    })
 }
 
 #[tauri::command]
@@ -130,7 +128,7 @@ pub fn terminate_native_process(pid: u32) -> Result<bool, String> {
         return Err("Refusing to terminate an invalid PID or Project Astral itself.".to_owned());
     }
     let target = Pid::from_u32(pid);
-    let mut system = System::new();
+    let mut system = System::new().map_err(|error| format!("Could not initialize process inspection: {error}"))?;
     system.refresh_processes(ProcessesToUpdate::Some(&[target]), true);
     let process = system
         .process(target)
