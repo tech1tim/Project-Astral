@@ -1595,3 +1595,10 @@ System Monitor includes a session-local scheduler for explicitly submitted Astra
 - Continue processing remaining tasks when an individual task fails; export a Markdown queue report.
 
 The current UI submits diagnostics to the scheduler as a concrete workload example. The scheduler API is reusable by additional internal workloads. Queue state and executable callbacks are held in memory for the current app session only; they are not persisted across restarts. Changing the profile does not interrupt tasks already running. The scheduler does not suspend or terminate external processes, change operating-system power settings, or guarantee a performance improvement.
+
+
+## Background Task Automation (Stage 122)
+
+System Monitor can store up to 50 local schedules for the built-in diagnostics task. Schedules support hourly, daily and weekly intervals, enable/pause controls, due-task dispatch through the adaptive workload queue, and Markdown export. The automation registry is persisted in browser/app local storage; malformed records are ignored and task names/errors are bounded.
+
+Due tasks are dispatched when the user selects **Run due tasks** while System Monitor is open. Schedules do not run while Astral is closed and this stage does not install a daemon, OS service or timer. Missed intervals are coalesced into one due execution. Only the registered System Monitor diagnostics task is supported; arbitrary scripts, shell commands and external process automation are not supported.
