@@ -334,17 +334,18 @@ fn parse_ata_named_raw_value(output: &str, id: &str, name: &str) -> Option<f32> 
         .and_then(|line| parse_ata_raw_value(line, id))
 }
 
-fn parse_smart_metrics(
-    output: &str,
-) -> (
-    Option<f32>,
-    Option<u64>,
-    Option<f32>,
-    Option<f32>,
-    Option<u64>,
-    Option<f32>,
-    Option<u64>,
-) {
+#[derive(Default)]
+struct SmartMetrics {
+    temperature_celsius: Option<f32>,
+    power_on_hours: Option<u64>,
+    percentage_used: Option<f32>,
+    available_spare_percent: Option<f32>,
+    reallocated_sectors: Option<u64>,
+    ssd_life_remaining_percent: Option<f32>,
+    data_units_written: Option<u64>,
+}
+
+fn parse_smart_metrics(output: &str) -> SmartMetrics {
     let temperature = parse_labeled_number(output, "Temperature:")
         .or_else(|| parse_ata_raw_value(output, "194"))
         .or_else(|| parse_ata_raw_value(output, "190"));
@@ -362,15 +363,15 @@ fn parse_smart_metrics(
     let data_written =
         parse_labeled_number(output, "Data Units Written:").map(|value| value as u64);
 
-    (
-        temperature.filter(|value| *value <= 150.0),
-        power_hours,
-        percentage_used.filter(|value| *value <= 1000.0),
-        spare.filter(|value| *value <= 100.0),
-        reallocated,
-        life_remaining,
-        data_written,
-    )
+    SmartMetrics {
+        temperature_celsius: temperature.filter(|value| *value <= 150.0),
+        power_on_hours: power_hours,
+        percentage_used: percentage_used.filter(|value| *value <= 1000.0),
+        available_spare_percent: spare.filter(|value| *value <= 100.0),
+        reallocated_sectors: reallocated,
+        ssd_life_remaining_percent: life_remaining,
+        data_units_written: data_written,
+    }
 }
 
 fn scan_smart_devices() -> (bool, String, Vec<SmartDeviceHealth>) {
@@ -418,20 +419,20 @@ fn scan_smart_devices() -> (bool, String, Vec<SmartDeviceHealth>) {
             Err(error) => (
                 "UNAVAILABLE".to_owned(),
                 format!("Could not run SMART health check: {error}"),
-                (None, None, None, None, None, None, None),
+                SmartMetrics::default(),
             ),
         };
         results.push(SmartDeviceHealth {
             device: device.clone(),
             status,
             detail,
-            temperature_celsius: metrics.0,
-            power_on_hours: metrics.1,
-            percentage_used: metrics.2,
-            available_spare_percent: metrics.3,
-            reallocated_sectors: metrics.4,
-            ssd_life_remaining_percent: metrics.5,
-            data_units_written: metrics.6,
+            temperature_celsius: metrics.temperature_celsius,
+            power_on_hours: metrics.power_on_hours,
+            percentage_used: metrics.percentage_used,
+            available_spare_percent: metrics.available_spare_percent,
+            reallocated_sectors: metrics.reallocated_sectors,
+            ssd_life_remaining_percent: metrics.ssd_life_remaining_percent,
+            data_units_written: metrics.data_units_written,
         });
     }
 
@@ -520,12 +521,12 @@ mod tests {
     fn parses_nvme_smart_metrics() {
         let output = "Temperature: 34 Celsius\nAvailable Spare: 100%\nPercentage Used: 7%\nPower On Hours: 1234\nData Units Written: 5678";
         let metrics = parse_smart_metrics(output);
-        assert_eq!(metrics.0, Some(34.0));
-        assert_eq!(metrics.1, Some(1234));
-        assert_eq!(metrics.2, Some(7.0));
-        assert_eq!(metrics.3, Some(100.0));
-        assert_eq!(metrics.5, Some(93.0));
-        assert_eq!(metrics.6, Some(5678));
+        assert_eq!(metrics.temperature_celsius, Some(34.0));
+        assert_eq!(metrics.power_on_hours, Some(1234));
+        assert_eq!(metrics.percentage_used, Some(7.0));
+        assert_eq!(metrics.available_spare_percent, Some(100.0));
+        assert_eq!(metrics.ssd_life_remaining_percent, Some(93.0));
+        assert_eq!(metrics.data_units_written, Some(5678));
     }
 
     #[test]
@@ -534,7 +535,7 @@ mod tests {
         let metrics = parse_smart_metrics(output);
         assert_eq!(metrics.0, Some(38.0));
         assert_eq!(metrics.1, Some(4567));
-        assert_eq!(metrics.4, Some(2));
+        assert_eq!(metrics.reallocated_sectors, Some(2));
         assert_eq!(metrics.5, Some(91.0));
     }
 
