@@ -1876,6 +1876,17 @@ function render(): void {
       if (monitorSamplingTimer !== null) { window.clearInterval(monitorSamplingTimer); monitorSamplingTimer = null; }
       syncMonitorSampling();
     });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-hardware-health-history"]')?.addEventListener("click", () => {
+      const blob = new Blob([hardwareHealthHistoryCsv(hardwareHealthHistory)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-hardware-health-history.csv"; link.click(); URL.revokeObjectURL(url);
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="clear-hardware-health-history"]')?.addEventListener("click", () => {
+      if (!window.confirm("Clear all locally stored battery and SMART health history?")) return;
+      hardwareHealthHistory = []; hardwareHealthAlertsNow = [];
+      try { window.localStorage.removeItem("astral-hardware-health-history-v1"); storageBatteryMessage = "Local hardware health history cleared."; }
+      catch { storageBatteryMessage = "History was cleared for this session, but local storage could not be updated."; }
+      render();
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="clear-performance-history"]')?.addEventListener("click", () => {
       if (!window.confirm("Clear all locally stored performance history?")) return;
       performanceHistory = [];
