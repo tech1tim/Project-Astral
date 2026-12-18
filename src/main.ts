@@ -1809,7 +1809,8 @@ async function setIncidentNotificationsEnabled(enabled: boolean): Promise<void> 
   }
   if (typeof Notification === "undefined") { networkIncidentMessage = "This browser does not support desktop notifications. In-app incident tracking remains active."; render(); return; }
   let permission = Notification.permission;
-  if (permission === "default") permission = await Notification.requestPermission();
+  try { if (permission === "default") permission = await Notification.requestPermission(); }
+  catch { networkIncidentMessage = "Could not request browser notification permission. In-app incident tracking remains active."; render(); return; }
   if (permission === "granted") {
     incidentNotificationsEnabled = true;
     try { window.localStorage.setItem("astral-network-incident-notifications", "true"); } catch { /* Session-only preference. */ }
