@@ -241,7 +241,7 @@ function exportProjectControlCsv(): void {
     }
   }
   const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\\uFEFF",csv], { type: "text/csv;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "astral-project-portfolio.csv"; link.click(); URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(new Blob(["\uFEFF",csv], { type: "text/csv;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "astral-project-portfolio.csv"; link.click(); URL.revokeObjectURL(url);
   statusMessage = "Exported " + (rows.length - 1) + " project item(s) to CSV.";
 }
 function printProjectControlReport(): void {
@@ -249,10 +249,10 @@ function printProjectControlReport(): void {
     const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
     return project.items.nodes.filter((item) => !item.isArchived && item.content?.title).map((item) => ({ project: project.title, title: item.content?.title ?? "", state: item.content?.state ?? "DRAFT", status: projectFieldValue(item,"Status"), priority: projectFieldValue(item,"Priority"), due: dueField ? projectFieldValue(item,dueField.name) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item,field.name).split(",").map((name) => name.trim()).filter(Boolean))].join(", "), blockers: (item.content?.blockedBy?.nodes ?? []).map((blocker) => blocker.title).join("; ") }));
   });
-  const popup = window.open("", "_blank", "noopener,noreferrer");
+  const popup = window.open("", "_blank");
   if (!popup) { statusMessage = "Popup blocked. Allow pop-ups to print or save the report as PDF."; return; }
   const body = rows.map((row) => `<tr><td>${escapeHtml(row.project)}</td><td>${escapeHtml(row.title)}</td><td>${escapeHtml(row.state)}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.priority)}</td><td>${escapeHtml(row.due)}</td><td>${escapeHtml(row.assignees)}</td><td>${escapeHtml(row.blockers)}</td></tr>`).join("");
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Project Astral report</title><style>body{font:12px Arial,sans-serif;padding:24px;color:#202124}h1{font-size:22px}p{color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}@media print{body{padding:0}tr{break-inside:avoid}}</style></head><body><h1>Project Astral · Portfolio report</h1><p>Generated ${escapeHtml(new Date().toLocaleString())}. ${rows.length} loaded active/non-archived items across ${githubProjects.length} projects. Use the browser print dialog and choose “Save as PDF”.</p><table><thead><tr><th>Project</th><th>Task</th><th>State</th><th>Status</th><th>Priority</th><th>Due</th><th>Assignees</th><th>Blocked by</th></tr></thead><tbody>${body}</tbody></table><script>window.addEventListener("load",()=>window.print())<\\/script></body></html>`);
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Project Astral report</title><style>body{font:12px Arial,sans-serif;padding:24px;color:#202124}h1{font-size:22px}p{color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}@media print{body{padding:0}tr{break-inside:avoid}}</style></head><body><h1>Project Astral · Portfolio report</h1><p>Generated ${escapeHtml(new Date().toLocaleString())}. ${rows.length} loaded active/non-archived items across ${githubProjects.length} projects. Use the browser print dialog and choose “Save as PDF”.</p><table><thead><tr><th>Project</th><th>Task</th><th>State</th><th>Status</th><th>Priority</th><th>Due</th><th>Assignees</th><th>Blocked by</th></tr></thead><tbody>${body}</tbody></table><script>window.addEventListener("load",()=>window.print())</script></body></html>`);
   popup.document.close(); statusMessage = "Opened printable portfolio report; choose Save as PDF in the print dialog.";
 }
 function exportProjectIntelligenceReport(): void {
