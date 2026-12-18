@@ -1,4 +1,4 @@
-export type RepairHint = { category: string; severity: "high" | "medium"; pattern: string; advice: string; matches: number };
+export type RepairHint = { category: string; severity: "high" | "medium"; pattern: RegExp; advice: string; matches: number };
 const rules: Array<{ category: string; severity: "high" | "medium"; pattern: RegExp; advice: string }> = [
   { category: "TypeScript type mismatch", severity: "high", pattern: /TS2322|not assignable to type/i, advice: "Inspect the reported assignment and declared types. Prefer correcting the source type or validating/narrowing the value; avoid casting to any just to silence the compiler." },
   { category: "Missing property or export", severity: "high", pattern: /TS2339|TS2305|has no exported member|property .* does not exist/i, advice: "Check the import path, exported symbol, and the actual interface/type definition. Update the consumer or export deliberately; do not add an unverified placeholder." },
