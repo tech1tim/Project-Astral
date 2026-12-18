@@ -4,6 +4,7 @@ import { getNativeSystemSnapshot, getStorageBatterySnapshot, terminateNativeProc
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
+import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -102,6 +103,8 @@ let nativeMonitorError = "";
 let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
 let storageBatteryBusy = false;
 let storageBatteryMessage = "Run a separate read-only battery and SMART check when you need it.";
+let hardwareHealthHistory: HardwareHealthHistorySample[] = readHardwareHealthHistory(readLocalSetting("astral-hardware-health-history-v1", ""));
+let hardwareHealthAlertsNow: string[] = [];
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
