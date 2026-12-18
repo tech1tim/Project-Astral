@@ -474,3 +474,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Stage 108: network dependency and traffic intelligence */
 .network-dependency-picker{display:flex;flex-direction:column;gap:.3rem;font-size:.76rem;min-width:110px}.network-dependency-picker select{max-width:160px;min-width:110px;padding:.35rem;border:1px solid var(--border-color,rgba(127,127,127,.3));border-radius:7px;background:var(--surface,#fff);color:inherit}.network-traffic-intelligence{margin:1rem 0;padding:1rem;border:1px solid var(--border-color,rgba(127,127,127,.25));border-radius:14px}.network-intelligence-list,.network-incident-list{display:grid;gap:.55rem}.network-intelligence-row,.network-incident{display:grid;grid-template-columns:minmax(100px,1fr) auto auto auto;gap:.6rem;align-items:center;padding:.7rem;border:1px solid var(--border-color,rgba(127,127,127,.18));border-radius:9px}.network-intelligence-row small,.network-incident small{grid-column:1/-1;color:var(--text-secondary,#777);overflow-wrap:anywhere}.network-incident{grid-template-columns:1fr}.network-incident span{overflow-wrap:anywhere}.network-traffic-intelligence h4{margin:1rem 0 .55rem}@media(max-width:760px){.network-intelligence-row{grid-template-columns:1fr 1fr}.network-intelligence-row strong,.network-intelligence-row small{grid-column:1/-1}.network-dependency-picker select{max-width:100%;width:100%}}
+
+
+/* Stage 109: network incident management */
+.network-incidents{margin:1rem 0;padding:1rem;border:1px solid var(--border-color,rgba(127,127,127,.25));border-radius:14px}
+.network-incident-controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:.8rem 0}
+.network-incident-controls label{display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;color:var(--text-secondary,#777)}
+.network-incident-controls select,.network-incident-controls input{min-height:38px;padding:.45rem .6rem;border:1px solid var(--border-color,rgba(127,127,127,.3));border-radius:8px;background:var(--surface,#fff);color:inherit}
+.network-incident-summary{display:flex;align-items:baseline;gap:.5rem 1rem;flex-wrap:wrap;padding:.7rem 0}
+.network-incident-summary strong{font-size:1.25rem}.network-incident-summary span{font-size:.8rem;color:var(--text-secondary,#777)}
+.network-active-incidents,.network-incident-history-list{display:grid;gap:.55rem}
+.network-incident-card{padding:.8rem;border:1px solid var(--border-color,rgba(127,127,127,.2));border-left:4px solid #b7791f;border-radius:9px}
+.network-incident-card.incident-critical{border-left-color:#c43b3b}.network-incident-card.incident-info{border-left-color:#5485a8}
+.network-incident-card>div{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.network-incident-card p{margin:.45rem 0}.network-incident-card small,.network-incident-history small{color:var(--text-secondary,#777)}
+.incident-severity{display:inline-flex;font-size:.68rem;font-weight:700;letter-spacing:.04em;padding:.2rem .4rem;border-radius:5px;background:rgba(127,127,127,.12)}
+.network-incident-history{display:grid;grid-template-columns:auto minmax(90px,1fr) auto minmax(130px,auto);gap:.55rem;align-items:center;padding:.55rem .65rem;border-bottom:1px solid var(--border-color,rgba(127,127,127,.15));font-size:.82rem}
+@media(max-width:720px){.network-incident-controls{align-items:stretch}.network-incident-controls label{flex:1 1 140px}.network-incident-history{grid-template-columns:auto 1fr;gap:.35rem}.network-incident-history small{grid-column:1/-1}}
