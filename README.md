@@ -1517,3 +1517,16 @@ Stage 115 adds local, operator-led recovery workflows built from saved incident 
 - Unit tests for templates, dependency gates, approval, state transitions, cancellation, storage validation and export.
 
 **Important:** this is a checklist and local audit record, not a remote orchestration engine. Astral does not run shell commands, restart services, change configuration, call remediation APIs, or independently perform/verify external checks. Approval is recorded in the local UI and is not an operating-system permission boundary. Dependency status is only as reliable as the latest retained local observations. Local browser/webview storage is not encrypted by this feature.
+
+
+## Advanced Incident Intelligence (Stage 116)
+
+Stage 116 adds a local recurrence-analysis layer to System Monitor:
+
+- Groups separate root-cause finding groups by repeated candidate upstream component or by a recurring affected-service signature when no candidate cause is established.
+- Summarises distinct retained incident records per enabled endpoint, separating availability and latency incidents, active records, recorded probe occurrences and average resolution time where available.
+- Compares incident/finding counts in the earlier and later halves of a bounded 30-day window and labels the trend as increasing, stable, decreasing or insufficient data.
+- Ranks recurring patterns into transparent Low, Moderate, High and Critical advisory bands, with evidence, confidence labels and prevention-oriented follow-up suggestions.
+- Exports a Markdown intelligence report with method and limitations.
+
+The analysis uses local RCA output, configured dependency links, endpoint histories and local incident records. Repeated probe checks within a single incident are not treated as separate incidents. A repeated dependency signature is a candidate pattern, not proof of causation. Trend labels are simple count comparisons and can be misleading with small samples. Risk bands are deterministic heuristics, not calibrated probabilities, machine-learning forecasts, service-level guarantees or exact predictions of when a failure will recur. Disabled endpoints and data outside the retained window are excluded. No additional network requests, telemetry uploads, system changes or automatic remediation are performed.
