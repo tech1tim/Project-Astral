@@ -6,7 +6,7 @@ export interface HardwareHealthHistorySample {
   chargePercent: number | null;
   healthPercent: number | null;
   cycleCount: number | null;
-  smartDevices: Array<{ device: string; status: "PASSED" | "FAILED" | "UNKNOWN" | "UNAVAILABLE" }>;
+  smartDevices: Array<{ device: string; status: "PASSED" | "FAILED" | "UNKNOWN" | "UNAVAILABLE"; temperatureCelsius?: number | null; powerOnHours?: number | null; percentageUsed?: number | null; availableSparePercent?: number | null; reallocatedSectors?: number | null; ssdLifeRemainingPercent?: number | null; dataUnitsWritten?: number | null }>;
 }
 export const HARDWARE_HEALTH_HISTORY_LIMIT = 120;
 const validPercent = (value: unknown, max = 150): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max;
@@ -18,7 +18,8 @@ function cleanSample(value: unknown): HardwareHealthHistorySample | null {
     if (!device || typeof device !== "object") return [];
     const entry = device as Record<string, unknown>;
     if (typeof entry.device !== "string" || !entry.device.trim() || typeof entry.status !== "string" || !["PASSED", "FAILED", "UNKNOWN", "UNAVAILABLE"].includes(entry.status)) return [];
-    return [{ device: entry.device.slice(0, 160), status: entry.status as HardwareHealthHistorySample["smartDevices"][number]["status"] }];
+    const safeMetric = (metric: unknown, max = Number.MAX_SAFE_INTEGER): number | null => typeof metric === "number" && Number.isFinite(metric) && metric >= 0 && metric <= max ? metric : null;
+    return [{ device: entry.device.slice(0, 160), status: entry.status as HardwareHealthHistorySample["smartDevices"][number]["status"], temperatureCelsius: safeMetric(entry.temperatureCelsius, 150), powerOnHours: safeMetric(entry.powerOnHours), percentageUsed: safeMetric(entry.percentageUsed, 1000), availableSparePercent: safeMetric(entry.availableSparePercent, 100), reallocatedSectors: safeMetric(entry.reallocatedSectors), ssdLifeRemainingPercent: safeMetric(entry.ssdLifeRemainingPercent, 100), dataUnitsWritten: safeMetric(entry.dataUnitsWritten) }];
   }) : [];
   return {
     capturedAt: item.capturedAt,
@@ -44,7 +45,7 @@ export function appendHardwareHealthSample(history: HardwareHealthHistorySample[
     chargePercent: snapshot.battery.charge_percent,
     healthPercent: snapshot.battery.health_percent,
     cycleCount: snapshot.battery.cycle_count,
-    smartDevices: snapshot.smart_devices.map(device => ({ device: device.device, status: device.status })),
+    smartDevices: snapshot.smart_devices.map(device => ({ device: device.device, status: device.status, temperatureCelsius: device.temperature_celsius, powerOnHours: device.power_on_hours, percentageUsed: device.percentage_used, availableSparePercent: device.available_spare_percent, reallocatedSectors: device.reallocated_sectors, ssdLifeRemainingPercent: device.ssd_life_remaining_percent, dataUnitsWritten: device.data_units_written })),
   });
   if (!sample) return history.slice(-HARDWARE_HEALTH_HISTORY_LIMIT);
   const withoutDuplicate = history.filter(item => item.capturedAt !== capturedAt);
