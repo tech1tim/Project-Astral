@@ -372,6 +372,7 @@ function readPerformanceProfile(): PerformanceProfile {
 function applyPerformanceProfile(profile: PerformanceProfile): void {
   performanceProfile = profile;
   workloadScheduler.setProfile(profile);
+  taskOrchestrator.setProfile(profile);
   try { localStorage.setItem("astral-performance-profile", profile); } catch { /* Preferences remain session-only when storage is blocked. */ }
   document.documentElement.dataset.performance = profile;
 }
