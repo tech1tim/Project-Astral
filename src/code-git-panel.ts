@@ -230,6 +230,55 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   if (!initialized) { initialized = true; void refresh(render); }
 }
 
+async function previewRepairChange(render: () => void): Promise<void> {
+  state.repairReady = false;
+  const path = state.repairPath.trim();
+  if (!state.selected || !isSafeRepairPath(path)) { state.repairPreview = "Select a repository and enter a safe relative file path."; state.status = "Repair preview needs a valid target file."; render(); return; }
+  try {
+    const source = await readFile(state.selected, path);
+    const result = previewExactReplacement(source, state.repairSearch, state.repairReplacement);
+    state.repairPreview = result.preview;
+    state.repairReady = result.ok;
+    state.status = result.ok ? "Preview ready: exactly one occurrence will change. Review it before applying." : result.preview;
+  } catch (error) {
+    state.repairPreview = error instanceof Error ? error.message : "Could not read the target file.";
+    state.status = state.repairPreview;
+  }
+  render();
+}
+
+async function applyRepairChange(render: () => void): Promise<void> {
+  const path = state.repairPath.trim();
+  const branch = state.repairBranch.trim();
+  if (!state.selected || !state.repairReady || !isSafeRepairPath(path)) return;
+  if (!window.confirm("Create and switch to local branch '" + branch + "' and apply the reviewed replacement to '" + path + "'? No commit or push will be made.")) return;
+  state.busy = true;
+  state.status = "Checking repository state and preparing repair branch…";
+  render();
+  let branchCreated = false;
+  try {
+    const dirty = await getWorkingTreeStatus(state.selected);
+    if (dirty.length) throw new Error("The working tree is not clean. Commit or stash existing changes before applying a repair.");
+    const existingBranches = await getBranches(state.selected);
+    if (!branch || existingBranches.includes(branch)) throw new Error("Enter a new local branch name that does not already exist.");
+    const source = await readFile(state.selected, path);
+    const patch = previewExactReplacement(source, state.repairSearch, state.repairReplacement);
+    if (!patch.ok) throw new Error("The file no longer matches the preview. Generate a new preview before applying.");
+    await createLocalBranch(state.selected, branch);
+    branchCreated = true;
+    await checkoutBranch(state.selected, branch);
+    await writeRepositoryFile(state.selected, path, patch.content);
+    state.repairReady = false;
+    state.repairPreview = patch.preview;
+    state.status = "Reviewed change applied to local branch '" + branch + "'. No commit or push was created.";
+  } catch (error) {
+    state.status = (error instanceof Error ? error.message : "Could not apply the repair.") + (branchCreated ? " The new branch may already exist; check the branch selector." : "");
+  } finally {
+    state.busy = false;
+    await refresh(render);
+  }
+}
+
 let initialized = false;
 
 async function compareCommits(render: () => void): Promise<void> {
