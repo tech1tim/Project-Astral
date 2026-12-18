@@ -22,6 +22,7 @@ import { addNetworkEndpoint, createNetworkEndpoint, networkEndpointHistoriesJson
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { analysePredictiveMaintenance, predictiveMaintenanceMarkdown } from "./predictive-maintenance";
 import { analyseResourceOptimization, resourceOptimizationMarkdown } from "./resource-optimization";
+import { AdaptiveWorkloadScheduler, workloadSchedulerMarkdown, type WorkloadPriority } from "./workload-scheduler";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -160,6 +161,7 @@ let processSortMode: ProcessSortMode = "cpu";
 type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-resource";
 let performanceProfile: PerformanceProfile = readPerformanceProfile();
 let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
+const workloadScheduler = new AdaptiveWorkloadScheduler(performanceProfile, () => { if (activeSection === "monitor") render(); });
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
 let graphQuery = "";
@@ -364,6 +366,7 @@ function readPerformanceProfile(): PerformanceProfile {
 }
 function applyPerformanceProfile(profile: PerformanceProfile): void {
   performanceProfile = profile;
+  workloadScheduler.setProfile(profile);
   try { localStorage.setItem("astral-performance-profile", profile); } catch { /* Preferences remain session-only when storage is blocked. */ }
   document.documentElement.dataset.performance = profile;
 }
@@ -1743,6 +1746,9 @@ function renderMonitorPage(): string {
   const resourceReport = analyseResourceOptimization(native, performanceHistory, performanceProfile, Date.now());
   const resourceRows = resourceReport.findings.map(item => '<article class="resource-optimization-finding resource-severity-' + item.severity + '"><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.evidence) + '</small><p>' + escapeHtml(item.recommendation) + '</p></article>').join("");
   const resourcePanel = '<section class="settings-section resource-optimization-panel"><div class="settings-section-heading"><div><h2>Resource Optimization</h2><p>' + escapeHtml(resourceReport.summary) + '</p></div><span class="resource-severity-badge resource-severity-' + resourceReport.severity + '">' + resourceReport.severity.toUpperCase() + '</span></div><div class="resource-optimization-metrics"><div><span>Suggested profile</span><strong>' + resourceReport.suggestedProfile.replace("-", " ") + '</strong></div><div><span>Recent CPU average</span><strong>' + (resourceReport.averageCpuPercent === null ? "—" : resourceReport.averageCpuPercent.toFixed(1) + "%") + '</strong></div><div><span>Latest RAM use</span><strong>' + (resourceReport.latestMemoryPercent === null ? "—" : resourceReport.latestMemoryPercent.toFixed(1) + "%") + '</strong></div><div><span>Latest swap use</span><strong>' + (resourceReport.latestSwapPercent === null ? "—" : resourceReport.latestSwapPercent.toFixed(1) + "%") + '</strong></div></div><div class="resource-optimization-findings">' + (resourceRows || '<p class="monitor-note">No resource warnings in the available observations.</p>') + '</div><div class="dependency-audit-actions">' + (resourceReport.severity !== "unknown" && resourceReport.suggestedProfile !== performanceProfile ? '<button class="secondary-button" data-action="apply-resource-profile">Apply suggested profile</button>' : "") + '<button class="secondary-button" data-action="export-resource-optimization">Export resource report</button></div><p class="monitor-note">Based on local snapshots from the last 30 minutes and the latest native scan. Profiles affect Astral only; recommendations never terminate processes or modify operating-system settings. Browser mode cannot expose live CPU or process telemetry.</p></section>';
+  const workloadState = workloadScheduler.snapshot();
+  const workloadRows = workloadState.tasks.slice(-8).reverse().map(task => '<div class="workload-task-row"><div><strong>' + escapeHtml(task.label) + '</strong><small>' + task.status.toUpperCase() + ' · ' + task.priority + (task.error ? ' · ' + escapeHtml(task.error) : "") + '</small></div>' + (task.status === "queued" ? '<button class="secondary-button" data-action="cancel-workload" data-task-id="' + escapeHtml(task.id) + '">Cancel</button>' : "") + '</div>').join("");
+  const workloadPanel = '<section class="settings-section workload-scheduler-panel"><div class="settings-section-heading"><div><h2>Adaptive Workload Scheduler</h2><p>Queue Astral background work and adapt parallel execution to the selected performance profile.</p></div><span class="resource-severity-badge">' + workloadState.profile.replace("-", " ").toUpperCase() + '</span></div><div class="resource-optimization-metrics"><div><span>Running</span><strong>' + workloadState.runningCount + '</strong></div><div><span>Queued</span><strong>' + workloadState.queuedCount + '</strong></div><div><span>Parallel limit</span><strong>' + workloadState.concurrencyLimit + '</strong></div><div><span>Queue state</span><strong>' + (workloadState.paused ? "Paused" : "Active") + '</strong></div></div><div class="workload-scheduler-controls"><label>Priority <select id="workload-priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="critical">Critical</option></select></label><button class="primary-button" data-action="queue-diagnostics" ' + (systemBusy || workloadState.queuedCount >= 100 ? "disabled" : "") + '>Queue diagnostics</button><button class="secondary-button" data-action="toggle-workload-queue">' + (workloadState.paused ? "Resume queue" : "Pause queue") + '</button><button class="secondary-button" data-action="export-workload-queue">Export queue report</button></div><div class="workload-task-list">' + (workloadRows || '<p class="monitor-note">No queued tasks in this app session.</p>') + '</div><p class="monitor-note">The queue is in-memory for this session; executable callbacks are not persisted. Profile limits: Performance 3 concurrent tasks, Balanced 2, Power Saver and Low Resource 1. Only explicitly submitted Astral tasks are controlled; external processes and operating-system settings are untouched.</p></section>';
   const storagePct = snap && snap.storageUsed !== null && snap.storageQuota ? Math.min(100, snap.storageUsed / snap.storageQuota * 100) : null;
   const heapPct = snap && snap.jsHeapUsed !== null && snap.jsHeapLimit ? Math.min(100, snap.jsHeapUsed / snap.jsHeapLimit * 100) : null;
   const metric = (label: string, value: string, detail: string) =>
@@ -1750,6 +1756,7 @@ function renderMonitorPage(): string {
   let html = '<div class="page-heading"><div><p class="eyebrow">DEVICE &amp; APP HEALTH</p><h1>System Monitor</h1><p class="lead">Native hardware telemetry in the desktop app; browser-safe diagnostics on the web.</p></div><span class="module-icon large-icon">▥</span></div>';
   html += '<section class="monitor-toolbar"><div><strong>Diagnostics</strong><p>' + escapeHtml(systemMessage) + '</p>' + (snap ? '<small>Last scan: ' + escapeHtml(new Date(snap.capturedAt).toLocaleString()) + '</small>' : '') + '</div><button class="primary-button" data-action="refresh-monitor" ' + (systemBusy ? 'disabled' : '') + '>' + (systemBusy ? 'Scanning…' : '↻ Run diagnostics') + '</button></section>';
   html += resourcePanel;
+  html += workloadPanel;
   if (isNativeDesktop()) {
     html += '<section class="monitor-native-banner"><strong>Native desktop mode</strong><span>Rust system telemetry is enabled. Metrics are collected locally and are not uploaded.</span></section>';
     html += '<section class="settings-section monitor-section storage-battery-panel"><div class="settings-section-heading"><h2>Battery &amp; SMART health</h2><p>Optional read-only check. SMART requires smartmontools and may require elevated device permissions.</p></div>';
@@ -1970,6 +1977,7 @@ async function refreshSystemMonitor(): Promise<void> {
       systemMessage = "Native hardware and process diagnostics completed.";
     } else {
       nativeSnapshot = null;
+      nativeMonitorError = "";
       systemMessage = "Browser diagnostics completed. Install the desktop app for native metrics.";
     }
   } catch (error) {
@@ -2128,6 +2136,15 @@ function render(): void {
   if (activeSection === "graph") bindKnowledgeGraphEvents();
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
+    app!.querySelector<HTMLButtonElement>('[data-action="queue-diagnostics"]')?.addEventListener("click", () => {
+      const selected = app!.querySelector<HTMLSelectElement>("#workload-priority")?.value ?? "normal";
+      const priority: WorkloadPriority = selected === "low" || selected === "high" || selected === "critical" ? selected : "normal";
+      try { workloadScheduler.enqueue({ id: "diagnostics-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7), label: "System diagnostics", priority, run: async () => { await refreshSystemMonitor(); if (nativeMonitorError) throw new Error(nativeMonitorError); } }); }
+      catch (error) { systemMessage = error instanceof Error ? error.message : "Could not queue diagnostics."; render(); }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="toggle-workload-queue"]')?.addEventListener("click", () => { const state = workloadScheduler.snapshot(); if (state.paused) workloadScheduler.resume(); else workloadScheduler.pause(); });
+    app!.querySelectorAll<HTMLButtonElement>('[data-action="cancel-workload"]').forEach(button => button.addEventListener("click", () => { const id = button.dataset.taskId ?? ""; workloadScheduler.cancel(id); }));
+    app!.querySelector<HTMLButtonElement>('[data-action="export-workload-queue"]')?.addEventListener("click", () => { const blob = new Blob([workloadSchedulerMarkdown(workloadScheduler.snapshot())], {type:"text/markdown;charset=utf-8"}); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-workload-queue.md"; link.click(); URL.revokeObjectURL(url); });
     app!.querySelector<HTMLButtonElement>('[data-action="apply-resource-profile"]')?.addEventListener("click", () => {
       const report = analyseResourceOptimization(nativeSnapshot, performanceHistory, performanceProfile, Date.now());
       applyPerformanceProfile(report.suggestedProfile);
