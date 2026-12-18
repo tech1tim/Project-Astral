@@ -29,7 +29,7 @@ export function summarizeNetworkHistory(history: NetworkAnalyticsSample[]): Netw
   let consecutiveFailures = 0;
   for (let index = samples.length - 1; index >= 0; index -= 1) {
     const status = samples[index].status;
-    if (status === "unknown") continue;
+    if (status === "unknown") break;
     if (status === "service-error" || status === "unreachable") consecutiveFailures += 1;
     else break;
   }
