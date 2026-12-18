@@ -1483,3 +1483,15 @@ System Monitor adds a local, explainable risk assessment for enabled endpoints o
 - Markdown export of the assessment.
 
 The score is a deterministic heuristic, not machine learning, a service-level objective, a guaranteed forecast or proof of root cause. A score is withheld until at least six definitive observations and three successful latency samples exist. Results depend on the bounded history retained by the monitor; sparse or unknown observations reduce confidence. The feature performs no additional network requests and does not automatically change or restart services.
+
+
+## Automated Root Cause Analysis (Stage 113)
+
+System Monitor includes an advisory root-cause analysis based on the locally retained endpoint history and user-configured dependency graph:
+- Groups confirmed endpoint failures observed within a bounded time window.
+- Checks whether a configured upstream dependency failed before a dependent service.
+- Distinguishes directional dependency evidence from temporal correlation and isolated failures.
+- Shows candidate cause, affected services, evidence timestamps, active incident count, confidence and investigation recommendations.
+- Exports a Markdown report for incident review.
+
+A dependency-sequence match is a candidate explanation, not proof of causation. Correlated failures without a directional dependency sequence are explicitly left without an identified cause. The analysis uses a bounded seven-day window by default and makes no additional network requests or automatic changes. Results depend on check retention, CORS/browser visibility and the accuracy of manually configured dependencies.
