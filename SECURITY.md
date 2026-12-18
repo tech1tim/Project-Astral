@@ -1,54 +1,6 @@
-# Security Policy
 
-## Supported versions
+## Rust source quality and unsafe-code review
 
-Project Astral is in early development. Security fixes are currently applied to the latest code on the `main` branch. No older release series is currently supported.
+The Rust Code Quality workflow checks formatting, Clippy warnings (treated as errors), and Rust tests. It also publishes a lexical inventory of `unsafe` token candidates for manual review. The inventory is not a semantic proof: comments and strings can be false positives, and generated or macro-expanded code is not fully analyzed. Every actual unsafe block must be reviewed in context, with its safety invariants documented. A zero-result scan is not a security certification.
 
-| Version | Supported |
-| --- | --- |
-| Latest development version | Yes |
-| Older versions | No |
-
-## Reporting a vulnerability
-
-Please do not publish exploitable security vulnerabilities, private information, access tokens or personal data in public issues.
-
-Use GitHub's **Report a vulnerability** feature in the repository's Security tab when private vulnerability reporting is available. Include:
-- A clear description of the affected component and version or commit.
-- Steps to reproduce, using a harmless proof of concept.
-- The potential impact and any suggested mitigation.
-
-The maintainers will review reports as soon as reasonably possible. Please allow time for investigation and a fix before publicly disclosing an issue.
-
-## Security principles
-
-- Never commit secrets, credentials, private keys or personal datasets.
-- Treat imported documents and archives as untrusted input.
-- Request the minimum desktop permissions required for each feature.
-- Keep local services bound to localhost by default.
-
-
-## Dependency audit and release checks
-
-CI publishes the output of `npm audit --json` as a workflow artifact. The complete JSON report is uploaded for review, and CI additionally fails when any high or critical advisory remains. A successful CI run is not a guarantee that dependencies are vulnerability-free.
-
-Before publishing a release:
-1. Review the dependency audit report and update vulnerable direct or transitive packages.
-2. Run `npm audit` locally with the project's resolved dependency tree.
-3. Run the full test suite and all three native desktop build jobs.
-4. Test installers and permissions on physical Linux, Windows and macOS systems.
-5. Sign Windows/macOS installers and notarize macOS releases where applicable.
-
-
-## Automated source and dependency review
-
-The repository runs CodeQL security analysis for JavaScript/TypeScript and reviews dependency changes in pull requests. Dependabot checks npm, Cargo and GitHub Actions manifests weekly. Review all alerts and generated update pull requests before merging; automated scanners can miss vulnerabilities and may produce false positives.
-
-A successful CodeQL or Dependency Review workflow is not a certification that the application is secure. Report exploitable issues privately using GitHub's vulnerability reporting feature rather than opening a public issue.
-
-
-## Rust dependency security
-
-Rust dependencies are checked with RustSec `cargo-audit` in CI and on a weekly schedule. The audit report is retained as an Actions artifact. A successful audit only covers advisories known to the RustSec database at the time of the run; it does not prove the code is free of vulnerabilities.
-
-The native backend's `src-tauri/Cargo.lock` should be generated using the manual Rust lockfile bootstrap workflow, reviewed together with its audit report, and committed. Until a committed lockfile exists, CI may resolve a temporary dependency graph and must not be described as a reproducible locked build.
+Rust quality checks use `--locked` when `src-tauri/Cargo.lock` is committed. Until then, the workflow reports that dependency resolution is not locked and cannot claim reproducible native builds.
