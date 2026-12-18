@@ -159,3 +159,12 @@ Root-cause candidates are computed locally from already retained HTTP probe time
 ## Incident response planning (Stage 114)
 
 Response plans are generated locally from retained root-cause findings, endpoint configuration and incident records. Plan history is stored in this browser's local storage (up to 50 plans) and is not encrypted by this feature. The app does not execute suggested commands, call remediation APIs, modify network configuration, restart processes or services, or perform rollback. Actions involving containment or recovery are clearly marked for explicit approval and must be reviewed by an authorised operator against the service owner's runbook, blast radius and rollback criteria. Exported plans may contain endpoint names, incident times and operational details; review them before sharing. Marking a checklist step complete records the operator's progress only; it does not perform or verify the underlying action.
+
+
+## Operator-led recovery workflows (Stage 115)
+
+Recovery workflows are local checklists and audit records only. The application does not execute shell commands, restart services, modify configuration, call remediation APIs or perform external verification. An approval entry is a user-interface record, not an authorization boundary; operators must still follow their organization's change-control process and operating-system permissions.
+
+Containment and recovery steps are gated on configured upstream dependencies. A dependency is considered ready only when its latest retained endpoint observation is no older than ten minutes and reports reachable or slow. Failed, disabled, missing, stale or inconclusive dependencies block these steps until a fresh authorised check is recorded and the workflow gate is refreshed. This is a heuristic gate, not a guarantee of dependency health or a substitute for direct operational verification.
+
+Workflow and action history is stored in local browser/webview storage, capped to reduce unbounded growth, and is not encrypted by this feature. Exported Markdown may contain service names, incident descriptions and operational notes; review it for sensitive information before sharing. Cancelling a workflow prevents further UI transitions in that record but cannot undo actions already performed outside Astral.
