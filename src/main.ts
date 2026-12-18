@@ -24,6 +24,7 @@ import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
 import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
 import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
+import { analyseDependencyFiles, dependencyAuditMarkdown, type DependencyAudit } from "./dependency-audit";
 import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
 import {
   deleteKnowledgeDocument,
@@ -64,6 +65,8 @@ if (!app) throw new Error("Application root element #app was not found.");
 const STORAGE_THEME = "astral-theme";
 const STORAGE_KIWIX = "astral-kiwix-url";
 let activeSection: Section = "overview";
+let dependencyAudit: DependencyAudit | null = null;
+let dependencyAuditMessage = "Choose manifest and lockfile files to begin a local audit.";
 let searchQuery = "";
 let theme: Theme = readTheme();
 let vaultBusy = false;
@@ -1544,6 +1547,14 @@ async function runOllamaProbe(): Promise<void> {
   catch (error) { ollamaProbe = { reachable: false, detail: error instanceof Error ? error.message : "Probe failed", elapsedMs: 0 }; systemMessage = ollamaProbe.detail; }
   finally { systemBusy = false; render(); }
 }
+function renderToolsPage(): string {
+  const audit = dependencyAudit;
+  const rows = audit?.records.map((item) => '<tr><td>' + escapeHtml(item.source) + '</td><td><strong>' + escapeHtml(item.name) + '</strong></td><td>' + escapeHtml(item.requested) + '</td><td>' + escapeHtml(item.resolved || "Not locked") + '</td><td>' + escapeHtml(item.license || "Unknown") + '</td></tr>').join("") || "";
+  return '<div class="page-heading"><div><p class="eyebrow">DEVELOPER UTILITIES</p><h1>Dependency Manager</h1><p class="lead">Inspect dependency manifests and lockfiles locally. Files are read in this app and are not uploaded.</p></div><span class="brand-mark about-mark">⌘</span></div>' +
+    '<section class="settings-section dependency-audit-panel"><div class="settings-section-heading"><h2>Import project manifests</h2><p>Supported files: package.json, package-lock.json, Cargo.toml and Cargo.lock. Select multiple files from one project for a better inventory.</p></div><label class="dependency-file-picker">Choose manifest / lockfiles<input id="dependency-files" type="file" multiple accept=".json,.toml,.lock" /></label><div class="dependency-audit-actions"><button class="primary-button" data-action="run-dependency-audit">Analyze selected files</button><button class="secondary-button" data-action="export-dependency-audit" ' + (audit ? "" : "disabled") + '>Export Markdown report</button></div><p id="dependency-audit-message" class="helper-copy" role="status">' + escapeHtml(dependencyAuditMessage) + '</p></section>' +
+    (audit ? '<div class="monitor-grid dependency-audit-stats"><article class="monitor-metric"><span>Packages</span><strong>' + audit.records.length + '</strong></article><article class="monitor-metric"><span>Duplicate versions</span><strong>' + audit.duplicateNames.length + '</strong></article><article class="monitor-metric"><span>Major mismatch candidates</span><strong>' + audit.outdatedCandidates.length + '</strong></article><article class="monitor-metric"><span>Unknown licenses</span><strong>' + audit.unknownLicenses.length + '</strong></article></div>' : "") +
+    (audit ? '<section class="settings-section dependency-audit-panel"><div class="settings-section-heading"><h2>Dependency inventory</h2><p>Resolved versions come from the supplied lockfile. Requested ranges come from the manifest.</p></div><div class="dependency-table-wrap"><table class="dependency-table"><thead><tr><th>Ecosystem</th><th>Package</th><th>Requested</th><th>Resolved</th><th>License</th></tr></thead><tbody>' + rows + '</tbody></table></div></section><section class="settings-section dependency-audit-panel"><h2>Review findings</h2><h3>Duplicate package entries</h3><p>' + (audit.duplicateNames.length ? audit.duplicateNames.map(escapeHtml).join(", ") : "No duplicate name/version entries detected.") + '</p><h3>Potential major-version mismatches</h3><p>' + (audit.outdatedCandidates.length ? audit.outdatedCandidates.map((item) => escapeHtml(item.name + ": " + item.requested + " → " + item.resolved)).join("<br>") : "No major-version mismatch candidates detected by the basic heuristic.") + '</p><h3>Analysis limitations</h3><ul>' + audit.notes.map((note) => "<li>" + escapeHtml(note) + "</li>").join("") + '</ul></section>' : '<section class="settings-section dependency-audit-panel"><h2>What this tool checks</h2><p>Package inventory, locked versions, repeated package versions and basic major-version mismatch candidates.</p><p>For vulnerability results use GitHub Security Center or a dedicated audit tool. Astral does not claim to detect CVEs from manifests alone.</p></section>');
+}
 function renderAbout(): string {
   return `<div class="page-heading"><div><p class="eyebrow">PROJECT INFORMATION</p><h1>About Astral</h1><p class="lead">An advanced, offline-first knowledge and information platform for people who want their tools and reference material close at hand.</p></div><span class="brand-mark about-mark">A</span></div>
     <div class="about-grid"><article class="panel"><p class="eyebrow">MISSION</p><h2>Knowledge without dependency.</h2><p>Project Astral aims to unite offline knowledge, a personal digital library, maps, optional local AI and practical utilities in one coherent application.</p></article><article class="panel"><p class="eyebrow">BUILD INFORMATION</p><h2>Knowledge Engine · 1.4.0</h2><div class="status-line"><span>Web interface</span><strong class="ready">Foundation added</strong></div><div class="status-line"><span>Local document storage</span><strong class="ready">Implemented</strong></div><div class="status-line"><span>ZIM reader</span><strong>External Kiwix service</strong></div></article></div>
@@ -1556,6 +1567,7 @@ function renderPage(): string {
   if (activeSection === "graph") return renderKnowledgeGraphPage();
   if (activeSection === "settings") return renderSettings();
   if (activeSection === "monitor") return renderMonitorPage();
+  if (activeSection === "tools") return renderToolsPage();
   if (activeSection === "about") return renderAbout();
   const module = modules.find((item) => item.id === activeSection);
   return module ? renderModule(module) : renderOverview();
@@ -1661,6 +1673,17 @@ function render(): void {
       await refreshSystemMonitor();
     }));
 
+  if (activeSection === "tools") {
+    app!.querySelector<HTMLButtonElement>('[data-action="run-dependency-audit"]')?.addEventListener("click", async () => {
+      const input = app!.querySelector<HTMLInputElement>("#dependency-files"); const selected = Array.from(input?.files || []);
+      if (!selected.length) { dependencyAuditMessage = "Select at least one supported manifest or lockfile."; const status = app!.querySelector<HTMLElement>("#dependency-audit-message"); if (status) status.textContent = dependencyAuditMessage; return; }
+      try { const files = await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text() }))); dependencyAudit = analyseDependencyFiles(files); dependencyAuditMessage = "Analyzed " + selected.length + " file(s) locally."; render(); }
+      catch (error) { dependencyAuditMessage = error instanceof Error ? error.message : "Could not analyze selected files."; const status = app!.querySelector<HTMLElement>("#dependency-audit-message"); if (status) status.textContent = dependencyAuditMessage; }
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-dependency-audit"]')?.addEventListener("click", () => {
+      if (!dependencyAudit) return; const blob = new Blob([dependencyAuditMarkdown(dependencyAudit)], { type: "text/markdown;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "astral-dependency-audit.md"; link.click(); URL.revokeObjectURL(url);
+    });
+  }
   if (activeSection === "assistant") bindAssistantEvents();
   if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
