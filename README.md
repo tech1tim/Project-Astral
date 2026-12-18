@@ -1628,3 +1628,16 @@ System Monitor now supports reusable, local workflow templates:
 - Store up to 50 validated templates in local storage; malformed records are ignored.
 
 The current UI exposes only registered built-in operations (System Monitor diagnostics and Markdown report export). It does not accept arbitrary scripts, shell commands, external process control, or workflows that continue after Astral closes. Templates and history are local to this app installation/browser profile.
+
+## Visual Workflow Designer (Stage 125)
+
+System Monitor includes a drag-and-drop visual editor for local workflow templates:
+
+- Add System Monitor diagnostics and Markdown report-export nodes.
+- Drag nodes around the canvas; edit each node name, built-in operation, and run condition.
+- Connect nodes into one validated execution path. The current runner supports one incoming and one outgoing connection per node.
+- Validate the graph before saving it as a reusable workflow template.
+- Import and export versioned JSON workflow files.
+- Keep an editable local draft in browser/app local storage, including incomplete drafts.
+
+**Current scope:** the visual layout is an editor for the existing sequential workflow runner. Conditions support `always`, `on-success`, and `on-failure`; arbitrary multi-branch graph execution, user scripts, and shell commands are not supported. The editor currently registers only built-in diagnostics and report export operations.
