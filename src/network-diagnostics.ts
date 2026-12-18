@@ -19,6 +19,24 @@ export function classifyNetworkProbe(elapsedMs: number | null, httpStatus: numbe
   if (httpStatus >= 500) return "unreachable";
   return "unknown";
 }
+export async function probeNetworkEndpoint(value: string, timeoutMs = 5000): Promise<NetworkProbeResult> {
+  const url = normaliseNetworkEndpoint(value);
+  const started = performance.now();
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = globalThis.setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1000, Math.min(15000, timeoutMs)));
+  try {
+    const response = await fetch(url, { method: "HEAD", mode: "cors", credentials: "omit", cache: "no-store", redirect: "manual", signal: controller.signal });
+    const elapsedMs = Math.max(0, Math.round(performance.now() - started));
+    if (response.type === "opaqueredirect" || response.status === 0) return { url, status: "unknown", httpStatus: null, elapsedMs, detail: "Redirect or response details are hidden by browser security policy.", checkedAt: Date.now() };
+    const status = classifyNetworkProbe(elapsedMs, response.status);
+    return { url, status, httpStatus: response.status, elapsedMs, detail: "HTTP " + response.status + " · " + elapsedMs + " ms", checkedAt: Date.now() };
+  } catch (error) {
+    const elapsedMs = Math.max(0, Math.round(performance.now() - started));
+    const timeoutReached = timedOut || error instanceof Error && error.name === "AbortError";
+    return { url, status: timeoutReached ? "unreachable" : "unknown", httpStatus: null, elapsedMs, detail: timeoutReached ? "Request timed out." : "Request blocked or unavailable (often due to CORS, TLS, DNS or connectivity).", checkedAt: Date.now() };
+  } finally { globalThis.clearTimeout(timeout); }
+}
 export function appendNetworkProbeHistory(history: NetworkProbeHistoryEntry[], result: NetworkProbeResult): NetworkProbeHistoryEntry[] {
   const safeHistory = history.filter(item => item && typeof item.url === "string" && ["reachable", "slow", "unreachable", "unknown"].includes(item.status) && Number.isFinite(item.checkedAt) && item.checkedAt > 0 && (item.elapsedMs === null || Number.isFinite(item.elapsedMs) && item.elapsedMs >= 0) && (item.httpStatus === null || Number.isInteger(item.httpStatus) && item.httpStatus >= 0 && item.httpStatus <= 599)).slice(-NETWORK_HISTORY_LIMIT);
   const entry: NetworkProbeHistoryEntry = { url: result.url.slice(0, 2048), status: result.status, httpStatus: result.httpStatus, elapsedMs: result.elapsedMs, checkedAt: result.checkedAt };
