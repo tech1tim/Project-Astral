@@ -210,6 +210,107 @@ export async function checkoutBranch(repoId: string, branch: string): Promise<vo
   if (repo) { repo.defaultBranch = branch; await saveRepoMeta(repo); }
 }
 
+
+export async function createLocalBranch(repoId: string, name: string): Promise<void> {
+  const branch = name.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch) || branch.includes("..") || branch.includes("//") || branch.endsWith("/") || branch.endsWith(".") || branch.includes("@{")) {
+    throw new Error("Enter a valid branch name (letters, numbers, dots, hyphens, underscores and slashes).");
+  }
+  await git.branch({ fs, dir: "/git/" + repoId, ref: branch });
+}
+
+export async function deleteLocalBranch(repoId: string, name: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const current = await git.currentBranch({ fs, dir, fullname: false });
+  if (current === name) throw new Error("Switch to another branch before deleting the current branch.");
+  await git.deleteBranch({ fs, dir, ref: name });
+}
+
+interface StashChange { path: string; content: Uint8Array | null; }
+export interface GitStashEntry { id: string; repoId: string; branch: string; createdAt: number; changes: StashChange[]; }
+
+const STASH_DB = "project-astral-git-stash";
+const STASH_STORE = "stashes";
+
+function openStashDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB is not supported.")); return; }
+    const request = indexedDB.open(STASH_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STASH_STORE)) request.result.createObjectStore(STASH_STORE, { keyPath: "id" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open the Git stash database."));
+  });
+}
+
+async function stashTransaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openStashDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STASH_STORE, mode);
+    const request = run(tx.objectStore(STASH_STORE));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Git stash storage failed."));
+    tx.oncomplete = () => db.close();
+    tx.onerror = () => { db.close(); reject(tx.error ?? new Error("Git stash transaction failed.")); };
+  });
+}
+
+export async function listStashes(repoId: string): Promise<GitStashEntry[]> {
+  const entries = await stashTransaction<GitStashEntry[]>("readonly", (store) => store.getAll());
+  return entries.filter((entry) => entry.repoId === repoId).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function createStash(repoId: string): Promise<GitStashEntry> {
+  const dir = "/git/" + repoId;
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("Check out a branch before creating a stash.");
+  const matrix = await git.statusMatrix({ fs, dir });
+  const changed = matrix.filter((row) => row[1] !== row[2]);
+  if (!changed.length) throw new Error("There are no working-tree changes to stash.");
+  if (changed.some((row) => row[1] !== row[3])) throw new Error("Commit or unstage staged changes first. Stash currently preserves working-tree changes only.");
+  const changes: StashChange[] = [];
+  for (const [filepath, head, workdir] of changed) {
+    const content = workdir === 0 ? null : new Uint8Array(await fs.promises.readFile(dir + "/" + filepath));
+    changes.push({ path: filepath, content });
+  }
+  const entry: GitStashEntry = { id: "stash-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), repoId, branch, createdAt: Date.now(), changes };
+  await stashTransaction("readwrite", (store) => store.add(entry));
+  try {
+    const tracked = changed.filter((row) => row[1] !== 0).map((row) => row[0]);
+    if (tracked.length) await git.checkout({ fs, dir, ref: "HEAD", force: true, filepaths: tracked });
+    for (const [filepath, head] of changed) if (head === 0) await fs.promises.unlink(dir + "/" + filepath).catch(() => undefined);
+  } catch (error) {
+    await stashTransaction("readwrite", (store) => store.delete(entry.id));
+    throw error;
+  }
+  return entry;
+}
+
+export async function applyStash(repoId: string, stashId: string): Promise<void> {
+  const entry = await stashTransaction<GitStashEntry | undefined>("readonly", (store) => store.get(stashId));
+  if (!entry || entry.repoId !== repoId) throw new Error("The selected stash does not belong to this repository.");
+  const branch = await git.currentBranch({ fs, dir: "/git/" + repoId, fullname: false });
+  if (branch !== entry.branch) throw new Error("Switch to stash branch '" + entry.branch + "' before applying this stash.");
+  if ((await getWorkingTreeStatus(repoId)).length) throw new Error("The working tree must be clean before applying a stash.");
+  const dir = "/git/" + repoId;
+  for (const change of entry.changes) {
+    const path = dir + "/" + change.path;
+    if (change.content === null) await fs.promises.unlink(path).catch(() => undefined);
+    else {
+      const slash = change.path.lastIndexOf("/");
+      if (slash > 0) await mkdirp(fs, dir + "/" + change.path.slice(0, slash));
+      await fs.promises.writeFile(path, change.content);
+    }
+  }
+}
+
+export async function dropStash(repoId: string, stashId: string): Promise<void> {
+  const entry = await stashTransaction<GitStashEntry | undefined>("readonly", (store) => store.get(stashId));
+  if (!entry || entry.repoId !== repoId) throw new Error("The selected stash does not belong to this repository.");
+  await stashTransaction("readwrite", (store) => store.delete(stashId));
+}
+
 // -- Helpers --
 
 async function countFiles(dir: string): Promise<number> {
