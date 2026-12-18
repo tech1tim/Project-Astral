@@ -1163,3 +1163,14 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - The Actions dashboard refresh also loads the latest 30 GitHub deployment records and their latest statuses, including environment, ref, short commit SHA, status description, environment URL and log URL when provided.
 - Deployment history is read-only; this stage does not create, update or delete deployments, trigger production releases, or change environments.
 - Artifact and deployment visibility depends on the connected GitHub token's repository Actions and deployments permissions. Artifact and deployment history use the first API page only.
+
+
+## Stage 80 — GitHub Security Center
+
+- Add a repository security dashboard for Dependabot alerts, code-scanning alerts, secret-scanning alerts, and GitHub-reported `security_and_analysis` feature status.
+- Load up to the first 100 alerts per category and filter by alert state; Dependabot and code-scanning alerts can also be filtered by severity.
+- Show package, advisory summary, vulnerable version range and patched version for Dependabot; show rule, tool and source location for code scanning.
+- Secret scanning is intentionally read-only in Astral. The UI never requests or displays secret values; investigate exposure and revoke credentials through GitHub and the relevant provider.
+- Dismiss/reopen Dependabot and code-scanning alerts only after a confirmation dialog. GitHub permissions and policy determine whether the mutation succeeds.
+- Each alert category loads independently. Missing permissions, disabled features, or unavailable endpoints are surfaced as category-specific errors rather than being represented as an empty clean bill of health.
+- Results are limited to the first 100 alerts per category; cursor pagination, alert bulk actions, secret resolution, security policy editing, and remediation PR creation are not included.
