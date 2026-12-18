@@ -379,7 +379,7 @@ export async function pullRemote(
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
   if (!branches.includes(branch)) throw new Error("The remote branch '" + branch + "' does not exist. Fetch and select a branch that exists remotely.");
   const result = await git.pull({
-    fs, http, dir, remote: "origin", ref: branch, singleBranch: true,
+    fs, http, dir, remote: "origin", ref: branch, remoteRef: branch, singleBranch: true,
     fastForwardOnly: true,
     author: { name: author.name.trim(), email: author.email.trim() },
     onAuth: () => getGitHubAuth()!,
