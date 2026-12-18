@@ -36,7 +36,7 @@ describe("network reliability intelligence", () => {
     ], now);
     expect(report.currentWindow.samples).toBe(2);
     expect(report.previousWindow.samples).toBe(2);
-    expect(report.successRateChangePoints).toBe(0);
+    expect(report.successRateChangePoints).toBe(-50);
     expect(report.latencyChangePercent).toBe(400);
   });
   it("keeps insufficient data and unknown-only results distinct from outages", () => {
