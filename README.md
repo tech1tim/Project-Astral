@@ -1268,7 +1268,7 @@ The Software Quality Center can now:
 
 The GitHub Actions pipeline now defines explicit quality gates:
 
-- Web quality matrix on Node.js 20 and 22: install dependencies, run a dedicated TypeScript type-check, execute the unit suite with a JUnit report, and produce the production web build.
+- Web quality matrix on Node.js 20 and 22: install dependencies, run a dedicated TypeScript type-check, execute the unit suite with a JUnit report, and produce the production web build. Node 22 uses npm 10.8.2 to avoid a confirmed npm 10.9.9 dependency-tree install failure in the runner.
 - Native desktop matrix on Ubuntu, Windows and macOS: repeat type-check/tests/web build, check Rust formatting and backend compilation, then build the platform installer (DEB/AppImage, MSI or DMG).
 - Test reports and desktop installers are uploaded as workflow artifacts. Reports are retained for 14 days.
 - Pull request, push-to-main and manual workflow triggers are supported; superseded runs on the same ref are cancelled to reduce wasted CI time.
