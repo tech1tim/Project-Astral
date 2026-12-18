@@ -255,6 +255,33 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const pr = await api<RemoteItem>(`/repos/${slug}/pulls`, { method: "POST", body: JSON.stringify({ title, head, base, body }) });
     statusMessage = "Created pull request #" + pr.number + ".";
   }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-issues-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    issueFilterState = (root.querySelector<HTMLSelectElement>("#github-issue-state")?.value || "open") as "open" | "closed" | "all";
+    issueFilterText = root.querySelector<HTMLInputElement>("#github-issue-filter")?.value ?? "";
+    const items = await api<RemoteIssue[]>("/repos/" + repoPath() + "/issues?state=" + issueFilterState + "&per_page=100");
+    openIssues = items.filter((item) => !(item as RemoteIssue & { pull_request?: unknown }).pull_request);
+    statusMessage = "Loaded " + openIssues.length + " issue(s).";
+  }));
+  root.querySelector<HTMLSelectElement>("#github-issue-state")?.addEventListener("change", (event) => { issueFilterState = (event.currentTarget as HTMLSelectElement).value as "open" | "closed" | "all"; });
+  root.querySelector<HTMLInputElement>("#github-issue-filter")?.addEventListener("input", (event) => { issueFilterText = (event.currentTarget as HTMLInputElement).value; const list = root.querySelector<HTMLDivElement>("#github-issue-list"); if (list) list.innerHTML = renderIssueItems(openIssues, "No matching issues."); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-issue-update"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(root.querySelector<HTMLInputElement>("#github-edit-issue-number")?.value);
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid issue number.");
+    const payload: Record<string, unknown> = {};
+    const title = root.querySelector<HTMLInputElement>("#github-edit-issue-title")?.value.trim();
+    const body = root.querySelector<HTMLTextAreaElement>("#github-edit-issue-body")?.value;
+    const labels = root.querySelector<HTMLInputElement>("#github-edit-issue-labels")?.value;
+    const assignees = root.querySelector<HTMLInputElement>("#github-edit-issue-assignees")?.value;
+    const milestone = root.querySelector<HTMLInputElement>("#github-edit-issue-milestone")?.value;
+    const state = root.querySelector<HTMLSelectElement>("#github-edit-issue-state")?.value;
+    if (title) payload.title = title; if (body) payload.body = body;
+    if (labels?.trim()) payload.labels = labels.split(",").map((v) => v.trim()).filter(Boolean);
+    if (assignees?.trim()) payload.assignees = assignees.split(",").map((v) => v.trim().replace(/^@/, "")).filter(Boolean);
+    if (milestone) payload.milestone = Number(milestone); if (state) payload.state = state;
+    if (!Object.keys(payload).length) throw new Error("Enter at least one field to update.");
+    await api("/repos/" + repoPath() + "/issues/" + number, { method: "PATCH", body: JSON.stringify(payload) });
+    statusMessage = "Updated issue #" + number + ".";
+  }));
   root.querySelector<HTMLButtonElement>('[data-action="github-issue"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const title = root.querySelector<HTMLInputElement>("#github-issue-title")?.value.trim() ?? "";
