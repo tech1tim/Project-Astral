@@ -86,11 +86,17 @@ function projectFieldValue(card: ProjectCard, fieldName: string): string {
   return String(value?.name ?? value?.title ?? value?.date ?? value?.text ?? value?.number ?? value?.users?.nodes?.map((user) => user.login).join(", ") ?? "");
 }
 
+function projectTaskTemplateStorageKey(): string {
+  return "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
+}
+function persistProjectTaskTemplates(): boolean {
+  if (typeof localStorage === "undefined" || !selectedProjectId) return false;
+  try { localStorage.setItem(projectTaskTemplateStorageKey(), JSON.stringify(projectTaskTemplates)); return true; } catch { return false; }
+}
 function loadProjectTaskTemplates(): void {
   if (typeof localStorage === "undefined" || !selectedProjectId) { projectTaskTemplates = []; return; }
-  const key = "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem(projectTaskTemplateStorageKey()) ?? "[]");
     projectTaskTemplates = Array.isArray(parsed) ? parsed.filter((item): item is ProjectTaskTemplate => !!item && typeof item.id === "string" && typeof item.name === "string" && typeof item.title === "string" && typeof item.body === "string" && typeof item.priority === "string" && typeof item.dueDate === "string") : [];
   } catch { projectTaskTemplates = []; }
 }
@@ -202,7 +208,7 @@ export function renderGitHubRemotePanel(): string {
       <div class="code-github-project-tools"><input id="github-project-create-title" placeholder="New project title"><input id="github-project-create-description" placeholder="Short description"><button type="button" class="small-action" data-action="github-project-create">Create project</button></div>
       <div class="code-github-project-tools"><input id="github-project-edit-title" placeholder="Rename selected project"><input id="github-project-edit-description" placeholder="Update short description"><button type="button" class="small-action" data-action="github-project-edit">Save project details</button></div>
       <div class="code-github-project-tools"><input id="github-project-issue-number" type="number" min="1" placeholder="Issue number from selected repository"><button type="button" class="small-action" data-action="github-project-add-issue">Add issue</button><input id="github-project-draft-title" placeholder="Draft issue title"><input id="github-project-draft-body" placeholder="Draft issue description"><button type="button" class="small-action" data-action="github-project-draft-create">Create Draft Issue</button></div>
-      <div class="code-github-project-tools"><input id="github-task-template-name" placeholder="Template name"><input id="github-task-template-title" placeholder="Task title"><textarea id="github-task-template-body" rows="2" placeholder="Task description"></textarea><input id="github-task-template-priority" placeholder="Priority (e.g. High)"><input id="github-task-template-due" type="date" aria-label="Template due date"><button type="button" class="small-action" data-action="github-task-template-save">Save task template</button><select id="github-task-template-select"><option value="">Choose saved template</option>${projectTaskTemplates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-task-template-create">Create task from template</button></div>
+      <div class="code-github-project-tools"><input id="github-task-template-name" placeholder="Template name"><input id="github-task-template-title" placeholder="Task title"><textarea id="github-task-template-body" rows="2" placeholder="Task description"></textarea><input id="github-task-template-priority" placeholder="Priority (e.g. High)"><input id="github-task-template-due" type="date" aria-label="Template due date"><button type="button" class="small-action" data-action="github-task-template-save">Save task template</button><select id="github-task-template-select"><option value="">Choose saved template</option>${projectTaskTemplates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-task-template-create">Create task from template</button><button type="button" class="small-action" data-action="github-task-template-delete">Delete selected</button><button type="button" class="small-action" data-action="github-task-template-export">Export JSON</button><label class="code-github-template-import">Import JSON<input id="github-task-template-import" type="file" accept=".json,application/json"></label></div>
       <div class="code-github-project-tools"><select id="github-project-view"><option value="board" ${projectView === "board" ? "selected" : ""}>Kanban</option><option value="table" ${projectView === "table" ? "selected" : ""}>Table</option><option value="roadmap" ${projectView === "roadmap" ? "selected" : ""}>Roadmap</option></select><input id="github-project-filter" value="${escapeHtml(projectFilter)}" placeholder="Filter title, repo, priority or assignee"><select id="github-project-priority-filter"><option value="all">All priorities</option><option value="critical" ${projectPriorityFilter === "critical" ? "selected" : ""}>Critical</option><option value="high" ${projectPriorityFilter === "high" ? "selected" : ""}>High</option><option value="medium" ${projectPriorityFilter === "medium" ? "selected" : ""}>Medium</option><option value="low" ${projectPriorityFilter === "low" ? "selected" : ""}>Low</option></select><select id="github-project-sprint-filter"><option value="all">All sprints</option><option value="unscheduled" ${projectSprintFilter === "unscheduled" ? "selected" : ""}>Unscheduled</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.configuration?.iterations?.length)?.configuration?.iterations ?? []).map((iteration) => `<option value="${escapeHtml(iteration.title)}" ${projectSprintFilter === iteration.title ? "selected" : ""}>${escapeHtml(iteration.title)}</option>`).join("")}</select><select id="github-project-archive-filter"><option value="active" ${projectArchiveFilter === "active" ? "selected" : ""}>Active tasks</option><option value="archived" ${projectArchiveFilter === "archived" ? "selected" : ""}>Archived tasks</option></select></div>
       <div class="code-github-project-tools"><input id="github-project-field-name" placeholder="New field name (e.g. Priority)"><select id="github-project-field-type"><option value="SINGLE_SELECT">Single select</option><option value="TEXT">Text</option><option value="DATE">Date</option><option value="NUMBER">Number</option></select><input id="github-project-field-options" placeholder="Options for select: Low, Medium, High, Critical"><button type="button" class="small-action" data-action="github-project-field-create">Create custom field</button></div>
       <div id="github-project-board">${renderGitHubProjectItems()}</div>
@@ -258,11 +264,46 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     const dueDate = root.querySelector<HTMLInputElement>("#github-task-template-due")?.value ?? "";
     if (!name || !title) { statusMessage = "Template name and task title are required."; render(); return; }
     if (typeof localStorage === "undefined") { statusMessage = "This environment does not support local browser storage."; render(); return; }
-    const key = "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
     const template: ProjectTaskTemplate = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), name, title, body, priority, dueDate };
     projectTaskTemplates = [...projectTaskTemplates, template];
-    try { localStorage.setItem(key, JSON.stringify(projectTaskTemplates)); statusMessage = "Saved task template locally in this browser."; } catch { projectTaskTemplates = projectTaskTemplates.filter((item) => item.id !== template.id); statusMessage = "Could not save the template. Check browser storage availability."; }
+    if (persistProjectTaskTemplates()) statusMessage = "Saved task template locally in this browser."; else { projectTaskTemplates = projectTaskTemplates.filter((item) => item.id !== template.id); statusMessage = "Could not save the template. Check browser storage availability."; }
     render();
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="github-task-template-delete"]')?.addEventListener("click", () => {
+    const id = root.querySelector<HTMLSelectElement>("#github-task-template-select")?.value ?? "";
+    const template = projectTaskTemplates.find((item) => item.id === id);
+    if (!template) { statusMessage = "Choose a saved template to delete."; render(); return; }
+    if (!window.confirm("Delete the task template “" + template.name + "”?")) return;
+    projectTaskTemplates = projectTaskTemplates.filter((item) => item.id !== id);
+    statusMessage = persistProjectTaskTemplates() ? "Deleted task template." : "Could not update browser storage."; render();
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="github-task-template-export"]')?.addEventListener("click", () => {
+    const payload = JSON.stringify({ version: 1, templates: projectTaskTemplates }, null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const link = document.createElement("a"); link.href = url; link.download = "astral-project-task-templates.json"; link.click(); URL.revokeObjectURL(url);
+    statusMessage = "Exported " + projectTaskTemplates.length + " task template(s).";
+  });
+  root.querySelector<HTMLInputElement>("#github-task-template-import")?.addEventListener("change", (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0]; if (!file) return;
+    if (file.size > 256 * 1024) { statusMessage = "Template import is limited to 256 KB."; input.value = ""; render(); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const raw: unknown = JSON.parse(String(reader.result ?? ""));
+        const list = Array.isArray(raw) ? raw : (raw && typeof raw === "object" && "templates" in raw && Array.isArray((raw as { templates?: unknown }).templates) ? (raw as { templates: unknown[] }).templates : null);
+        if (!list || list.length > 100) throw new Error("Expected a JSON array with at most 100 templates.");
+        const imported = list.filter((item): item is ProjectTaskTemplate => !!item && typeof item === "object" && typeof (item as ProjectTaskTemplate).name === "string" && typeof (item as ProjectTaskTemplate).title === "string" && typeof (item as ProjectTaskTemplate).body === "string" && typeof (item as ProjectTaskTemplate).priority === "string" && typeof (item as ProjectTaskTemplate).dueDate === "string").map((item) => ({ ...item, id: typeof item.id === "string" ? item.id : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) }));
+        if (!imported.length) throw new Error("No valid task templates were found in the file.");
+        const byId = new Map(projectTaskTemplates.map((item) => [item.id, item]));
+        for (const item of imported) byId.set(item.id, item);
+        projectTaskTemplates = [...byId.values()].slice(0, 100);
+        statusMessage = persistProjectTaskTemplates() ? "Imported " + imported.length + " task template(s)." : "Import parsed, but browser storage could not be updated.";
+      } catch (error) { statusMessage = error instanceof Error ? "Template import failed: " + error.message : "Template import failed."; }
+      input.value = ""; render();
+    };
+    reader.onerror = () => { statusMessage = "Could not read the selected JSON file."; input.value = ""; render(); };
+    reader.readAsText(file);
   });
   root.querySelector<HTMLButtonElement>('[data-action="github-task-template-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const templateId = root.querySelector<HTMLSelectElement>("#github-task-template-select")?.value ?? "";
@@ -279,7 +320,7 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     if (dueField && template.dueDate) await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$date:Date!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{date:$date}}){projectV2Item{id}}}", { project: selectedProjectId, item: itemId, field: dueField.id, date: template.dueDate });
     await loadGitHubProjects();
     statusMessage = "Created Draft Issue from template.";
-  })));
+  }));
   root.querySelector<HTMLSelectElement>("#github-project-archive-filter")?.addEventListener("change", (event) => { projectArchiveFilter = (event.currentTarget as HTMLSelectElement).value === "archived" ? "archived" : "active"; selectedProjectItems.clear(); render(); });
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-dependency-add"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
     const issueId = button.dataset.issueId ?? "";
