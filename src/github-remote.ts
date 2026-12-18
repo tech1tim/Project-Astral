@@ -82,10 +82,10 @@ export function renderGitHubRemotePanel(): string {
         <strong>Create issue</strong>
         <input id="github-issue-title" placeholder="Issue title">
         <textarea id="github-issue-body" rows="2" placeholder="Describe the issue"></textarea>
-        <input id="github-issue-labels" placeholder="Labels (comma-separated)">
+        <input id="github-issue-labels" list="github-label-options" placeholder="Labels (comma-separated)">
         <input id="github-issue-assignees" placeholder="Assignees (usernames, comma-separated)">
-        <input id="github-issue-milestone" type="number" min="1" placeholder="Milestone number (optional)">
-        <small class="code-git-hint">Repository labels and open milestones load with remote data.</small>
+        <input id="github-issue-milestone" list="github-milestone-options" type="number" min="1" placeholder="Milestone number (optional)">
+        <datalist id="github-label-options">${issueLabels.map((label) => `<option value="${escapeHtml(label.name)}"></option>`).join("")}</datalist><datalist id="github-milestone-options">${issueMilestones.map((milestone) => `<option value="${milestone.number}">${escapeHtml(milestone.title)}</option>`).join("")}</datalist><small class="code-git-hint">Repository labels and open milestones load with remote data.</small>
         <button type="button" class="small-action" data-action="github-issue" ${busy || !authenticatedUser ? "disabled" : ""}>Create issue</button>
       </div>
     </div>
@@ -284,8 +284,8 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const milestone = root.querySelector<HTMLInputElement>("#github-edit-issue-milestone")?.value;
     const state = root.querySelector<HTMLSelectElement>("#github-edit-issue-state")?.value;
     if (title) payload.title = title; if (body) payload.body = body;
-    if (labels?.trim()) payload.labels = labels.split(",").map((v) => v.trim()).filter(Boolean);
-    if (assignees?.trim()) payload.assignees = assignees.split(",").map((v) => v.trim().replace(/^@/, "")).filter(Boolean);
+    if (labels?.trim()) payload.labels = labels.trim() === "-" ? [] : labels.split(",").map((v) => v.trim()).filter(Boolean);
+    if (assignees?.trim()) payload.assignees = assignees.trim() === "-" ? [] : assignees.split(",").map((v) => v.trim().replace(/^@/, "")).filter(Boolean);
     if (milestone) payload.milestone = Number(milestone); if (state) payload.state = state;
     if (!Object.keys(payload).length) throw new Error("Enter at least one field to update.");
     await api("/repos/" + repoPath() + "/issues/" + number, { method: "PATCH", body: JSON.stringify(payload) });
