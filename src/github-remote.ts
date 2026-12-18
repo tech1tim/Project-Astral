@@ -51,7 +51,7 @@ let reviewThreads: GitHubReviewThread[] = [];
 let unreadNotificationsOnly = true;
 type GitHubRelease = { id: number; tag_name: string; name: string | null; draft: boolean; prerelease: boolean; published_at: string | null; html_url: string; body?: string | null };
 let githubReleases: GitHubRelease[] = [];
-let projectCalendarMode: "month" | "week" | "list" = "month";
+let projectCalendarMode: "day" | "month" | "week" | "list" = "month";
 let projectCalendarOffset = 0;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
@@ -221,7 +221,7 @@ function renderProjectControlCenter(): string {
     const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
     const blocked = active.filter((item) => (item.content?.blockedBy?.nodes?.length ?? 0) > 0).length;
     const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
-    const overdue = dueField ? active.filter((item) => { const due = projectFieldValue(item, dueField.name).slice(0,10); return /^\\d{4}-\\d{2}-\\d{2}$/.test(due) && due < new Date().toISOString().slice(0,10); }).length : 0;
+    const overdue = dueField ? active.filter((item) => { const due = projectFieldValue(item, dueField.name).slice(0,10); return !!dateOnly(due) && due < new Date().toISOString().slice(0,10); }).length : 0;
     return { project, active: active.length, blocked, overdue };
   });
   const portfolioHtml = portfolio.map(({project,active,blocked,overdue}) => `<button type="button" class="code-github-portfolio-card ${project.id === selectedProjectId ? "is-selected" : ""}" data-action="github-portfolio-select" data-project-id="${escapeHtml(project.id)}"><strong>${escapeHtml(project.title)}</strong><small>#${project.number} · ${active} active · ${blocked} blocked · ${overdue} overdue</small></button>`).join("");
@@ -229,7 +229,7 @@ function renderProjectControlCenter(): string {
   if (!project) return `<section class="code-github-control-center"><strong>Portfolio overview</strong><div class="code-github-portfolio-grid">${portfolioHtml}</div></section>`;
   const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
   const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
-  const dueRows = active.map((item) => ({ item, due: dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))] })).filter((entry) => /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.due)).sort((a,b) => a.due.localeCompare(b.due));
+  const dueRows = active.map((item) => ({ item, due: dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))] })).filter((entry) => !!dateOnly(entry.due)).sort((a,b) => a.due.localeCompare(b.due));
   const calendar = renderProjectCalendar(dueRows);
   const gantt = renderProjectGantt(project, active);
   const dependencyRows = active.flatMap((item) => (item.content?.blockedBy?.nodes ?? []).map((blocker) => ({ item, blocker })));
@@ -265,11 +265,13 @@ function renderProjectGantt(project: GitHubProject, active: ProjectCard[]): stri
 function renderProjectCalendar(dueRows: Array<{item:ProjectCard;due:string;assignees:string[]}>): string {
   const mode = projectCalendarMode; const base = new Date(); base.setUTCDate(1); base.setUTCMonth(base.getUTCMonth()+projectCalendarOffset); const first = base.toISOString().slice(0,10);
   let selected = dueRows;
-  if (mode === "month") { const last = new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,0)).toISOString().slice(0,10); selected = dueRows.filter((row)=>row.due>=first&&row.due<=last); }
-  else if (mode === "week") { const today = new Date(); const weekday=(today.getUTCDay()+6)%7; const start = addUtcDays(today.toISOString().slice(0,10),-weekday+projectCalendarOffset*7); const end=addUtcDays(start,6); selected=dueRows.filter((row)=>row.due>=start&&row.due<=end); }
-  const heading = mode === "month" ? base.toLocaleDateString(undefined,{month:"long",year:"numeric",timeZone:"UTC"}) : mode === "week" ? "Week view" : "All loaded deadlines";
+  const today = new Date().toISOString().slice(0,10);
+  if (mode === "day") { const target = addUtcDays(today,projectCalendarOffset); selected = dueRows.filter((row)=>row.due===target); }
+  else if (mode === "month") { const last = new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,0)).toISOString().slice(0,10); selected = dueRows.filter((row)=>row.due>=first&&row.due<=last); }
+  else if (mode === "week") { const weekday=(new Date().getUTCDay()+6)%7; const start = addUtcDays(today,-weekday+projectCalendarOffset*7); const end=addUtcDays(start,6); selected=dueRows.filter((row)=>row.due>=start&&row.due<=end); }
+  const heading = mode === "day" ? addUtcDays(today,projectCalendarOffset) : mode === "month" ? base.toLocaleDateString(undefined,{month:"long",year:"numeric",timeZone:"UTC"}) : mode === "week" ? "Week view" : "All loaded deadlines";
   const rows = selected.slice(0,100).map(({item,due,assignees})=>"<article class=\"code-github-calendar-row\"><time datetime=\""+escapeHtml(due)+"\">"+escapeHtml(due)+"</time><div><strong>"+escapeHtml(item.content?.title??"Task")+"</strong><small>"+escapeHtml(assignees.map((name)=>"@"+name).join(", ")||"Unassigned")+" · "+escapeHtml(projectFieldValue(item,"Priority")||"No priority")+"</small></div></article>").join("") || "<small class=\"code-git-hint\">No dated tasks in this view.</small>";
-  return "<div class=\"code-github-calendar-toolbar\"><strong>"+escapeHtml(heading)+"</strong><div><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-prev\">‹</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-today\">Today</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-next\">›</button></div><select id=\"github-calendar-mode\" aria-label=\"Calendar view\"><option value=\"month\" "+(mode==="month"?"selected":"")+">Month</option><option value=\"week\" "+(mode==="week"?"selected":"")+">Week</option><option value=\"list\" "+(mode==="list"?"selected":"")+">List</option></select></div><div class=\"code-github-calendar-list\">"+rows+"</div>";
+  return "<div class=\"code-github-calendar-toolbar\"><strong>"+escapeHtml(heading)+"</strong><div><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-prev\">‹</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-today\">Today</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-next\">›</button></div><select id=\"github-calendar-mode\" aria-label=\"Calendar view\"><option value=\"day\" "+(mode==="day"?"selected":"")+">Day</option><option value=\"month\" "+(mode==="month"?"selected":"")+">Month</option><option value=\"week\" "+(mode==="week"?"selected":"")+">Week</option><option value=\"list\" "+(mode==="list"?"selected":"")+">List</option></select></div><div class=\"code-github-calendar-list\">"+rows+"</div>";
 }
 
 function exportProjectControlCsv(): void {
@@ -478,7 +480,7 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
   root.querySelector<HTMLButtonElement>('[data-action="github-calendar-prev"]')?.addEventListener("click", () => { projectCalendarOffset--; render(); });
   root.querySelector<HTMLButtonElement>('[data-action="github-calendar-next"]')?.addEventListener("click", () => { projectCalendarOffset++; render(); });
   root.querySelector<HTMLButtonElement>('[data-action="github-calendar-today"]')?.addEventListener("click", () => { projectCalendarOffset = 0; render(); });
-  root.querySelector<HTMLSelectElement>("#github-calendar-mode")?.addEventListener("change", (event) => { projectCalendarMode = (event.currentTarget as HTMLSelectElement).value as "month" | "week" | "list"; render(); });
+  root.querySelector<HTMLSelectElement>("#github-calendar-mode")?.addEventListener("change", (event) => { projectCalendarMode = (event.currentTarget as HTMLSelectElement).value as "day" | "month" | "week" | "list"; render(); });
   root.querySelector<HTMLButtonElement>('[data-action="github-project-intelligence-export"]')?.addEventListener("click", () => exportProjectIntelligenceReport());
   root.querySelector<HTMLButtonElement>('[data-action="github-team-save"]')?.addEventListener("click", () => {
     const rawMembers = root.querySelector<HTMLInputElement>("#github-team-members")?.value ?? "";
