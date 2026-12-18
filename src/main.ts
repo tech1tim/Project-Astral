@@ -1,6 +1,7 @@
 import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
 import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
+import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, type PerformanceSample } from "./performance-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -96,6 +97,8 @@ let systemMessage = "Run a local diagnostics scan to inspect available resource 
 let ollamaProbe: ServiceProbe | null = null;
 let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
+let performanceHistory: PerformanceSample[] = readPerformanceHistory(window.localStorage);
+let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-resource";
 let performanceProfile: PerformanceProfile = readPerformanceProfile();
 let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
@@ -1483,6 +1486,25 @@ function renderSettings(): string {
     </section>
 `;
 }
+function renderPerformanceHistory(): string {
+  const history = performanceHistory.slice(-60);
+  const latest = history[history.length - 1];
+  const cpuPoints = sparklinePoints(history.map(item => item.cpuPercent));
+  const memoryPoints = sparklinePoints(history.map(item => item.memoryTotalBytes > 0 ? item.memoryUsedBytes / item.memoryTotalBytes * 100 : 0));
+  const chart = (label: string, points: string, latestValue: string) =>
+    '<article class="performance-chart"><div class="performance-chart-heading"><span>' + label + '</span><strong>' + latestValue + '</strong></div>' +
+    (points ? '<svg viewBox="0 0 320 64" role="img" aria-label="' + label + ' trend"><polyline points="' + points + '" /></svg>' : '<p class="monitor-note">Run diagnostics several times to build a trend.</p>') + '</article>';
+  let html = '<section class="settings-section performance-history"><div class="settings-section-heading"><div><h2>Performance history</h2><p>Up to 120 local snapshots; the chart shows the latest 60 diagnostics scans.</p></div><div class="performance-history-actions"><button class="secondary-button" data-action="export-performance-history" ' + (history.length ? "" : "disabled") + '>Export CSV</button><button class="secondary-button" data-action="clear-performance-history" ' + (history.length ? "" : "disabled") + '>Clear history</button></div></div>';
+  html += '<p class="monitor-note" role="status">' + escapeHtml(performanceHistoryMessage) + '</p>';
+  if (latest) {
+    const memoryPct = latest.memoryTotalBytes > 0 ? latest.memoryUsedBytes / latest.memoryTotalBytes * 100 : 0;
+    html += '<div class="performance-chart-grid">' + chart("CPU utilisation", cpuPoints, latest.cpuPercent.toFixed(1) + "%") + chart("Physical memory", memoryPoints, memoryPct.toFixed(1) + "%") + '</div>';
+    html += '<div class="status-line"><span>Latest sample</span><strong>' + escapeHtml(new Date(latest.timestamp).toLocaleString()) + '</strong></div>';
+    html += '<div class="status-line"><span>Processes at latest scan</span><strong>' + latest.processCount + '</strong></div>';
+  } else { html += '<p class="monitor-note">No performance samples yet. Run diagnostics in the desktop app to start collecting local history.</p>'; }
+  html += '</section>';
+  return html;
+}
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
   const native = nativeSnapshot;
@@ -1515,6 +1537,7 @@ function renderMonitorPage(): string {
       html += '<div class="monitor-process-list"><div class="monitor-process-head"><span>Process / PID</span><span>CPU</span><span>Memory</span><span>Action</span></div>';
       html += native.processes.map(p => '<div class="monitor-process-row"><span><strong>' + escapeHtml(p.name || 'Unknown process') + '</strong><small>PID ' + p.pid + ' · ' + escapeHtml(p.status) + '</small></span><span>' + p.cpu_percent.toFixed(1) + '%</span><span>' + formatBytes(p.memory_bytes) + '</span><button class="danger-button" data-action="terminate-process" data-pid="' + p.pid + '" ' + (p.pid === 0 ? 'disabled' : '') + '>End</button></div>').join('');
       html += '</div></section>';
+      html += renderPerformanceHistory();
     } else if (nativeMonitorError) {
       html += '<section class="monitor-limitations"><strong>Native monitor unavailable</strong><p>' + escapeHtml(nativeMonitorError) + '</p></section>';
     } else {
@@ -1548,6 +1571,8 @@ async function refreshSystemMonitor(): Promise<void> {
     if (isNativeDesktop()) {
       nativeSnapshot = await getNativeSystemSnapshot();
       nativeMonitorError = "";
+      performanceHistory = appendPerformanceSample(performanceHistory, { timestamp: nativeSnapshot.captured_at_unix_ms, cpuPercent: Math.max(0, Math.min(100, nativeSnapshot.cpu_usage_percent)), memoryUsedBytes: nativeSnapshot.used_memory_bytes, memoryTotalBytes: nativeSnapshot.total_memory_bytes, swapUsedBytes: nativeSnapshot.used_swap_bytes, swapTotalBytes: nativeSnapshot.total_swap_bytes, processCount: nativeSnapshot.processes.length });
+      try { window.localStorage.setItem("astral-performance-history-v1", JSON.stringify(performanceHistory)); performanceHistoryMessage = "Saved locally · " + performanceHistory.length + " samples retained."; } catch { performanceHistoryMessage = "History is available for this session, but browser storage could not save it."; }
       systemMessage = "Native hardware and process diagnostics completed.";
     } else {
       nativeSnapshot = null;
@@ -1708,6 +1733,19 @@ function render(): void {
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
+    app!.querySelector<HTMLButtonElement>('[data-action="clear-performance-history"]')?.addEventListener("click", () => {
+      if (!window.confirm("Clear all locally stored performance history?")) return;
+      performanceHistory = [];
+      try { window.localStorage.removeItem("astral-performance-history-v1"); performanceHistoryMessage = "Local performance history cleared."; }
+      catch { performanceHistoryMessage = "History was cleared for this session, but local storage could not be updated."; }
+      render();
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-performance-history"]')?.addEventListener("click", () => {
+      const blob = new Blob([performanceHistoryCsv(performanceHistory)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a"); link.href = url; link.download = "project-astral-performance-history.csv";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    });
   }
     app!.querySelectorAll<HTMLButtonElement>('[data-action="terminate-process"]').forEach((button) => button.addEventListener("click", async () => {
       const pid = Number(button.dataset.pid);
