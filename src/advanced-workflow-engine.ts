@@ -89,7 +89,7 @@ export class AdvancedWorkflowEngine {
         const edges=graph.edges.filter(e=>e.to===id);
         if (!edges.length) return true;
         return edges.some(edge=>{
-          const source=byId.get(edge.from)!; const status=checkpoint.statuses[edge.from]; const output=checkpoint.outputs[edge.from];
+          const status=checkpoint.statuses[edge.from]; const output=checkpoint.outputs[edge.from];
           if (edge.rule==="always") return status==="completed"||status==="failed";
           if (edge.rule==="on-success") return status==="completed";
           if (edge.rule==="on-failure") return status==="failed";
