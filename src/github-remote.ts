@@ -10,7 +10,7 @@ type ProjectSingleSelectField = { id: string; name: string; options: ProjectFiel
 type ProjectDependency = { id: string; number: number; title: string; url: string; repository?: { nameWithOwner?: string } };
 type ProjectTaskTemplate = { id: string; name: string; title: string; body: string; priority: string; dueDate: string };
 type ProjectActivityEntry = { id: string; at: string; itemId: string; title: string; action: string; details: string };
-type ProjectWorkflowRule = { id: string; name: string; enabled: boolean; condition: "overdue" | "due-soon" | "priority-is"; days: number; matchPriority: string; priorityOptionId: string; statusOptionId: string };
+type ProjectWorkflowRule = { id: string; name: string; enabled: boolean; condition: "overdue" | "due-soon" | "priority-is"; days: number; matchPriority: string; priorityOptionId: string; statusOptionId: string; assigneeLogin: string };
 type ProjectRecurringTask = { id: string; title: string; body: string; cadence: "daily" | "weekly" | "monthly"; nextDate: string; priorityOptionId: string };
 let projectTaskTemplates: ProjectTaskTemplate[] = [];
 let projectActivity: ProjectActivityEntry[] = [];
@@ -127,7 +127,7 @@ function projectWorkflowStorageKey(): string { return "astral:github-project-wor
 function projectRecurringStorageKey(): string { return "astral:github-project-recurring:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId; }
 function loadProjectWorkflowData(): void {
   if (typeof localStorage === "undefined" || !selectedProjectId) { projectWorkflowRules = []; projectRecurringTasks = []; return; }
-  try { const raw: unknown = JSON.parse(localStorage.getItem(projectWorkflowStorageKey()) ?? "[]"); projectWorkflowRules = Array.isArray(raw) ? raw.filter((rule): rule is ProjectWorkflowRule => !!rule && typeof rule.id === "string" && typeof rule.name === "string" && typeof rule.enabled === "boolean" && ["overdue", "due-soon", "priority-is"].includes(rule.condition) && typeof rule.days === "number" && typeof rule.matchPriority === "string" && typeof rule.priorityOptionId === "string" && typeof rule.statusOptionId === "string").slice(0, 50) : []; } catch { projectWorkflowRules = []; }
+  try { const raw: unknown = JSON.parse(localStorage.getItem(projectWorkflowStorageKey()) ?? "[]"); projectWorkflowRules = Array.isArray(raw) ? raw.filter((rule): rule is ProjectWorkflowRule => !!rule && typeof rule.id === "string" && typeof rule.name === "string" && typeof rule.enabled === "boolean" && ["overdue", "due-soon", "priority-is"].includes(rule.condition) && typeof rule.days === "number" && typeof rule.matchPriority === "string" && typeof rule.priorityOptionId === "string" && typeof rule.statusOptionId === "string" && typeof rule.assigneeLogin === "string").slice(0, 50) : []; } catch { projectWorkflowRules = []; }
   try { const raw: unknown = JSON.parse(localStorage.getItem(projectRecurringStorageKey()) ?? "[]"); projectRecurringTasks = Array.isArray(raw) ? raw.filter((task): task is ProjectRecurringTask => !!task && typeof task.id === "string" && typeof task.title === "string" && typeof task.body === "string" && ["daily", "weekly", "monthly"].includes(task.cadence) && typeof task.nextDate === "string" && typeof task.priorityOptionId === "string").slice(0, 50) : []; } catch { projectRecurringTasks = []; }
 }
 function persistProjectWorkflowRules(): boolean { try { if (!selectedProjectId || typeof localStorage === "undefined") return false; localStorage.setItem(projectWorkflowStorageKey(), JSON.stringify(projectWorkflowRules)); return true; } catch { return false; } }
@@ -276,6 +276,7 @@ export function renderGitHubRemotePanel(): string {
           <select id="github-workflow-match-priority"><option value="">Match priority…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.name)}">${escapeHtml(option.name)}</option>`).join("")}</select>
           <select id="github-workflow-set-priority"><option value="">Set priority (optional)…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}</option>`).join("")}</select>
           <select id="github-workflow-set-status"><option value="">Set status (optional)…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "status")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}</option>`).join("")}</select>
+          <input id="github-workflow-assignee" placeholder="Assign to GitHub login (optional)">
           <button type="button" class="small-action" data-action="github-workflow-save">Save rule</button>
           <button type="button" class="small-action" data-action="github-workflow-run">Run enabled rules</button>
         </div>
@@ -481,11 +482,13 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     const matchPriority = root.querySelector<HTMLSelectElement>("#github-workflow-match-priority")?.value ?? "";
     const priorityOptionId = root.querySelector<HTMLSelectElement>("#github-workflow-set-priority")?.value ?? "";
     const statusOptionId = root.querySelector<HTMLSelectElement>("#github-workflow-set-status")?.value ?? "";
+    const assigneeLogin = root.querySelector<HTMLInputElement>("#github-workflow-assignee")?.value.trim().replace(/^@/, "") ?? "";
     if (!name) { statusMessage = "Enter a name for this workflow rule."; render(); return; }
     if (condition === "priority-is" && !matchPriority) { statusMessage = "Choose the priority that this rule should match."; render(); return; }
-    if (!priorityOptionId && !statusOptionId) { statusMessage = "Choose at least one action: set priority or status."; render(); return; }
+    if (!priorityOptionId && !statusOptionId && !assigneeLogin) { statusMessage = "Choose at least one action: set priority, status, or assignee."; render(); return; }
+    if (assigneeLogin && !/^[A-Za-z0-9-]{1,39}$/.test(assigneeLogin)) { statusMessage = "Enter a valid GitHub username for assignment."; render(); return; }
     if (projectWorkflowRules.length >= 50) { statusMessage = "A project can have up to 50 local workflow rules."; render(); return; }
-    projectWorkflowRules.push({ id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), name, enabled: true, condition: condition as ProjectWorkflowRule["condition"], days, matchPriority, priorityOptionId, statusOptionId });
+    projectWorkflowRules.push({ id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), name, enabled: true, condition: condition as ProjectWorkflowRule["condition"], days, matchPriority, priorityOptionId, statusOptionId, assigneeLogin });
     statusMessage = persistProjectWorkflowRules() ? "Saved workflow rule." : "Could not save workflow rule in browser storage."; render();
   });
   root.querySelectorAll<HTMLButtonElement>("[data-rule-toggle]").forEach((button) => button.addEventListener("click", () => { const rule = projectWorkflowRules.find((entry) => entry.id === button.dataset.ruleToggle); if (!rule) return; rule.enabled = !rule.enabled; persistProjectWorkflowRules(); render(); }));
@@ -497,6 +500,11 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     const priorityField = project.fields.nodes.find((field) => field.name.toLowerCase() === "priority");
     const statusField = project.fields.nodes.find((field) => field.name.toLowerCase() === "status");
     if (rules.some((rule) => rule.condition !== "priority-is") && !dueField) throw new Error("Date-based rules require a Due date, Target date, or Deadline field.");
+    if (rules.some((rule) => rule.condition === "priority-is") && !priorityField) throw new Error("Priority-match rules require a Priority field.");
+    if (rules.some((rule) => rule.priorityOptionId) && !priorityField) throw new Error("Rules that set priority require a Priority field.");
+    if (rules.some((rule) => rule.statusOptionId) && !statusField) throw new Error("Rules that set status require a Status field.");
+    const assigneeIds = new Map<string, string>();
+    for (const login of [...new Set(rules.map((rule) => rule.assigneeLogin).filter(Boolean))]) { const user = await githubGraphQL<{ user?: { id: string } | null }>("query($login:String!){user(login:$login){id}}", { login }); if (!user.user?.id) throw new Error("GitHub user not found: " + login); assigneeIds.set(login.toLowerCase(), user.user.id); }
     const today = new Date(); today.setUTCHours(0,0,0,0); const todayText = today.toISOString().slice(0,10); let updates = 0;
     for (const rule of rules) {
       const limit = new Date(today); limit.setUTCDate(limit.getUTCDate() + rule.days); const limitText = limit.toISOString().slice(0,10);
@@ -511,7 +519,8 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
         let changed = false;
         if (rule.priorityOptionId && priorityField) { const option = priorityField.options.find((entry) => entry.id === rule.priorityOptionId); if (option && projectFieldValue(item, priorityField.name) !== option.name) { await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: project.id, item: item.id, field: priorityField.id, option: option.id }); changed = true; } }
         if (rule.statusOptionId && statusField) { const option = statusField.options.find((entry) => entry.id === rule.statusOptionId); if (option && projectFieldValue(item, statusField.name) !== option.name) { await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: project.id, item: item.id, field: statusField.id, option: option.id }); changed = true; } }
-        if (changed) { updates++; recordProjectActivity(item.id, item.content?.title ?? "Project item", "Workflow rule: " + rule.name, "Applied rule actions to matching task."); }
+        if (rule.assigneeLogin && item.content?.id && (item.content.__typename === "Issue" || item.content.__typename === "PullRequest")) { const assigneeId = assigneeIds.get(rule.assigneeLogin.toLowerCase()); if (assigneeId) { await githubGraphQL("mutation($item:ID!,$assignee:ID!){addAssigneesToAssignable(input:{assignableId:$item,assigneeIds:[$assignee]}){assignable{id}}}", { item: item.content.id, assignee: assigneeId }); changed = true; } }
+        if (changed) { updates++; recordProjectActivity(item.id, item.content?.title ?? "Project item", "Workflow rule: " + rule.name, "Applied configured status, priority, and/or assignee actions."); }
       }
     }
     await loadGitHubProjects(); statusMessage = "Workflow rules completed. Updated " + updates + " task(s).";
