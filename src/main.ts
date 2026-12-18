@@ -3,6 +3,7 @@ import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type Service
 import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
+import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -1588,6 +1589,18 @@ function renderMonitorPage(): string {
       html += metric('Computer', escapeHtml(native.host_name || 'Name unavailable'), 'Uptime: ' + Math.floor(native.uptime_seconds / 3600) + ' h ' + Math.floor((native.uptime_seconds % 3600) / 60) + ' min');
       html += metric('Processes', String(native.processes.length), 'Top 40 sorted by CPU and memory use');
       html += '</div>';
+      const healthChecks = analyseHardwareDiagnostics({
+        cpuPercent: native.cpu_usage_percent,
+        usedMemoryBytes: native.used_memory_bytes,
+        totalMemoryBytes: native.total_memory_bytes,
+        usedSwapBytes: native.used_swap_bytes,
+        totalSwapBytes: native.total_swap_bytes,
+        temperatures: native.temperatures,
+        disks: native.disks,
+      });
+      html += '<section class="settings-section monitor-section hardware-health-panel"><div class="settings-section-heading"><h2>Hardware health assessment</h2><p>Rule-based indicators from this snapshot. These are general warnings, not a hardware fault diagnosis.</p></div>';
+      html += healthChecks.map(check => '<div class="hardware-health-row"><div><strong>' + escapeHtml(check.label) + '</strong><small>' + escapeHtml(check.detail) + '</small></div><span class="hardware-health-value">' + escapeHtml(check.value) + '</span><span class="hardware-health-status status-' + check.level + '">' + diagnosticLevelLabel(check.level) + '</span></div>').join("");
+      html += '</section>';
       html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Hardware temperature sensors</h2><p>Only sensors exposed by the operating system are listed.</p></div>';
       html += native.temperatures.length ? native.temperatures.map(t => '<div class="status-line"><span>' + escapeHtml(t.label) + '</span><strong>' + (t.celsius === null ? 'Reading unavailable' : t.celsius.toFixed(1) + ' °C') + '</strong></div>').join('') : '<p class="monitor-note">No temperature sensors were exposed. This is common on some laptops, virtual machines and restricted systems.</p>';
       html += '</section><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Disk volumes</h2><p>Filesystem capacity reported by the operating system.</p></div>';

@@ -79,3 +79,7 @@ Live performance sampling is disabled by default and requires an explicit user a
 ## Process Explorer controls
 
 Process search and sorting operate locally on the process metadata returned by the native monitor. The application does not expose command-line arguments, environment variables, open file handles, or other sensitive process details in this view. Process termination continues to require explicit confirmation and is constrained by operating-system permissions.
+
+## Hardware diagnostic interpretation (Stage 99)
+
+System Monitor health labels are advisory thresholds over a single local telemetry snapshot. They do not establish hardware failure or replace vendor diagnostics. Temperature thresholds are generic and may not match the safe operating limits of a specific CPU, GPU, SSD or laptop. Sensor availability and filesystem counters vary by operating system and permissions. Missing or invalid readings are represented as Unknown; the application must not infer or fabricate them. No diagnostic data is uploaded by this feature.

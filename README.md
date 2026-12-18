@@ -1366,3 +1366,14 @@ The desktop System Monitor offers opt-in live sampling at 10, 30, or 60 second i
 ## Native Process Explorer (Stage 98)
 
 The desktop System Monitor process list can be searched by process name, PID, or status and sorted by CPU, resident memory, or name. Search and sorting operate on the up-to-40 processes returned by the native snapshot; this is not a full operating-system process inventory. Ending a process remains an explicit, confirmation-protected action and may fail when the operating system denies permission.
+
+## Advanced hardware diagnostics (Stage 99)
+
+The native System Monitor now adds a local, rule-based assessment for CPU load, physical memory, swap usage, exposed temperature sensors and disk capacity. Each item is labelled Normal, Attention, Critical or Unknown and includes the measured value and an explanation.
+
+- CPU and memory indicators use the current operating-system snapshot; short-lived spikes are not necessarily faults.
+- Temperature checks use only sensors exposed by the OS. General warning thresholds are not manufacturer-specific thermal limits.
+- Disk status is based on the fullest volume with valid capacity counters.
+- Missing, invalid or unsupported readings are shown as Unknown rather than replaced with guessed values.
+- The assessment is advisory and cannot diagnose failing hardware, SMART health, battery condition or manufacturer-specific limits.
+- The native snapshot and assessment remain local to the device. Browser mode continues to avoid inventing native hardware telemetry.
