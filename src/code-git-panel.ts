@@ -120,7 +120,7 @@ export function renderCodeGitPanel(): string {
       ${state.historyComparison ? `<div class="code-git-history-summary">
         <strong>${esc(state.historyComparison.currentRef)}: ${state.historyComparison.currentOnly.length} unique commit(s)</strong>
         <strong>${esc(state.historyComparison.targetRef)}: ${state.historyComparison.targetOnly.length} unique commit(s)</strong>
-        <small>Common ancestor: ${state.historyComparison.baseOid ? esc(state.historyComparison.baseOid.slice(0, 12)) : "not found in the loaded history"}</small>
+        <small>Shared commit in loaded history: ${state.historyComparison.baseOid ? esc(state.historyComparison.baseOid.slice(0, 12)) : "not found in the loaded history"}</small>
         <div class="code-git-history-columns">
           <div><strong>Current only</strong>${state.historyComparison.currentOnly.slice(0, 20).map((entry) => `<small>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</small>`).join("") || "<small>None</small>"}</div>
           <div><strong>Target only</strong>${state.historyComparison.targetOnly.slice(0, 20).map((entry) => `<small>${esc(entry.oid.slice(0, 8))} · ${esc(entry.message.split("\n")[0] ?? "")}</small>`).join("") || "<small>None</small>"}</div>
