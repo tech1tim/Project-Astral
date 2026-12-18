@@ -168,3 +168,12 @@ Recovery workflows are local checklists and audit records only. The application 
 Containment and recovery steps are gated on configured upstream dependencies. A dependency is considered ready only when its latest retained endpoint observation is no older than ten minutes and reports reachable or slow. Failed, disabled, missing, stale or inconclusive dependencies block these steps until a fresh authorised check is recorded and the workflow gate is refreshed. This is a heuristic gate, not a guarantee of dependency health or a substitute for direct operational verification.
 
 Workflow and action history is stored in local browser/webview storage, capped to reduce unbounded growth, and is not encrypted by this feature. Exported Markdown may contain service names, incident descriptions and operational notes; review it for sensitive information before sharing. Cancelling a workflow prevents further UI transitions in that record but cannot undo actions already performed outside Astral.
+
+
+## Advanced incident intelligence (Stage 116)
+
+The recurrence analysis is computed locally from retained root-cause findings, configured endpoint dependencies and locally stored incident records. It does not perform new network requests, host discovery, scans, telemetry uploads, remediation or configuration changes.
+
+A repeated dependency/impact signature is only a candidate pattern. It does not prove that the named upstream service caused every event. When no directional root-cause candidate exists, the report groups by affected-service signature and explicitly avoids naming a common cause. Incident recurrence counts distinct incident records; repeated checks recorded within one incident are not counted as separate incidents. Trend labels compare counts in the two halves of the selected window and can be unstable with small samples. Risk bands are heuristic categories, not calibrated probabilities, ML predictions, an SLA or a guarantee of future behaviour. Missing, sparse, CORS-blocked or expired observations and disabled endpoints limit coverage.
+
+Exported Markdown may include endpoint labels, timestamps, incident counts and operational recommendations. Review it for sensitive details before sharing. No automatic action is triggered by a risk category or recurrence finding.
