@@ -1706,6 +1706,32 @@ function render(): void {
     }));
 
   if (activeSection === "tools") {
+    app!.querySelector<HTMLButtonElement>('[data-action="run-code-intelligence"]')?.addEventListener("click", async () => {
+      const currentFiles = Array.from(app!.querySelector<HTMLInputElement>("#ci-current-files")?.files || []);
+      const baselineFiles = Array.from(app!.querySelector<HTMLInputElement>("#ci-baseline-files")?.files || []);
+      const log = app!.querySelector<HTMLTextAreaElement>("#ci-regression-log")?.value || "";
+      if (!currentFiles.length) { codeIntelligenceMessage = "Select at least one current source file."; const status = app!.querySelector<HTMLElement>("#code-intelligence-message"); if (status) status.textContent = codeIntelligenceMessage; return; }
+      try {
+        const readFiles = async (files: File[]) => Promise.all(files.map(async file => ({ path: file.webkitRelativePath || file.name, content: await file.text() })));
+        const current = await readFiles(currentFiles);
+        const baseline = baselineFiles.length ? await readFiles(baselineFiles) : [];
+        codeIntelligenceGraph = analyzeSourceGraph(current);
+        codeIntelligenceChanges = baseline.length ? compareSourceSnapshots(baseline, current) : [];
+        codeIntelligenceCandidates = rankRegressionCandidates(codeIntelligenceChanges, log);
+        codeIntelligenceImpactTarget = "";
+        codeIntelligenceMessage = "Analyzed " + current.length + " current file(s) locally" + (baseline.length ? "; compared " + baseline.length + " baseline file(s)." : ". Add a previous snapshot to correlate regressions.");
+        render();
+      } catch (error) {
+        codeIntelligenceMessage = error instanceof Error ? error.message : "Could not analyze the supplied source files.";
+        const status = app!.querySelector<HTMLElement>("#code-intelligence-message"); if (status) status.textContent = codeIntelligenceMessage;
+      }
+    });
+    app!.querySelector<HTMLSelectElement>("#ci-impact-target")?.addEventListener("change", event => { codeIntelligenceImpactTarget = (event.currentTarget as HTMLSelectElement).value; render(); });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-code-intelligence"]')?.addEventListener("click", () => {
+      if (!codeIntelligenceGraph) return;
+      const blob = new Blob([codeIntelligenceMarkdown(codeIntelligenceGraph, codeIntelligenceChanges, codeIntelligenceCandidates)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "astral-code-intelligence-report.md"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="analyze-test-reports"]')?.addEventListener("click",async()=>{const selected=Array.from(app!.querySelector<HTMLInputElement>("#test-report-files")?.files||[]);if(!selected.length){testAnalysisMessage="Select at least one report or log file.";const status=app!.querySelector<HTMLElement>("#test-analysis-message");if(status)status.textContent=testAnalysisMessage;return;}try{const files=await Promise.all(selected.map(async file=>({name:file.name,text:await file.text()})));testAnalysis=analyzeTestReports(files);testAnalysisMessage="Imported "+files.length+" file(s); "+testAnalysis.summary.total+" structured test case(s) analyzed.";render();}catch(error){testAnalysisMessage=error instanceof Error?error.message:"Could not analyze test reports.";const status=app!.querySelector<HTMLElement>("#test-analysis-message");if(status)status.textContent=testAnalysisMessage;}});
     app!.querySelector<HTMLButtonElement>('[data-action="export-test-analysis"]')?.addEventListener("click",()=>{if(!testAnalysis)return;const blob=new Blob([testAnalysisMarkdown(testAnalysis)],{type:"text/markdown;charset=utf-8"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="astral-test-debug-report.md";link.click();URL.revokeObjectURL(url);});
     app!.querySelector<HTMLButtonElement>('[data-action="run-quality-audit"]')?.addEventListener("click", async () => {
