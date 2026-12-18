@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { analyzeRegression, assessRegressionRisk, compareTestOutcomes, selectImpactedTests } from "../src/regression-testing";
 import { analyzeSourceGraph, type SnapshotChange } from "../src/code-intelligence";
-import { analyzeTestReports } from "../src/test-analysis";
-const before = analyzeTestReports([{ name: "before.xml", text: '<testsuite name="suite"><testcase classname="core" name="works"/><testcase classname="core" name="broken"><failure message="old">old</failure></testcase></testsuite>' }]);
-const after = analyzeTestReports([{ name: "after.xml", text: '<testsuite name="suite"><testcase classname="core" name="works"><failure message="new">new</failure></testcase><testcase classname="core" name="broken"/></testsuite>' }]);
+import type { ImportedTest, TestAnalysis } from "../src/test-analysis";
+const makeReport = (tests: ImportedTest[]): TestAnalysis => ({
+  runs: [], tests, flaky: [], recurringFailures: [], logErrors: [],
+  summary: { runs: 1, total: tests.length, passed: tests.filter(test => test.status === "passed").length, failed: tests.filter(test => test.status === "failed").length, skipped: tests.filter(test => test.status === "skipped").length, flaky: 0 }
+});
+const before = makeReport([
+  { name: "core › works", suite: "core", status: "passed", source: "before.xml" },
+  { name: "core › broken", suite: "core", status: "failed", message: "old", source: "before.xml" },
+  { name: "core › legacy", suite: "core", status: "passed", source: "before.xml" }
+]);
+const after = makeReport([
+  { name: "core › works", suite: "core", status: "failed", message: "new", source: "after.xml" },
+  { name: "core › broken", suite: "core", status: "passed", source: "after.xml" }
+]);
 describe("automated regression analysis", () => {
   it("selects tests that import changed modules and filename matches", () => {
     const files = [{ path: "src/core.ts", content: "export const run = 1;" }, { path: "tests/core.test.ts", content: 'import "../src/core";' }, { path: "tests/other.test.ts", content: "export {};" }];
@@ -15,6 +26,7 @@ describe("automated regression analysis", () => {
     const result = compareTestOutcomes(before, after);
     expect(result.newFailures).toEqual(["core › works"]);
     expect(result.recovered).toEqual(["core › broken"]);
+    expect(result.removed).toEqual(["core › legacy"]);
   });
   it("raises risk when imported test results show a new failure", () => {
     const result = compareTestOutcomes(before, after);
