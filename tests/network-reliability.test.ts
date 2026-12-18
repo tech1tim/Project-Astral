@@ -29,15 +29,15 @@ describe("network reliability intelligence", () => {
   it("compares recent and previous windows without inventing values for empty periods", () => {
     const now = 48 * hour;
     const report = analyseNetworkReliability([
-      { status: "reachable", elapsedMs: 100, checkedAt: now - 30 * hour },
-      { status: "reachable", elapsedMs: 100, checkedAt: now - 29 * hour },
+      { status: "reachable", elapsedMs: 100, checkedAt: now - 40 * hour },
+      { status: "reachable", elapsedMs: 100, checkedAt: now - 39 * hour },
       { status: "unreachable", elapsedMs: 5000, checkedAt: now - hour },
       { status: "reachable", elapsedMs: 500, checkedAt: now },
     ], now);
     expect(report.currentWindow.samples).toBe(2);
     expect(report.previousWindow.samples).toBe(2);
     expect(report.successRateChangePoints).toBe(0);
-    expect(report.latencyChangePercent).toBe(200);
+    expect(report.latencyChangePercent).toBe(400);
   });
   it("keeps insufficient data and unknown-only results distinct from outages", () => {
     const report = analyseNetworkReliability([{ status: "unknown", elapsedMs: null, checkedAt: 100 }], 100);
