@@ -1,5 +1,6 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
 import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, listGitTags, createGitTag, deleteGitTag } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
@@ -9,6 +10,10 @@ interface GitPanelState {
   busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
 }
 const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], branchName: "", mergeSource: "", mergePreview: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; stashes: GitStashEntry[]; tags: string[]; tagName: string; tagMessage: string; branchName: string; remoteProxy: string; url: string; message: string;
+  busy: boolean; status: string; diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null; compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
+}
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [], tags: [], tagName: "", tagMessage: "", branchName: "", remoteProxy: "", url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "", selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "", compareText: "", restorePath: "", cherryPickOid: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 
@@ -31,6 +36,16 @@ export function renderCodeGitPanel(): string {
     <div class="code-git-branch-tools">
       <strong>Local branch management</strong>
       <div class="code-git-branch-create"><input id="git-new-branch" placeholder="New branch name" value="${esc(state.branchName)}"><button class="small-action" data-action="git-branch-create" ${!state.selected || state.busy ? "disabled" : ""}>Create branch</button><button class="small-action" data-action="git-branch-delete" ${!state.selected || state.busy || !state.current ? "disabled" : ""}>Delete selected branch</button></div>
+    </div>
+    <div class="code-git-stash">
+      <div class="code-git-heading"><strong>Release tags</strong><small>${state.tags.length} tag(s)</small></div>
+      <div class="code-git-branch-create">
+        <input id="git-tag-name" placeholder="v1.5.0" value="${esc(state.tagName)}" aria-label="New tag name">
+        <input id="git-tag-message" placeholder="Release notes / tag message" value="${esc(state.tagMessage)}" aria-label="Tag message">
+        <button class="small-action" data-action="git-tag-create" ${!state.selected || state.busy ? "disabled" : ""}>Create annotated tag</button>
+      </div>
+      <small class="code-git-hint">Tags point to the current commit. Creating a tag never moves a branch. Deleting a tag does not delete commits.</small>
+      ${state.tags.length ? state.tags.map((tag) => `<div class="code-git-stash-row"><span><strong>${esc(tag)}</strong></span><button class="small-action danger-action" data-action="git-tag-delete" data-tag-name="${esc(tag)}" ${state.busy ? "disabled" : ""}>Delete tag…</button></div>`).join("") : `<small class="code-git-hint">No tags in this local repository.</small>`}
     </div>
     <div class="code-git-sync">
       <div class="code-git-heading"><div><strong>Remote synchronization</strong><small>Fetch · Pull · Push</small></div><span class="code-git-hint">${state.remoteBranches.length} remote branch(es)</span></div>
@@ -98,6 +113,10 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLSelectElement>("#git-merge-source")?.addEventListener("change", (event) => { state.mergeSource = (event.currentTarget as HTMLSelectElement).value; state.mergePreview = ""; });
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-preview"]')?.addEventListener("click", () => void previewMerge(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-run"]')?.addEventListener("click", () => void runMerge(root, render));
+  root.querySelector<HTMLInputElement>("#git-tag-name")?.addEventListener("input", (event) => { state.tagName = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLInputElement>("#git-tag-message")?.addEventListener("input", (event) => { state.tagMessage = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-tag-create"]')?.addEventListener("click", () => void createReleaseTag(root, render));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="git-tag-delete"]').forEach((button) => button.addEventListener("click", () => void deleteReleaseTag(button.dataset.tagName ?? "", render)));
   root.querySelector<HTMLButtonElement>('[data-action="git-branch-create"]')?.addEventListener("click", () => void createBranch(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-branch-delete"]')?.addEventListener("click", () => void deleteBranch(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-stash-create"]')?.addEventListener("click", () => void stashChanges(render));
@@ -208,6 +227,29 @@ async function runMerge(root: HTMLElement, render: () => void): Promise<void> {
     state.mergePreview = details ? message + "\nConflicting paths: " + details : message;
     state.status = "Merge stopped safely. No conflict files were written.";
   } finally { state.busy = false; await refresh(render); }
+async function createReleaseTag(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected) return;
+  const name = root.querySelector<HTMLInputElement>("#git-tag-name")?.value.trim() ?? "";
+  const message = root.querySelector<HTMLInputElement>("#git-tag-message")?.value.trim() ?? "";
+  const authorName = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const authorEmail = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  if (!message) { state.status = "Enter a message for the annotated release tag."; render(); return; }
+  if (!authorName || !authorEmail) { state.status = "Enter your Git author name and email before creating a tag."; render(); return; }
+  state.busy = true; state.status = "Creating release tag…"; render();
+  try {
+    await createGitTag(state.selected, name, message, { name: authorName, email: authorEmail });
+    state.tagName = ""; state.tagMessage = ""; state.status = "Created tag " + name + " at the current commit.";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Could not create tag."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+async function deleteReleaseTag(name: string, render: () => void): Promise<void> {
+  if (!state.selected || !name) return;
+  if (!window.confirm("Delete local tag '" + name + "'? This removes only the tag reference; commits remain unchanged.")) return;
+  state.busy = true; state.status = "Deleting tag " + name + "…"; render();
+  try { await deleteGitTag(state.selected, name); state.status = "Deleted local tag " + name + "."; }
+  catch (error) { state.status = error instanceof Error ? error.message : "Could not delete tag."; }
+  finally { state.busy = false; await refresh(render); }
 }
 
 async function refresh(render: () => void): Promise<void> {
@@ -216,9 +258,9 @@ async function refresh(render: () => void): Promise<void> {
     if (!state.selected || !state.repos.some((repo) => repo.id === state.selected)) state.selected = state.repos[0]?.id ?? "";
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
-      const [branches, current, changes, log, remoteBranches, stashes] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes;
-    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; }
+      const [branches, current, changes, log, remoteBranches, stashes, tags] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected), listStashes(state.selected), listGitTags(state.selected)]);
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log; if (!log.some((entry) => entry.oid === state.selectedCommit)) { state.selectedCommit = log[0]?.oid ?? ""; state.commitDetails = null; } state.remoteBranches = remoteBranches; state.stashes = stashes; state.tags = tags;
+    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; state.stashes = []; state.tags = []; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();
 }

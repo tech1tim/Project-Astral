@@ -870,3 +870,14 @@ Astral Code now supports local branch merge previews and guarded merges:
 - Show the Git error and available conflict-path details when the merge cannot proceed.
 
 This stage deliberately does not offer interactive conflict editing or rebase. Rebase is not exposed by the current isomorphic-git API used by this project. Manual conflict resolution and rebase need a separate implementation with persistent recovery state and dedicated tests. Remote branch merge sources must first be fetched and made available locally; this UI currently selects local branches only.
+## Git release tags (Stage 55)
+
+Astral Code now supports local annotated release tags:
+
+- List tags stored in the selected local repository.
+- Create an annotated tag at the current `HEAD`, with a user-provided release message and Git identity.
+- Refuse invalid names and existing tags; existing tags are never silently overwritten.
+- Delete a local tag only after explicit confirmation. Deleting a tag removes its reference, not the commits it points to.
+- Tags are local to the browser-backed repository until the user separately pushes them with a Git client that supports tag publishing. Automatic tag push/fetch UI is not included in this stage.
+
+Tags are not a substitute for backups. Local tags and repositories remain in browser storage and can be lost if that storage is cleared.
