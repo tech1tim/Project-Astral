@@ -28,7 +28,7 @@ function buildSteps(finding: RootCauseFinding): IncidentResponseStep[] {
 export function createIncidentResponsePlans(report: RootCauseAnalysisReport, incidents: NetworkIncident[], endpoints: NetworkEndpoint[], now = Date.now()): IncidentResponsePlan[] {
  if(!Number.isFinite(now)||now<0) throw new Error("Invalid response plan timestamp.");
  const enabledIds=new Set(endpoints.filter(item=>item.enabled).map(item=>item.id));
- return report.findings.filter(finding=>finding.affectedEndpointIds.some(id=>enabledIds.has(id))).slice(0,20).map((finding,index)=>{
+ return report.findings.filter(finding=>finding.affectedEndpointIds.some(id=>enabledIds.has(id))).slice(0,20).map((finding,index): IncidentResponsePlan => {
   const relevant=incidents.filter(item=>item.status==="active"&&finding.affectedEndpointIds.includes(item.endpointId));
   const critical=relevant.some(item=>item.severity==="critical");
   const priority:ResponsePlanPriority=critical?"P1":finding.affectedEndpointIds.length>1||finding.confidence==="high"?"P2":"P3";
