@@ -7,6 +7,8 @@ let authenticatedUser: GitHubUser | null = null;
 let statusMessage = "Connect with a fine-grained GitHub token to manage remote branches, pull requests and issues.";
 let busy = false;
 let repository = "";
+let openPullRequests: RemoteItem[] = [];
+let openIssues: RemoteItem[] = [];
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -14,16 +16,12 @@ const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) =
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!accessToken) throw new Error("Connect your GitHub account first.");
-  const response = await fetch("https://api.github.com" + path, {
-    ...init,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: "Bearer " + accessToken,
-      "X-GitHub-Api-Version": "2022-11-28",
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
-  });
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/vnd.github+json");
+  headers.set("Authorization", "Bearer " + accessToken);
+  headers.set("X-GitHub-Api-Version", "2022-11-28");
+  if (init.body) headers.set("Content-Type", "application/json");
+  const response = await fetch("https://api.github.com" + path, { ...init, headers });
   const payload = await response.json().catch(() => ({})) as { message?: string };
   if (!response.ok) {
     const detail = payload.message || response.statusText || "GitHub request failed.";
@@ -75,24 +73,15 @@ export function renderGitHubRemotePanel(): string {
       </div>
     </div>
     <div class="code-github-results">
-      <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">Connect and load a repository to view pull requests.</div></div>
-      <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">Issues will appear here.</div></div>
+      <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
+      <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
     </div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
 }
 
-function setStatus(message: string, root: HTMLElement, render: () => void): void {
-  statusMessage = message;
-  const node = root.querySelector<HTMLElement>("#github-remote-status");
-  if (node) node.textContent = message;
-  else render();
-}
-
-function showItems(root: HTMLElement, selector: string, items: RemoteItem[], empty: string): void {
-  const target = root.querySelector<HTMLElement>(selector);
-  if (!target) return;
-  target.innerHTML = items.length ? items.slice(0, 20).map((item) =>
+function renderItems(items: RemoteItem[], empty: string): string {
+  return items.length ? items.slice(0, 20).map((item) =>
     `<a class="code-github-item" href="${escapeHtml(item.html_url)}" target="_blank" rel="noopener noreferrer"><span>#${item.number} · ${escapeHtml(item.title)}</span><small>${escapeHtml(item.user?.login ?? "")}</small></a>`,
   ).join("") : `<small class="code-git-hint">${escapeHtml(empty)}</small>`;
 }
@@ -135,9 +124,9 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
       api<RemoteItem[]>(`/repos/${slug}/pulls?state=open&per_page=20`),
       api<RemoteItem[]>(`/repos/${slug}/issues?state=open&per_page=20`),
     ]);
-    showItems(root, "#github-pr-list", prs, "No open pull requests.");
-    showItems(root, "#github-issue-list", issues.filter((item) => !("pull_request" in (item as object))), "No open issues.");
-    statusMessage = `Loaded ${prs.length} pull request(s) and ${issues.filter((item) => !("pull_request" in (item as object))).length} issue(s) from ${slug}.`;
+    openPullRequests = prs;
+    openIssues = issues.filter((item) => !("pull_request" in (item as object)));
+    statusMessage = `Loaded ${openPullRequests.length} pull request(s) and ${openIssues.length} issue(s) from ${slug}.`;
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-branch"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
     const slug = repoPath();
