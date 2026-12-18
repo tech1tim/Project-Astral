@@ -304,6 +304,7 @@ function exportProjectIntelligenceReport(): void {
   const url = URL.createObjectURL(new Blob([payload], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "astral-project-intelligence.json"; link.click(); URL.revokeObjectURL(url);
   statusMessage = "Exported intelligence report for " + rows.length + " project item(s).";
 }
+function renderGitHubReleases(): string { return githubReleases.length ? githubReleases.map((release) => `<article class="code-github-release-row"><div><strong>${escapeHtml(release.name || release.tag_name)}</strong><small>${escapeHtml(release.tag_name)} · ${release.draft ? "Draft" : release.prerelease ? "Pre-release" : "Published"}${release.published_at ? " · " + escapeHtml(new Date(release.published_at).toLocaleDateString()) : ""}</small></div><a href="${escapeHtml(release.html_url)}" target="_blank" rel="noopener noreferrer">Open</a><button type="button" class="small-action" data-action="github-release-delete" data-release-id="${release.id}">Delete</button></article>`).join("") : `<small class="code-git-hint">No releases loaded. Refresh after selecting a repository.</small>`; }
 function renderProjectActivity(): string {
   const query = projectActivityFilter.trim().toLowerCase();
   const entries = projectActivity.filter((entry) => !query || [entry.title, entry.action, entry.details].join(" ").toLowerCase().includes(query)).slice(0, 30);
@@ -363,6 +364,7 @@ export function renderGitHubRemotePanel(): string {
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
     </div>
+    <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-create"><input id="github-release-tag" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="2" placeholder="Release notes"></textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
     <div class="code-github-actions">
       <div class="code-github-form">
         <strong>Create remote branch</strong>
@@ -818,7 +820,32 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
   finally { busy = false; render(); }
 }
 
+
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLButtonElement>('[data-action="github-releases-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    githubReleases = await api<GitHubRelease[]>("/repos/" + repoPath() + "/releases?per_page=100");
+    statusMessage = "Loaded " + githubReleases.length + " GitHub release(s).";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-release-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const tag_name = root.querySelector<HTMLInputElement>("#github-release-tag")?.value.trim() ?? "";
+    const name = root.querySelector<HTMLInputElement>("#github-release-title")?.value.trim() ?? "";
+    const body = root.querySelector<HTMLTextAreaElement>("#github-release-notes")?.value ?? "";
+    const draft = root.querySelector<HTMLInputElement>("#github-release-draft")?.checked ?? true;
+    const prerelease = root.querySelector<HTMLInputElement>("#github-release-prerelease")?.checked ?? false;
+    if (!/^[A-Za-z0-9._/-]{1,100}$/.test(tag_name) || tag_name.startsWith("/") || tag_name.includes("..")) throw new Error("Enter a valid release tag name.");
+    const release = await api<GitHubRelease>("/repos/" + repoPath() + "/releases", { method: "POST", body: JSON.stringify({ tag_name, name: name || tag_name, body, draft, prerelease, generate_release_notes: !body.trim() }) });
+    githubReleases = [release, ...githubReleases.filter((entry) => entry.id !== release.id)];
+    statusMessage = (draft ? "Created draft release " : "Published release ") + release.tag_name + ".";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-release-delete"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const id = Number(button.dataset.releaseId); const release = githubReleases.find((entry) => entry.id === id);
+    if (!Number.isSafeInteger(id) || !release) throw new Error("Select a loaded release first.");
+    if (!window.confirm("Delete GitHub release " + release.tag_name + "? This cannot be undone.")) return;
+    await api("/repos/" + repoPath() + "/releases/" + id, { method: "DELETE" });
+    githubReleases = githubReleases.filter((entry) => entry.id !== id);
+    statusMessage = "Deleted release " + release.tag_name + ". The Git tag is not deleted.";
+  })));
+
   root.querySelector<HTMLSelectElement>("#github-project-owner-type")?.addEventListener("change", (event) => { projectOwnerType = (event.currentTarget as HTMLSelectElement).value as "user" | "organization"; });
   root.querySelector<HTMLInputElement>("#github-project-owner")?.addEventListener("input", (event) => { projectOwner = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLSelectElement>("#github-project-view")?.addEventListener("change", (event) => { projectView = (event.currentTarget as HTMLSelectElement).value as "board" | "table" | "roadmap"; const board = root.querySelector<HTMLDivElement>("#github-project-board"); if (board) board.innerHTML = renderGitHubProjectItems(); bindProjectStatusEvents(root, render); });
