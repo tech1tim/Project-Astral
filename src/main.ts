@@ -1596,7 +1596,18 @@ function renderMonitorPage(): string {
       html += '<div class="status-line"><span>Charge cycles</span><strong>' + (battery.cycle_count === null ? "Not exposed" : String(battery.cycle_count)) + '</strong></div>';
       html += '<p class="monitor-note">' + escapeHtml(battery.source + " · " + battery.detail) + '</p>';
       html += '<div class="settings-section-heading"><h3>SMART device checks</h3><p>' + escapeHtml(storageBatterySnapshot.smart_detail) + '</p></div>';
-      html += storageBatterySnapshot.smart_devices.length ? storageBatterySnapshot.smart_devices.map(device => '<div class="hardware-health-row"><div><strong>' + escapeHtml(device.device) + '</strong><small>' + escapeHtml(device.detail) + '</small></div><span class="hardware-health-status status-' + (device.status === "PASSED" ? "normal" : device.status === "FAILED" ? "critical" : "unknown") + '>' + escapeHtml(device.status) + '</span></div>').join("") : '<p class="monitor-note">No SMART device results are available.</p>';
+      html += storageBatterySnapshot.smart_devices.length ? storageBatterySnapshot.smart_devices.map(device => {
+        const metrics = [
+          device.temperature_celsius === null ? null : "Temperature " + device.temperature_celsius.toFixed(0) + " °C",
+          device.power_on_hours === null ? null : "Power-on " + device.power_on_hours.toLocaleString() + " h",
+          device.percentage_used === null ? null : "NVMe used " + device.percentage_used.toFixed(1) + "%",
+          device.available_spare_percent === null ? null : "Spare " + device.available_spare_percent.toFixed(1) + "%",
+          device.reallocated_sectors === null ? null : "Reallocated sectors " + device.reallocated_sectors.toLocaleString(),
+          device.ssd_life_remaining_percent === null ? null : "Estimated SSD life remaining " + device.ssd_life_remaining_percent.toFixed(1) + "%",
+          device.data_units_written === null ? null : "Data units written " + device.data_units_written.toLocaleString(),
+        ].filter((value): value is string => value !== null);
+        return '<div class="hardware-health-row"><div><strong>' + escapeHtml(device.device) + '</strong><small>' + escapeHtml(device.detail) + '</small>' + (metrics.length ? '<small>' + escapeHtml(metrics.join(" · ")) + '</small>' : "") + '</div><span class="hardware-health-status status-' + (device.status === "PASSED" ? "normal" : device.status === "FAILED" ? "critical" : "unknown") + '>' + escapeHtml(device.status) + '</span></div>';
+      }).join("") : '<p class="monitor-note">No SMART device results are available.</p>';
     }
     html += '</section>';
     html += '<section class="settings-section monitor-section hardware-history-panel"><div class="settings-section-heading"><h2>Health history</h2><p>' + hardwareHealthHistory.length + ' of 120 local checks retained. History stays on this device.</p></div>';
