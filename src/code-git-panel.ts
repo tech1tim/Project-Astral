@@ -1,7 +1,9 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch, compareLocalBranchHistories, listGitTags, createGitTag, deleteGitTag, startGitConflictMerge, getGitMergeConflictSession, saveGitConflictResolution, continueGitConflictMerge, abortGitConflictMerge } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches, getCommitDetails, getCommitFileDiff, restoreFileFromCommit, cherryPickCommit, createLocalBranch, deleteLocalBranch, listStashes, createStash, applyStash, dropStash, previewBranchMerge, mergeLocalBranch, compareLocalBranchHistories, listGitTags, createGitTag, deleteGitTag, startGitConflictMerge, getGitMergeConflictSession, saveGitConflictResolution, continueGitConflictMerge, abortGitConflictMerge, readFile, writeRepositoryFile } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus, GitStashEntry } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
+import { isSafeRepairPath, previewExactReplacement, suggestRepairActions } from "./repair-assistant";
+import type { RepairHint } from "./repair-assistant";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
@@ -12,6 +14,7 @@ interface GitPanelState {
   remoteProxy: string; url: string; message: string; busy: boolean; status: string;
   diffPath: string; diffText: string; selectedCommit: string; commitDetails: CommitLogEntry | null;
   compareOlder: string; compareNewer: string; comparePath: string; compareText: string; restorePath: string; cherryPickOid: string;
+  repairLog: string; repairHints: RepairHint[]; repairPath: string; repairSearch: string; repairReplacement: string; repairPreview: string; repairReady: boolean; repairBranch: string;
 }
 const state: GitPanelState = {
   repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], stashes: [],
@@ -19,7 +22,7 @@ const state: GitPanelState = {
   mergeSession: null, conflictPath: "", conflictDraft: "", historyTarget: "", historyComparison: null, remoteProxy: "", url: "", message: "",
   busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "",
   selectedCommit: "", commitDetails: null, compareOlder: "", compareNewer: "", comparePath: "",
-  compareText: "", restorePath: "", cherryPickOid: ""
+  compareText: "", restorePath: "", cherryPickOid: "", repairLog: "", repairHints: [], repairPath: "", repairSearch: "", repairReplacement: "", repairPreview: "", repairReady: false, repairBranch: "repair/assisted-fix"
 };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
@@ -145,6 +148,22 @@ export function renderCodeGitPanel(): string {
       <button type="button" class="small-action" data-action="git-cherry-pick" ${!state.selected || state.busy ? "disabled" : ""}>Cherry-pick onto current branch…</button>
       <small>Requires a clean working tree. A dry-run checks for conflicts first. Root and merge commits are not supported.</small>
     </div>
+    <div class="code-git-repair">
+      <div class="code-git-heading"><strong>Assisted Code Repair</strong><small>Review-first · local repository only</small></div>
+      <label>CI error log<textarea id="git-repair-log" rows="5" placeholder="Paste the relevant GitHub Actions error lines and stack trace…">${esc(state.repairLog)}</textarea></label>
+      <button type="button" class="small-action" data-action="git-repair-analyze" ${state.busy ? "disabled" : ""}>Analyze errors</button>
+      ${state.repairHints.length ? `<div class="code-git-repair-hints">${state.repairHints.map((hint) => `<article data-severity="${hint.severity}"><strong>${esc(hint.category)} · ${hint.matches} match(es)</strong><p>${esc(hint.advice)}</p></article>`).join("")}</div>` : ""}
+      <div class="code-git-repair-editor">
+        <label>Target file path<input id="git-repair-path" placeholder="src/example.ts" value="${esc(state.repairPath)}"></label>
+        <label>Exact text to replace<textarea id="git-repair-search" rows="3" placeholder="Paste the exact existing code…">${esc(state.repairSearch)}</textarea></label>
+        <label>Reviewed replacement<textarea id="git-repair-replacement" rows="3" placeholder="Enter the replacement code…">${esc(state.repairReplacement)}</textarea></label>
+        <label>New local branch<input id="git-repair-branch" value="${esc(state.repairBranch)}" placeholder="repair/assisted-fix"></label>
+      </div>
+      <button type="button" class="small-action" data-action="git-repair-preview" ${!state.selected || state.busy ? "disabled" : ""}>Preview exact change</button>
+      ${state.repairPreview ? `<pre class="code-git-repair-preview">${esc(state.repairPreview)}</pre>` : ""}
+      <button type="button" class="primary-button" data-action="git-repair-apply" ${!state.selected || state.busy || !state.repairReady ? "disabled" : ""}>Create branch & apply reviewed change</button>
+      <small>Applying requires a clean working tree, an existing file, and exactly one exact-text match. Astral creates and checks out a new local branch; it does not commit or push the change. Inspect the diff before committing.</small>
+    </div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
     ${renderGitHubRemotePanel()}
   </section>`;
@@ -183,6 +202,14 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLInputElement>("#git-compare-path")?.addEventListener("input", (event) => { state.comparePath = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-restore-path")?.addEventListener("input", (event) => { state.restorePath = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-cherry-pick-oid")?.addEventListener("input", (event) => { state.cherryPickOid = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLTextAreaElement>("#git-repair-log")?.addEventListener("input", (event) => { state.repairLog = (event.currentTarget as HTMLTextAreaElement).value; });
+  root.querySelector<HTMLInputElement>("#git-repair-path")?.addEventListener("input", (event) => { state.repairPath = (event.currentTarget as HTMLInputElement).value; state.repairReady = false; });
+  root.querySelector<HTMLTextAreaElement>("#git-repair-search")?.addEventListener("input", (event) => { state.repairSearch = (event.currentTarget as HTMLTextAreaElement).value; state.repairReady = false; });
+  root.querySelector<HTMLTextAreaElement>("#git-repair-replacement")?.addEventListener("input", (event) => { state.repairReplacement = (event.currentTarget as HTMLTextAreaElement).value; state.repairReady = false; });
+  root.querySelector<HTMLInputElement>("#git-repair-branch")?.addEventListener("input", (event) => { state.repairBranch = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLButtonElement>('[data-action="git-repair-analyze"]')?.addEventListener("click", () => { state.repairHints = suggestRepairActions(state.repairLog); state.status = state.repairHints.length ? "Repair guidance generated. Review the diagnostic hints before editing." : "No known error pattern matched. Paste the relevant error lines and stack trace."; render(); });
+  root.querySelector<HTMLButtonElement>('[data-action="git-repair-preview"]')?.addEventListener("click", () => void previewRepairChange(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-repair-apply"]')?.addEventListener("click", () => void applyRepairChange(render));
   root.querySelector<HTMLSelectElement>("#git-compare-older")?.addEventListener("change", (event) => { state.compareOlder = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLSelectElement>("#git-compare-newer")?.addEventListener("change", (event) => { state.compareNewer = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLSelectElement>("#git-history-target")?.addEventListener("change", (event) => { state.historyTarget = (event.currentTarget as HTMLSelectElement).value; state.historyComparison = null; });
@@ -201,6 +228,55 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLButtonElement>('[data-action="git-pull"]')?.addEventListener("click", () => void pullAndRefresh(root, render));
   root.querySelector<HTMLButtonElement>('[data-action="git-push"]')?.addEventListener("click", () => void pushAndRefresh(render));
   if (!initialized) { initialized = true; void refresh(render); }
+}
+
+async function previewRepairChange(render: () => void): Promise<void> {
+  state.repairReady = false;
+  const path = state.repairPath.trim();
+  if (!state.selected || !isSafeRepairPath(path)) { state.repairPreview = "Select a repository and enter a safe relative file path."; state.status = "Repair preview needs a valid target file."; render(); return; }
+  try {
+    const source = await readFile(state.selected, path);
+    const result = previewExactReplacement(source, state.repairSearch, state.repairReplacement);
+    state.repairPreview = result.preview;
+    state.repairReady = result.ok;
+    state.status = result.ok ? "Preview ready: exactly one occurrence will change. Review it before applying." : result.preview;
+  } catch (error) {
+    state.repairPreview = error instanceof Error ? error.message : "Could not read the target file.";
+    state.status = state.repairPreview;
+  }
+  render();
+}
+
+async function applyRepairChange(render: () => void): Promise<void> {
+  const path = state.repairPath.trim();
+  const branch = state.repairBranch.trim();
+  if (!state.selected || !state.repairReady || !isSafeRepairPath(path)) return;
+  if (!window.confirm("Create and switch to local branch '" + branch + "' and apply the reviewed replacement to '" + path + "'? No commit or push will be made.")) return;
+  state.busy = true;
+  state.status = "Checking repository state and preparing repair branch…";
+  render();
+  let branchCreated = false;
+  try {
+    const dirty = await getWorkingTreeStatus(state.selected);
+    if (dirty.length) throw new Error("The working tree is not clean. Commit or stash existing changes before applying a repair.");
+    const existingBranches = await getBranches(state.selected);
+    if (!branch || existingBranches.includes(branch)) throw new Error("Enter a new local branch name that does not already exist.");
+    const source = await readFile(state.selected, path);
+    const patch = previewExactReplacement(source, state.repairSearch, state.repairReplacement);
+    if (!patch.ok) throw new Error("The file no longer matches the preview. Generate a new preview before applying.");
+    await createLocalBranch(state.selected, branch);
+    branchCreated = true;
+    await checkoutBranch(state.selected, branch);
+    await writeRepositoryFile(state.selected, path, patch.content);
+    state.repairReady = false;
+    state.repairPreview = patch.preview;
+    state.status = "Reviewed change applied to local branch '" + branch + "'. No commit or push was created.";
+  } catch (error) {
+    state.status = (error instanceof Error ? error.message : "Could not apply the repair.") + (branchCreated ? " The new branch may already exist; check the branch selector." : "");
+  } finally {
+    state.busy = false;
+    await refresh(render);
+  }
 }
 
 let initialized = false;
