@@ -136,7 +136,9 @@ pub fn terminate_native_process(pid: u32) -> Result<bool, String> {
         .process(target)
         .ok_or_else(|| format!("Process {pid} no longer exists."))?;
     if !process.kill() {
-        return Err(format!("The operating system refused to terminate process {pid}."));
+        return Err(format!(
+            "The operating system refused to terminate process {pid}."
+        ));
     }
     Ok(true)
 }
