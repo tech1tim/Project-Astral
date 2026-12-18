@@ -400,7 +400,7 @@ export async function getFileDiff(repoId: string, filepath: string, context = 3)
   let after = "";
   try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); }
   catch { /* deleted file */ }
-  if (before.includes("\\0") || after.includes("\\0")) return "Binary file — text diff is unavailable.";
+  if (before.includes("\0") || after.includes("\0")) return "Binary file — text diff is unavailable.";
   const oldLines = before.replace(/\\r\\n/g, "\\n").split("\\n");
   const newLines = after.replace(/\\r\\n/g, "\\n").split("\\n");
   if (oldLines.length * newLines.length > 250000) {
