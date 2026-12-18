@@ -302,3 +302,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .code-git-history-columns>div{display:grid;align-content:start;gap:6px;min-width:0}
 .code-git-history-columns small{overflow-wrap:anywhere;color:var(--subtext)}
 @media(max-width:640px){.code-git-history-columns{grid-template-columns:1fr}}
+
+
+/* Stage 62 — GitHub issue management */
+.code-github-issue-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.code-github-issue-filters input{flex:1 1 180px;min-width:0}
+.code-github-issue-filters select{min-width:100px}
+.code-github-remote .code-github-form input,.code-github-remote .code-github-form select,.code-github-remote .code-github-form textarea{max-width:100%}
