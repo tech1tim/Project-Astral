@@ -1084,3 +1084,13 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Remove an unused conflict-resolver parameter and an unused sprint helper.
 - Use `isomorphic-git`'s annotated-tag API for message-bearing release tags.
 - Narrow the personal/organization project-owner GraphQL result before reading the corresponding ID.
+
+
+## Workflow rules, reminders and recurring tasks (Stage 72)
+
+- Save up to 50 local workflow rules per project. Rules can match overdue tasks, tasks due within a configurable number of days, or a selected current priority, and can update Priority and/or Status single-select fields.
+- Enable, pause, delete, and manually run rules. Rules only affect open, non-archived items and only write fields whose values actually need changing.
+- An in-app reminder panel lists up to 10 open tasks due within the next seven days when a Due date, Target date, or Deadline field exists. It is refreshed when the project view renders; it is not a push notification service.
+- Save up to 50 recurring task templates with daily, weekly, or monthly cadence. Manually create due occurrences as GitHub Project Draft Issues; the next date advances after each successful creation.
+- Rules and recurring schedules are stored locally in the browser, scoped to the authenticated GitHub login and selected project. They do not synchronize across devices and do not run in the background. A failed multi-item run can leave earlier successful GitHub updates in place; successful updates are recorded in the local activity history.
+- The project owner lookup now uses separate typed user/organization GraphQL branches, resolving the TypeScript union error found by Stage 71 CI.

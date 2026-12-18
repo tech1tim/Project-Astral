@@ -10,9 +10,13 @@ type ProjectSingleSelectField = { id: string; name: string; options: ProjectFiel
 type ProjectDependency = { id: string; number: number; title: string; url: string; repository?: { nameWithOwner?: string } };
 type ProjectTaskTemplate = { id: string; name: string; title: string; body: string; priority: string; dueDate: string };
 type ProjectActivityEntry = { id: string; at: string; itemId: string; title: string; action: string; details: string };
+type ProjectWorkflowRule = { id: string; name: string; enabled: boolean; condition: "overdue" | "due-soon" | "priority-is"; days: number; matchPriority: string; priorityOptionId: string; statusOptionId: string; assigneeLogin: string };
+type ProjectRecurringTask = { id: string; title: string; body: string; cadence: "daily" | "weekly" | "monthly"; nextDate: string; priorityOptionId: string };
 let projectTaskTemplates: ProjectTaskTemplate[] = [];
 let projectActivity: ProjectActivityEntry[] = [];
 let projectActivityFilter = "";
+let projectWorkflowRules: ProjectWorkflowRule[] = [];
+let projectRecurringTasks: ProjectRecurringTask[] = [];
 let projectArchiveFilter: "active" | "archived" = "active";
 type ProjectCard = { id: string; isArchived?: boolean; content?: { __typename?: string; id?: string; number?: number; title?: string; body?: string; state?: string; url?: string; repository?: { nameWithOwner?: string }; blockedBy?: { nodes?: ProjectDependency[] } } | null; fieldValues?: { nodes?: Array<{ name?: string; date?: string; text?: string; number?: number; title?: string; startDate?: string; duration?: number; users?: { nodes?: Array<{ login: string }> }; field?: { name?: string } }> } };
 type GitHubProject = { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean; fields: { nodes: Array<ProjectSingleSelectField & { dataType?: string; configuration?: { iterations?: ProjectIteration[] } }> }; items: { nodes: ProjectCard[] } };
@@ -119,6 +123,33 @@ function recordProjectActivity(itemId: string, title: string, action: string, de
   projectActivity = [entry, ...projectActivity].slice(0, 200);
   try { if (typeof localStorage !== "undefined") localStorage.setItem(projectActivityStorageKey(), JSON.stringify(projectActivity)); } catch { /* Activity is best-effort local history. */ }
 }
+function projectWorkflowStorageKey(): string { return "astral:github-project-workflow-rules:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId; }
+function projectRecurringStorageKey(): string { return "astral:github-project-recurring:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId; }
+function loadProjectWorkflowData(): void {
+  if (typeof localStorage === "undefined" || !selectedProjectId) { projectWorkflowRules = []; projectRecurringTasks = []; return; }
+  try { const raw: unknown = JSON.parse(localStorage.getItem(projectWorkflowStorageKey()) ?? "[]"); projectWorkflowRules = Array.isArray(raw) ? raw.filter((rule): rule is ProjectWorkflowRule => !!rule && typeof rule.id === "string" && typeof rule.name === "string" && typeof rule.enabled === "boolean" && ["overdue", "due-soon", "priority-is"].includes(rule.condition) && typeof rule.days === "number" && typeof rule.matchPriority === "string" && typeof rule.priorityOptionId === "string" && typeof rule.statusOptionId === "string" && typeof rule.assigneeLogin === "string").slice(0, 50) : []; } catch { projectWorkflowRules = []; }
+  try { const raw: unknown = JSON.parse(localStorage.getItem(projectRecurringStorageKey()) ?? "[]"); projectRecurringTasks = Array.isArray(raw) ? raw.filter((task): task is ProjectRecurringTask => !!task && typeof task.id === "string" && typeof task.title === "string" && typeof task.body === "string" && ["daily", "weekly", "monthly"].includes(task.cadence) && typeof task.nextDate === "string" && typeof task.priorityOptionId === "string").slice(0, 50) : []; } catch { projectRecurringTasks = []; }
+}
+function persistProjectWorkflowRules(): boolean { try { if (!selectedProjectId || typeof localStorage === "undefined") return false; localStorage.setItem(projectWorkflowStorageKey(), JSON.stringify(projectWorkflowRules)); return true; } catch { return false; } }
+function persistProjectRecurringTasks(): boolean { try { if (!selectedProjectId || typeof localStorage === "undefined") return false; localStorage.setItem(projectRecurringStorageKey(), JSON.stringify(projectRecurringTasks)); return true; } catch { return false; } }
+function advanceRecurringDate(value: string, cadence: ProjectRecurringTask["cadence"]): string {
+  const date = new Date(value + "T12:00:00Z");
+  if (cadence === "daily") date.setUTCDate(date.getUTCDate() + 1);
+  else if (cadence === "weekly") date.setUTCDate(date.getUTCDate() + 7);
+  else { const day = date.getUTCDate(); date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth() + 1); const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(); date.setUTCDate(Math.min(day, last)); }
+  return date.toISOString().slice(0, 10);
+}
+function renderProjectWorkflowRules(): string {
+  return projectWorkflowRules.length ? projectWorkflowRules.map((rule) => `<article class="code-github-rule-row"><div><strong>${escapeHtml(rule.name)}</strong><small>${escapeHtml(rule.condition === "overdue" ? "Due date has passed" : rule.condition === "due-soon" ? "Due within " + rule.days + " day(s)" : "Priority is " + rule.matchPriority)}</small></div><span>${rule.enabled ? "Enabled" : "Paused"}</span><button type="button" class="small-action" data-rule-toggle="${escapeHtml(rule.id)}">${rule.enabled ? "Pause" : "Enable"}</button><button type="button" class="small-action" data-rule-delete="${escapeHtml(rule.id)}">Delete</button></article>`).join("") : `<small class="code-git-hint">No workflow rules saved for this project.</small>`;
+}
+function renderUpcomingProjectReminders(): string {
+  const project = githubProjects.find((entry) => entry.id === selectedProjectId);
+  const dueField = project?.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+  if (!project || !dueField) return `<small class="code-git-hint">Add a Due date, Target date, or Deadline field to see upcoming reminders.</small>`;
+  const today = new Date(); today.setUTCHours(0,0,0,0); const limit = new Date(today); limit.setUTCDate(limit.getUTCDate() + 7);
+  const upcoming = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED").map((item) => ({ item, due: projectFieldValue(item, dueField.name).slice(0,10) })).filter((entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry.due) && entry.due >= today.toISOString().slice(0,10) && entry.due <= limit.toISOString().slice(0,10)).sort((a,b) => a.due.localeCompare(b.due)).slice(0,10);
+  return upcoming.length ? upcoming.map((entry) => `<div class="code-github-reminder"><span>${escapeHtml(entry.item.content?.title ?? "Task")}</span><time>${escapeHtml(entry.due)}</time></div>`).join("") : `<small class="code-git-hint">No open tasks due in the next seven days.</small>`;
+}
 function renderProjectActivity(): string {
   const query = projectActivityFilter.trim().toLowerCase();
   const entries = projectActivity.filter((entry) => !query || [entry.title, entry.action, entry.details].join(" ").toLowerCase().includes(query)).slice(0, 30);
@@ -161,6 +192,7 @@ function repoPath(): string {
 export function renderGitHubRemotePanel(): string {
   loadProjectTaskTemplates();
   loadProjectActivity();
+  loadProjectWorkflowData();
   return `<section class="code-github-remote">
     <div class="code-git-heading"><div><strong>GitHub · Remote workspace</strong><small>Remote branches · pull requests · issues</small></div>
       <span class="code-github-account">${authenticatedUser ? "Connected as @" + escapeHtml(authenticatedUser.login) : "Not connected"}</span>
@@ -234,7 +266,37 @@ export function renderGitHubRemotePanel(): string {
       <div class="code-github-project-tools"><input id="github-project-issue-number" type="number" min="1" placeholder="Issue number from selected repository"><button type="button" class="small-action" data-action="github-project-add-issue">Add issue</button><input id="github-project-draft-title" placeholder="Draft issue title"><input id="github-project-draft-body" placeholder="Draft issue description"><button type="button" class="small-action" data-action="github-project-draft-create">Create Draft Issue</button></div>
       <div class="code-github-project-tools"><input id="github-task-template-name" placeholder="Template name"><input id="github-task-template-title" placeholder="Task title"><textarea id="github-task-template-body" rows="2" placeholder="Task description"></textarea><input id="github-task-template-priority" placeholder="Priority (e.g. High)"><input id="github-task-template-due" type="date" aria-label="Template due date"><button type="button" class="small-action" data-action="github-task-template-save">Save task template</button><select id="github-task-template-select"><option value="">Choose saved template</option>${projectTaskTemplates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-task-template-create">Create task from template</button><button type="button" class="small-action" data-action="github-task-template-delete">Delete selected</button><button type="button" class="small-action" data-action="github-task-template-export">Export JSON</button><label class="code-github-template-import">Import JSON<input id="github-task-template-import" type="file" accept=".json,application/json"></label></div>
       <div class="code-github-project-tools"><select id="github-project-view"><option value="board" ${projectView === "board" ? "selected" : ""}>Kanban</option><option value="table" ${projectView === "table" ? "selected" : ""}>Table</option><option value="roadmap" ${projectView === "roadmap" ? "selected" : ""}>Roadmap</option></select><input id="github-project-filter" value="${escapeHtml(projectFilter)}" placeholder="Filter title, repo, priority or assignee"><select id="github-project-priority-filter"><option value="all">All priorities</option><option value="critical" ${projectPriorityFilter === "critical" ? "selected" : ""}>Critical</option><option value="high" ${projectPriorityFilter === "high" ? "selected" : ""}>High</option><option value="medium" ${projectPriorityFilter === "medium" ? "selected" : ""}>Medium</option><option value="low" ${projectPriorityFilter === "low" ? "selected" : ""}>Low</option></select><select id="github-project-sprint-filter"><option value="all">All sprints</option><option value="unscheduled" ${projectSprintFilter === "unscheduled" ? "selected" : ""}>Unscheduled</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.configuration?.iterations?.length)?.configuration?.iterations ?? []).map((iteration) => `<option value="${escapeHtml(iteration.title)}" ${projectSprintFilter === iteration.title ? "selected" : ""}>${escapeHtml(iteration.title)}</option>`).join("")}</select><select id="github-project-archive-filter"><option value="active" ${projectArchiveFilter === "active" ? "selected" : ""}>Active tasks</option><option value="archived" ${projectArchiveFilter === "archived" ? "selected" : ""}>Archived tasks</option></select></div>
-      <div class="code-github-project-tools code-github-automation"><strong>Overdue automation</strong><select id="github-overdue-priority"><option value="">Choose priority…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}" ${option.name.toLowerCase() === "high" ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-overdue-automation">Apply to overdue tasks</button><small>Manual run: active, overdue items with a Priority field are updated in GitHub.</small></div>\n      <div class="code-github-project-tools"><input id="github-project-field-name" placeholder="New field name (e.g. Priority)"><select id="github-project-field-type"><option value="SINGLE_SELECT">Single select</option><option value="TEXT">Text</option><option value="DATE">Date</option><option value="NUMBER">Number</option></select><input id="github-project-field-options" placeholder="Options for select: Low, Medium, High, Critical"><button type="button" class="small-action" data-action="github-project-field-create">Create custom field</button></div>
+      <div class="code-github-project-tools code-github-automation"><strong>Overdue automation</strong><select id="github-overdue-priority"><option value="">Choose priority…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}" ${option.name.toLowerCase() === "high" ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-overdue-automation">Apply to overdue tasks</button><small>Manual run: active, overdue items with a Priority field are updated in GitHub.</small></div>
+      <section class="code-github-workflows">
+        <strong>Workflow rules</strong>
+        <div class="code-github-project-tools">
+          <input id="github-workflow-name" placeholder="Rule name">
+          <select id="github-workflow-condition"><option value="overdue">When overdue</option><option value="due-soon">Due within days</option><option value="priority-is">When priority matches</option></select>
+          <input id="github-workflow-days" type="number" min="0" max="365" value="3" aria-label="Days before due date">
+          <select id="github-workflow-match-priority"><option value="">Match priority…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.name)}">${escapeHtml(option.name)}</option>`).join("")}</select>
+          <select id="github-workflow-set-priority"><option value="">Set priority (optional)…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}</option>`).join("")}</select>
+          <select id="github-workflow-set-status"><option value="">Set status (optional)…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "status")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}</option>`).join("")}</select>
+          <input id="github-workflow-assignee" placeholder="Assign to GitHub login (optional)">
+          <button type="button" class="small-action" data-action="github-workflow-save">Save rule</button>
+          <button type="button" class="small-action" data-action="github-workflow-run">Run enabled rules</button>
+        </div>
+        <div id="github-workflow-rule-list">${renderProjectWorkflowRules()}</div>
+        <div class="code-github-reminders"><strong>Upcoming reminders · next 7 days</strong><div>${renderUpcomingProjectReminders()}</div></div>
+      </section>
+      <section class="code-github-workflows code-github-recurring">
+        <strong>Recurring task templates</strong>
+        <div class="code-github-project-tools">
+          <input id="github-recurring-title" placeholder="Recurring task title">
+          <input id="github-recurring-body" placeholder="Task description">
+          <select id="github-recurring-cadence"><option value="daily">Daily</option><option value="weekly" selected>Weekly</option><option value="monthly">Monthly</option></select>
+          <input id="github-recurring-next-date" type="date" aria-label="Next run date">
+          <select id="github-recurring-priority"><option value="">Priority (optional)…</option>${(githubProjects.find((item) => item.id === selectedProjectId)?.fields.nodes.find((field) => field.name.toLowerCase() === "priority")?.options ?? []).map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}</option>`).join("")}</select>
+          <button type="button" class="small-action" data-action="github-recurring-save">Save recurring task</button>
+          <button type="button" class="small-action" data-action="github-recurring-run">Create due tasks</button>
+        </div>
+        <div id="github-recurring-list">${projectRecurringTasks.length ? projectRecurringTasks.map((task) => `<article class="code-github-rule-row"><div><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.cadence)} · next ${escapeHtml(task.nextDate)}</small></div><button type="button" class="small-action" data-recurring-delete="${escapeHtml(task.id)}">Delete</button></article>`).join("") : `<small class="code-git-hint">No recurring tasks saved.</small>`}</div>
+        <small class="code-git-hint">Recurring tasks are created as GitHub Project Draft Issues when you manually run due tasks. They do not run in the background.</small>
+      </section>\n      <div class="code-github-project-tools"><input id="github-project-field-name" placeholder="New field name (e.g. Priority)"><select id="github-project-field-type"><option value="SINGLE_SELECT">Single select</option><option value="TEXT">Text</option><option value="DATE">Date</option><option value="NUMBER">Number</option></select><input id="github-project-field-options" placeholder="Options for select: Low, Medium, High, Critical"><button type="button" class="small-action" data-action="github-project-field-create">Create custom field</button></div>
       <div id="github-project-board">${renderGitHubProjectItems()}</div>
       <section class="code-github-activity"><div class="code-github-activity-heading"><strong>Project activity history</strong><input id="github-project-activity-filter" placeholder="Filter activity"><button type="button" class="small-action" data-action="github-project-activity-clear">Clear local history</button></div><div id="github-project-activity-list">${renderProjectActivity()}</div></section>
       <small class="code-git-hint">Projects are loaded on demand (up to 50 per owner and 100 items per project). Add date fields named Start date and Due date, and a Priority single-select field to unlock planning and overdue views. Organization access depends on your GitHub membership and token permissions.</small>
@@ -413,6 +475,80 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     await loadGitHubProjects();
     statusMessage = "Updated " + itemIds.length + " project item(s).";
   }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-workflow-save"]')?.addEventListener("click", () => {
+    const name = root.querySelector<HTMLInputElement>("#github-workflow-name")?.value.trim() ?? "";
+    const condition = root.querySelector<HTMLSelectElement>("#github-workflow-condition")?.value ?? "overdue";
+    const days = Math.max(0, Math.min(365, Number(root.querySelector<HTMLInputElement>("#github-workflow-days")?.value ?? 3)));
+    const matchPriority = root.querySelector<HTMLSelectElement>("#github-workflow-match-priority")?.value ?? "";
+    const priorityOptionId = root.querySelector<HTMLSelectElement>("#github-workflow-set-priority")?.value ?? "";
+    const statusOptionId = root.querySelector<HTMLSelectElement>("#github-workflow-set-status")?.value ?? "";
+    const assigneeLogin = root.querySelector<HTMLInputElement>("#github-workflow-assignee")?.value.trim().replace(/^@/, "") ?? "";
+    if (!name) { statusMessage = "Enter a name for this workflow rule."; render(); return; }
+    if (condition === "priority-is" && !matchPriority) { statusMessage = "Choose the priority that this rule should match."; render(); return; }
+    if (!priorityOptionId && !statusOptionId && !assigneeLogin) { statusMessage = "Choose at least one action: set priority, status, or assignee."; render(); return; }
+    if (assigneeLogin && !/^[A-Za-z0-9-]{1,39}$/.test(assigneeLogin)) { statusMessage = "Enter a valid GitHub username for assignment."; render(); return; }
+    if (projectWorkflowRules.length >= 50) { statusMessage = "A project can have up to 50 local workflow rules."; render(); return; }
+    projectWorkflowRules.push({ id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), name, enabled: true, condition: condition as ProjectWorkflowRule["condition"], days, matchPriority, priorityOptionId, statusOptionId, assigneeLogin });
+    statusMessage = persistProjectWorkflowRules() ? "Saved workflow rule." : "Could not save workflow rule in browser storage."; render();
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-rule-toggle]").forEach((button) => button.addEventListener("click", () => { const rule = projectWorkflowRules.find((entry) => entry.id === button.dataset.ruleToggle); if (!rule) return; rule.enabled = !rule.enabled; persistProjectWorkflowRules(); render(); }));
+  root.querySelectorAll<HTMLButtonElement>("[data-rule-delete]").forEach((button) => button.addEventListener("click", () => { projectWorkflowRules = projectWorkflowRules.filter((entry) => entry.id !== button.dataset.ruleDelete); persistProjectWorkflowRules(); render(); }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-workflow-run"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((entry) => entry.id === selectedProjectId); if (!project) throw new Error("Load and select a project first.");
+    const rules = projectWorkflowRules.filter((rule) => rule.enabled); if (!rules.length) throw new Error("Enable at least one workflow rule first.");
+    const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+    const priorityField = project.fields.nodes.find((field) => field.name.toLowerCase() === "priority");
+    const statusField = project.fields.nodes.find((field) => field.name.toLowerCase() === "status");
+    if (rules.some((rule) => rule.condition !== "priority-is") && !dueField) throw new Error("Date-based rules require a Due date, Target date, or Deadline field.");
+    if (rules.some((rule) => rule.condition === "priority-is") && !priorityField) throw new Error("Priority-match rules require a Priority field.");
+    if (rules.some((rule) => rule.priorityOptionId) && !priorityField) throw new Error("Rules that set priority require a Priority field.");
+    if (rules.some((rule) => rule.statusOptionId) && !statusField) throw new Error("Rules that set status require a Status field.");
+    const assigneeIds = new Map<string, string>();
+    for (const login of [...new Set(rules.map((rule) => rule.assigneeLogin).filter(Boolean))]) { const user = await githubGraphQL<{ user?: { id: string } | null }>("query($login:String!){user(login:$login){id}}", { login }); if (!user.user?.id) throw new Error("GitHub user not found: " + login); assigneeIds.set(login.toLowerCase(), user.user.id); }
+    const today = new Date(); today.setUTCHours(0,0,0,0); const todayText = today.toISOString().slice(0,10); let updates = 0;
+    for (const rule of rules) {
+      const limit = new Date(today); limit.setUTCDate(limit.getUTCDate() + rule.days); const limitText = limit.toISOString().slice(0,10);
+      const candidates = project.items.nodes.filter((item) => {
+        if (item.isArchived || !item.content?.title || (item.content.state ?? "OPEN") === "CLOSED") return false;
+        const priority = projectFieldValue(item, "Priority"); const due = dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "";
+        if (rule.condition === "priority-is") return priority.toLowerCase() === rule.matchPriority.toLowerCase();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return false;
+        return rule.condition === "overdue" ? due < todayText : due >= todayText && due <= limitText;
+      });
+      for (const item of candidates) {
+        let changed = false;
+        if (rule.priorityOptionId && priorityField) { const option = priorityField.options.find((entry) => entry.id === rule.priorityOptionId); if (option && projectFieldValue(item, priorityField.name) !== option.name) { await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: project.id, item: item.id, field: priorityField.id, option: option.id }); changed = true; } }
+        if (rule.statusOptionId && statusField) { const option = statusField.options.find((entry) => entry.id === rule.statusOptionId); if (option && projectFieldValue(item, statusField.name) !== option.name) { await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: project.id, item: item.id, field: statusField.id, option: option.id }); changed = true; } }
+        if (rule.assigneeLogin && item.content?.id && (item.content.__typename === "Issue" || item.content.__typename === "PullRequest")) { const assigneeId = assigneeIds.get(rule.assigneeLogin.toLowerCase()); if (assigneeId) { await githubGraphQL("mutation($item:ID!,$assignee:ID!){addAssigneesToAssignable(input:{assignableId:$item,assigneeIds:[$assignee]}){assignable{id}}}", { item: item.content.id, assignee: assigneeId }); changed = true; } }
+        if (changed) { updates++; recordProjectActivity(item.id, item.content?.title ?? "Project item", "Workflow rule: " + rule.name, "Applied configured status, priority, and/or assignee actions."); }
+      }
+    }
+    await loadGitHubProjects(); statusMessage = "Workflow rules completed. Updated " + updates + " task(s).";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-recurring-save"]')?.addEventListener("click", () => {
+    const title = root.querySelector<HTMLInputElement>("#github-recurring-title")?.value.trim() ?? ""; const body = root.querySelector<HTMLInputElement>("#github-recurring-body")?.value ?? "";
+    const cadence = root.querySelector<HTMLSelectElement>("#github-recurring-cadence")?.value ?? "weekly"; const nextDate = root.querySelector<HTMLInputElement>("#github-recurring-next-date")?.value ?? ""; const priorityOptionId = root.querySelector<HTMLSelectElement>("#github-recurring-priority")?.value ?? "";
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) { statusMessage = "Enter a recurring task title and valid next date."; render(); return; }
+    if (projectRecurringTasks.length >= 50) { statusMessage = "A project can have up to 50 recurring task templates."; render(); return; }
+    projectRecurringTasks.push({ id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), title, body, cadence: cadence as ProjectRecurringTask["cadence"], nextDate, priorityOptionId });
+    statusMessage = persistProjectRecurringTasks() ? "Saved recurring task template." : "Could not save recurring task in browser storage."; render();
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-recurring-delete]").forEach((button) => button.addEventListener("click", () => { projectRecurringTasks = projectRecurringTasks.filter((task) => task.id !== button.dataset.recurringDelete); persistProjectRecurringTasks(); render(); }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-recurring-run"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((entry) => entry.id === selectedProjectId); if (!project) throw new Error("Load and select a project first.");
+    const today = new Date().toISOString().slice(0,10); const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name)); let createdCount = 0;
+    for (const task of projectRecurringTasks) {
+      if (task.nextDate > today) continue;
+      const created = await githubGraphQL<{ addProjectV2DraftIssue?: { projectItem?: { id?: string } } }>("mutation($project:ID!,$title:String!,$body:String!){addProjectV2DraftIssue(input:{projectId:$project,title:$title,body:$body}){projectItem{id}}}", { project: project.id, title: task.title, body: task.body });
+      const itemId = created.addProjectV2DraftIssue?.projectItem?.id; if (!itemId) throw new Error("GitHub did not return the recurring Draft Issue ID.");
+      if (task.priorityOptionId) { const priorityField = project.fields.nodes.find((field) => field.name.toLowerCase() === "priority"); if (priorityField?.options.some((option) => option.id === task.priorityOptionId)) await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: project.id, item: itemId, field: priorityField.id, option: task.priorityOptionId }); }
+      if (dueField) await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$date:Date!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{date:$date}}){projectV2Item{id}}}", { project: project.id, item: itemId, field: dueField.id, date: task.nextDate });
+      recordProjectActivity(itemId, task.title, "Recurring task created", "Created Draft Issue; next occurrence scheduled for " + advanceRecurringDate(task.nextDate, task.cadence) + ".");
+      let next = advanceRecurringDate(task.nextDate, task.cadence); while (next <= today) next = advanceRecurringDate(next, task.cadence); task.nextDate = next; createdCount++;
+      persistProjectRecurringTasks();
+    }
+    await loadGitHubProjects(); statusMessage = "Created " + createdCount + " recurring Draft Issue(s).";
+  }));
   const automationButton = root.querySelector<HTMLButtonElement>('[data-action="github-overdue-automation"]');
   if (automationButton && !automationButton.dataset.bound) { automationButton.dataset.bound = "true"; automationButton.addEventListener("click", () => void withBusy(render, async () => {
     const project = githubProjects.find((entry) => entry.id === selectedProjectId);
@@ -526,7 +662,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
   }));
   root.querySelector<HTMLSelectElement>("#github-project-select")?.addEventListener("change", (event) => {
     selectedProjectId = (event.currentTarget as HTMLSelectElement).value;
-    loadProjectTaskTemplates(); loadProjectActivity();
+    loadProjectTaskTemplates(); loadProjectActivity(); loadProjectWorkflowData();
     selectedProjectItems.clear();
     projectSprintFilter = "all";
     const board = root.querySelector<HTMLDivElement>("#github-project-board");
@@ -539,8 +675,14 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const description = root.querySelector<HTMLInputElement>("#github-project-create-description")?.value.trim() ?? "";
     if (!title) throw new Error("Project title is required.");
     const ownerLogin = projectOwner.trim() || authenticatedUser!.login;
-    const ownerData = projectOwnerType === "organization" ? await githubGraphQL<{ organization?: { id: string } | null }>("query($login:String!){organization(login:$login){id}}", { login: ownerLogin }) : await githubGraphQL<{ user?: { id: string } | null }>("query($login:String!){user(login:$login){id}}", { login: ownerLogin });
-    const ownerId = "organization" in ownerData ? ownerData.organization?.id : ownerData.user?.id;
+    let ownerId: string | undefined;
+    if (projectOwnerType === "organization") {
+      const ownerData = await githubGraphQL<{ organization?: { id: string } | null }>("query($login:String!){organization(login:$login){id}}", { login: ownerLogin });
+      ownerId = ownerData.organization?.id;
+    } else {
+      const ownerData = await githubGraphQL<{ user?: { id: string } | null }>("query($login:String!){user(login:$login){id}}", { login: ownerLogin });
+      ownerId = ownerData.user?.id;
+    }
     if (!ownerId) throw new Error("GitHub could not find this project owner or you lack access.");
     const result = await githubGraphQL<{ createProjectV2?: { projectV2?: { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean } | null } | null }>("mutation($owner:ID!,$title:String!,$description:String!){createProjectV2(input:{ownerId:$owner,title:$title,shortDescription:$description}){projectV2{id number title shortDescription url closed}}}", { owner: ownerId, title, description });
     if (!result.createProjectV2?.projectV2) throw new Error("GitHub did not return the created project.");
