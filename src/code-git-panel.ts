@@ -15,7 +15,7 @@ export function renderCodeGitPanel(): string {
   return `<section class="code-git-panel">
     <div class="code-git-heading"><div><strong>Git · Version Control</strong><small>Local repositories · branches · commits</small></div><button class="small-action" data-action="git-refresh" ${state.busy ? "disabled" : ""}>Refresh</button></div>
     <div class="code-git-clone"><input id="git-repo-url" type="url" placeholder="https://github.com/owner/repository.git" value="${esc(state.url)}" aria-label="Git repository HTTPS URL"><button class="small-action" data-action="git-clone" ${state.busy ? "disabled" : ""}>Clone public repo</button></div>
-    <small class="code-git-hint">Public HTTPS repositories only. Private-repository authentication and push are not included in this stage.</small>
+    <small class="code-git-hint">Public HTTPS repositories only. Configure your trusted CORS proxy below before cloning or syncing.</small>
     <div class="code-git-controls"><label>Repository<select id="git-repo-select" ${state.busy ? "disabled" : ""}><option value="">Select repository</option>${state.repos.map((repo) => `<option value="${esc(repo.id)}" ${repo.id === state.selected ? "selected" : ""}>${esc(repo.id)}</option>`).join("")}</select></label>
     <label>Branch<select id="git-branch-select" ${!state.selected || state.busy ? "disabled" : ""}>${state.branches.map((name) => `<option value="${esc(name)}" ${name === state.current ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
     <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
@@ -90,7 +90,7 @@ async function clone(render: () => void): Promise<void> {
   try { owner = decodeURIComponent(parts[parts.length - 2] ?? ""); name = decodeURIComponent(parts[parts.length - 1] ?? ""); } catch { state.status = "Invalid URL encoding in repository path."; render(); return; }
   if (!/^[a-zA-Z0-9_.-]+$/.test(owner) || !/^[a-zA-Z0-9_.-]+$/.test(name)) { state.status = "Unsupported repository owner or name."; render(); return; }
   state.busy = true; state.status = "Cloning " + owner + "/" + name + "…"; render();
-  try { const repo = await cloneRepo(state.url.trim(), owner, name); state.selected = repo.id; state.url = ""; state.status = "Cloned " + repo.id + " locally."; }
+  try { const repo = await cloneRepo(state.url.trim(), owner, name, state.remoteProxy); state.selected = repo.id; state.url = ""; state.status = "Cloned " + repo.id + " locally."; }
   catch (error) { state.status = error instanceof Error ? error.message : "Git clone failed."; }
   finally { state.busy = false; await refresh(render); }
 }
