@@ -348,12 +348,12 @@ export async function getRemoteBranches(repoId: string, remote = "origin"): Prom
   return git.listBranches({ fs, dir, remote }).catch(() => [] as string[]);
 }
 
-export async function fetchRemote(repoId: string, corsProxy: string): Promise<{ branches: string[]; fetched: string[] }> {
+export async function fetchRemote(repoId: string, corsProxy: string): Promise<{ branches: string[] }> {
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   await git.fetch({ fs, http, dir, remote: "origin", prune: true, corsProxy: requireTrustedCorsProxy(corsProxy), ...authOptions() });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
-  return { branches, fetched: branches };
+  return { branches };
 }
 
 export async function pushRemote(repoId: string, corsProxy: string): Promise<{ branch: string; ok: boolean }> {
@@ -390,7 +390,7 @@ export async function pullRemote(
   await git.fetch({ fs, http, dir, remote: "origin", prune: true, corsProxy: proxy, onAuth: () => getGitHubAuth()! });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
   if (!branches.includes(branch)) throw new Error("The remote branch '" + branch + "' does not exist. Fetch and select a branch that exists remotely.");
-  const result = await git.pull({
+  await git.pull({
     fs, http, dir, remote: "origin", ref: branch, remoteRef: branch, singleBranch: true,
     corsProxy: proxy, fastForwardOnly: true,
     author: { name: author.name.trim(), email: author.email.trim() },
