@@ -38,3 +38,10 @@ Before publishing a release:
 3. Run the full test suite and all three native desktop build jobs.
 4. Test installers and permissions on physical Linux, Windows and macOS systems.
 5. Sign Windows/macOS installers and notarize macOS releases where applicable.
+
+
+## Automated source and dependency review
+
+The repository runs CodeQL security analysis for JavaScript/TypeScript and reviews dependency changes in pull requests. Dependabot checks npm, Cargo and GitHub Actions manifests weekly. Review all alerts and generated update pull requests before merging; automated scanners can miss vulnerabilities and may produce false positives.
+
+A successful CodeQL or Dependency Review workflow is not a certification that the application is secure. Report exploitable issues privately using GitHub's vulnerability reporting feature rather than opening a public issue.
