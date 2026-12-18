@@ -1522,7 +1522,7 @@ function syncNetworkSampling(): void {
   if (!shouldRun && networkSamplingTimer !== null) { window.clearInterval(networkSamplingTimer); networkSamplingTimer = null; }
   if (shouldRun && networkSamplingTimer === null) {
     networkSamplingTimer = window.setInterval(() => {
-      if (activeSection === "monitor" && document.visibilityState === "visible" && !securityLocked && !systemBusy && !networkProbeBusy) void runNetworkEndpointProbe(true);
+      if (activeSection === "monitor" && document.visibilityState === "visible" && !securityLocked && !systemBusy && !networkProbeBusy && !networkFleetBusy) void runNetworkFleetProbe(true);
     }, networkSamplingInterval * 1000);
   }
 }
@@ -1530,7 +1530,7 @@ function setNetworkSamplingEnabled(enabled: boolean): void {
   networkSamplingEnabled = enabled;
   try { window.localStorage.setItem("astral-network-live-sampling", String(enabled)); } catch { /* Session-only setting when storage is unavailable. */ }
   syncNetworkSampling();
-  if (enabled && activeSection === "monitor" && document.visibilityState === "visible") void runNetworkEndpointProbe(true);
+  if (enabled && activeSection === "monitor" && document.visibilityState === "visible") void runNetworkFleetProbe(true);
   else render();
 }
 
@@ -1768,11 +1768,11 @@ function renderMonitorPage(): string {
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
 }
-async function runNetworkFleetProbe(): Promise<void> {
-  if (networkFleetBusy || activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy) return;
+async function runNetworkFleetProbe(automatic = false): Promise<void> {
+  if (networkFleetBusy || networkProbeBusy || activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy) return;
   const targets = networkEndpoints.filter(item => item.enabled);
   if (!targets.length) { networkFleetMessage = "Enable at least one endpoint before checking."; render(); return; }
-  networkFleetBusy = true; networkFleetMessage = "Checking " + targets.length + " enabled endpoints sequentially…"; render();
+  networkFleetBusy = true; networkFleetMessage = (automatic ? "Scheduled check: " : "Manual check: ") + targets.length + " enabled endpoints sequentially…"; render();
   try {
     for (const endpoint of targets) {
       if (activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked) break;
@@ -1788,7 +1788,7 @@ async function runNetworkFleetProbe(): Promise<void> {
   finally { networkFleetBusy = false; render(); }
 }
 async function runNetworkEndpointProbe(automatic = false): Promise<void> {
-  if (networkProbeBusy || automatic && (activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy)) return;
+  if (networkProbeBusy || networkFleetBusy || automatic && (activeSection !== "monitor" || document.visibilityState !== "visible" || securityLocked || systemBusy)) return;
   networkProbeEndpoint = app?.querySelector<HTMLInputElement>("#network-probe-endpoint")?.value ?? networkProbeEndpoint;
   networkProbeBusy = true;
   networkProbeMessage = automatic ? "Running scheduled HTTP endpoint check…" : "Sending one HTTP HEAD request to the endpoint you entered…";
