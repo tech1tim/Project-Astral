@@ -1,6 +1,7 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
 import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus } from "./git-store";
+import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
@@ -23,10 +24,12 @@ export function renderCodeGitPanel(): string {
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
     <div class="code-git-history"><strong>Recent commits</strong>${state.log.length ? state.log.slice(0, 8).map((entry) => `<div class="code-git-commit-row"><code>${esc(entry.oid.slice(0, 8))}</code><span>${esc(entry.message.split("\n")[0] ?? "")}</span><small>${esc(entry.author.name)}</small></div>`).join("") : `<small class="code-git-hint">Commit history will appear here.</small>`}</div>
     <small class="code-git-hint" id="git-panel-status">${esc(state.status)}</small>
+    ${renderGitHubRemotePanel()}
   </section>`;
 }
 
 export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): void {
+  bindGitHubRemotePanelEvents(root, render);
   root.querySelector<HTMLInputElement>("#git-repo-url")?.addEventListener("input", (event) => { state.url = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLInputElement>("#git-commit-message")?.addEventListener("input", (event) => { state.message = (event.currentTarget as HTMLInputElement).value; });
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-diff"]').forEach((button) => button.addEventListener("click", () => void showDiff(button.dataset.path ?? "", render)));
