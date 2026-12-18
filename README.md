@@ -1006,3 +1006,15 @@ Create custom Project fields of type Single Select, Text, Date, or Number. Singl
 ### Permissions and limitations
 
 Personal projects require **Projects: read and write**. Organization projects additionally require organization membership and organization authorization for the token; GitHub enforces access. Adding repository Issues requires **Issues: read** for the selected repository. Custom fields and Draft Issues require Projects write access. Data is fetched on demand and kept in memory only. Lists are limited to the first 50 projects/fields and 100 items per project; cursor pagination, bulk editing, iteration fields, cross-project dependencies, and automatic background sync are not included. The priority filter expects the field to be named `Priority`; the overdue indicator expects a date field named `Due date`, `Target date`, or `Deadline`.
+
+
+## GitHub Projects bulk planning (Stage 66)
+
+The Projects v2 workspace supports explicit bulk updates for selected project items. Select cards in Kanban, Table, or Roadmap, then choose one or more available fields and apply the changes:
+
+- Set a Status value for all selected items when the project has a Status single-select field.
+- Set a Priority value when the project has a Priority single-select field.
+- Set a due date when the project has a date field named Due date, Target date, or Deadline.
+- Clear the current selection without changing GitHub data.
+
+Bulk updates run sequentially through GitHub GraphQL and refresh project data after completion. Each operation requires Projects write permission. A network or permission error can interrupt a batch after some items have been updated; completed GitHub changes are not automatically rolled back. Selection is held in application memory. Automatic rules, scheduled actions, and persistent sprint/iteration management are not included.
