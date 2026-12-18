@@ -211,6 +211,50 @@ function renderProjectIntelligence(): string {
   <section class="code-github-team-history"><strong>Local activity summary</strong><div><article><b>${weekCount}</b><small>Recorded actions · 7 days</small></article><article><b>${monthCount}</b><small>Recorded actions · 30 days</small></article></div><small class="code-git-hint">Counts only actions recorded by Astral in this browser; this is not a complete GitHub audit log or a measure of individual performance.</small></section>
   <small class="code-git-hint">Assignment suggestions use the lowest workload-to-capacity ratio among configured/observed team members. Only loaded active items are considered (up to 100). Risk recommendations are heuristic, not predictions; review before changing priority.</small></section>`;
 }
+function renderProjectControlCenter(): string {
+  if (!githubProjects.length) return "";
+  const portfolio = githubProjects.map((project) => {
+    const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
+    const blocked = active.filter((item) => (item.content?.blockedBy?.nodes?.length ?? 0) > 0).length;
+    const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+    const overdue = dueField ? active.filter((item) => { const due = projectFieldValue(item, dueField.name).slice(0,10); return /^\\d{4}-\\d{2}-\\d{2}$/.test(due) && due < new Date().toISOString().slice(0,10); }).length : 0;
+    return { project, active: active.length, blocked, overdue };
+  });
+  const portfolioHtml = portfolio.map(({project,active,blocked,overdue}) => `<button type="button" class="code-github-portfolio-card ${project.id === selectedProjectId ? "is-selected" : ""}" data-action="github-portfolio-select" data-project-id="${escapeHtml(project.id)}"><strong>${escapeHtml(project.title)}</strong><small>#${project.number} · ${active} active · ${blocked} blocked · ${overdue} overdue</small></button>`).join("");
+  const project = githubProjects.find((entry) => entry.id === selectedProjectId);
+  if (!project) return `<section class="code-github-control-center"><strong>Portfolio overview</strong><div class="code-github-portfolio-grid">${portfolioHtml}</div></section>`;
+  const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+  const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
+  const dueRows = active.map((item) => ({ item, due: dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))] })).filter((entry) => /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.due)).sort((a,b) => a.due.localeCompare(b.due));
+  const calendar = dueRows.length ? dueRows.slice(0,40).map(({item,due,assignees}) => `<article class="code-github-calendar-row"><time datetime="${escapeHtml(due)}">${escapeHtml(due)}</time><div><strong>${escapeHtml(item.content?.title ?? "Task")}</strong><small>${escapeHtml(assignees.map((name) => "@" + name).join(", ") || "Unassigned")} · ${escapeHtml(projectFieldValue(item,"Priority") || "No priority")}</small></div></article>`).join("") : `<small class="code-git-hint">No dated active tasks. Add a Due date, Target date or Deadline field to this project.</small>`;
+  const dependencyRows = active.flatMap((item) => (item.content?.blockedBy?.nodes ?? []).map((blocker) => ({ item, blocker })));
+  const dependencies = dependencyRows.length ? dependencyRows.slice(0,60).map(({item,blocker}) => `<article class="code-github-dependency-edge"><div><strong>${escapeHtml(blocker.title)}</strong><small>${escapeHtml(blocker.repository?.nameWithOwner ?? "Dependency")}${blocker.number ? " · #" + blocker.number : ""}</small></div><span>blocks</span><div><strong>${escapeHtml(item.content?.title ?? "Task")}</strong><small>${escapeHtml(item.content?.repository?.nameWithOwner ?? "Project item")}${item.content?.number ? " · #" + item.content.number : ""}</small></div>${blocker.url ? `<a href="${escapeHtml(blocker.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}</article>`).join("") : `<small class="code-git-hint">No blocker relationships are loaded for this project.</small>`;
+  return `<section class="code-github-control-center"><div class="code-github-control-heading"><div><strong>Project control center</strong><small>Portfolio, dependency map and team schedule · based on currently loaded projects</small></div><div class="code-github-control-actions"><button type="button" class="small-action" data-action="github-project-export-csv">Export CSV</button><button type="button" class="small-action" data-action="github-project-print-report">Print / Save PDF</button></div></div><div class="code-github-portfolio-grid">${portfolioHtml}</div><div class="code-github-control-grid"><section><strong>Dependency graph · blocked by</strong><div class="code-github-dependency-list">${dependencies}</div><small class="code-git-hint">Edges show “blocker → blocked task”. GitHub dependencies are read-only in this view.</small></section><section><strong>Team calendar · upcoming deadlines</strong><div class="code-github-calendar-list">${calendar}</div><small class="code-git-hint">Sorted by due date; only active tasks with a recognized date field are shown.</small></section></div></section>`;
+}
+function exportProjectControlCsv(): void {
+  const rows: string[][] = [["Project","Item","Type","State","Status","Priority","Due date","Assignees","Blocked by","URL"]];
+  for (const project of githubProjects) {
+    const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+    for (const item of project.items.nodes.filter((entry) => !entry.isArchived && entry.content?.title)) {
+      const assignees = [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))];
+      rows.push([project.title,item.content?.title ?? "",item.content?.__typename ?? "DraftIssue",item.content?.state ?? "DRAFT",projectFieldValue(item,"Status"),projectFieldValue(item,"Priority"),dueField ? projectFieldValue(item,dueField.name) : "",[...new Set(assignees)].join(", "),(item.content?.blockedBy?.nodes ?? []).map((blocker) => blocker.title).join("; "),item.content?.url ?? ""]);
+    }
+  }
+  const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF",csv], { type: "text/csv;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "astral-project-portfolio.csv"; link.click(); URL.revokeObjectURL(url);
+  statusMessage = "Exported " + (rows.length - 1) + " project item(s) to CSV.";
+}
+function printProjectControlReport(): void {
+  const rows = githubProjects.flatMap((project) => {
+    const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+    return project.items.nodes.filter((item) => !item.isArchived && item.content?.title).map((item) => ({ project: project.title, title: item.content?.title ?? "", state: item.content?.state ?? "DRAFT", status: projectFieldValue(item,"Status"), priority: projectFieldValue(item,"Priority"), due: dueField ? projectFieldValue(item,dueField.name) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item,field.name).split(",").map((name) => name.trim()).filter(Boolean))].join(", "), blockers: (item.content?.blockedBy?.nodes ?? []).map((blocker) => blocker.title).join("; ") }));
+  });
+  const popup = window.open("", "_blank");
+  if (!popup) { statusMessage = "Popup blocked. Allow pop-ups to print or save the report as PDF."; return; }
+  const body = rows.map((row) => `<tr><td>${escapeHtml(row.project)}</td><td>${escapeHtml(row.title)}</td><td>${escapeHtml(row.state)}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.priority)}</td><td>${escapeHtml(row.due)}</td><td>${escapeHtml(row.assignees)}</td><td>${escapeHtml(row.blockers)}</td></tr>`).join("");
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Project Astral report</title><style>body{font:12px Arial,sans-serif;padding:24px;color:#202124}h1{font-size:22px}p{color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}@media print{body{padding:0}tr{break-inside:avoid}}</style></head><body><h1>Project Astral · Portfolio report</h1><p>Generated ${escapeHtml(new Date().toLocaleString())}. ${rows.length} loaded active/non-archived items across ${githubProjects.length} projects. Use the browser print dialog and choose “Save as PDF”.</p><table><thead><tr><th>Project</th><th>Task</th><th>State</th><th>Status</th><th>Priority</th><th>Due</th><th>Assignees</th><th>Blocked by</th></tr></thead><tbody>${body}</tbody></table><script>window.addEventListener("load",()=>window.print())</script></body></html>`);
+  popup.document.close(); statusMessage = "Opened printable portfolio report; choose Save as PDF in the print dialog.";
+}
 function exportProjectIntelligenceReport(): void {
   const project = githubProjects.find((entry) => entry.id === selectedProjectId); if (!project) return;
   const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
@@ -369,6 +413,7 @@ export function renderGitHubRemotePanel(): string {
       </section>\n      <div class="code-github-project-tools"><input id="github-project-field-name" placeholder="New field name (e.g. Priority)"><select id="github-project-field-type"><option value="SINGLE_SELECT">Single select</option><option value="TEXT">Text</option><option value="DATE">Date</option><option value="NUMBER">Number</option></select><input id="github-project-field-options" placeholder="Options for select: Low, Medium, High, Critical"><button type="button" class="small-action" data-action="github-project-field-create">Create custom field</button></div>
       <div id="github-project-board">${renderGitHubProjectItems()}</div>
       ${renderProjectIntelligence()}
+      ${renderProjectControlCenter()}
       <section class="code-github-activity"><div class="code-github-activity-heading"><strong>Project activity history</strong><input id="github-project-activity-filter" placeholder="Filter activity"><button type="button" class="small-action" data-action="github-project-activity-clear">Clear local history</button></div><div id="github-project-activity-list">${renderProjectActivity()}</div></section>
       <small class="code-git-hint">Projects are loaded on demand (up to 50 per owner and 100 items per project). Add date fields named Start date and Due date, and a Priority single-select field to unlock planning and overdue views. Organization access depends on your GitHub membership and token permissions.</small>
     </div>
@@ -380,6 +425,12 @@ export function renderGitHubRemotePanel(): string {
 }
 
 function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-portfolio-select"]').forEach((button) => button.addEventListener("click", () => {
+    const id = button.dataset.projectId ?? ""; if (!githubProjects.some((project) => project.id === id)) return;
+    selectedProjectId = id; loadProjectTaskTemplates(); loadProjectActivity(); loadProjectTeamSettings(); render();
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-export-csv"]')?.addEventListener("click", () => exportProjectControlCsv());
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-print-report"]')?.addEventListener("click", () => printProjectControlReport());
   root.querySelector<HTMLButtonElement>('[data-action="github-project-intelligence-export"]')?.addEventListener("click", () => exportProjectIntelligenceReport());
   root.querySelector<HTMLButtonElement>('[data-action="github-team-save"]')?.addEventListener("click", () => {
     const rawMembers = root.querySelector<HTMLInputElement>("#github-team-members")?.value ?? "";
