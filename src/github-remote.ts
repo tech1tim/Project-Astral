@@ -96,6 +96,15 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
 }
 
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLButtonElement>('[data-action="github-repositories"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const repos = await listAccessibleGitHubRepositories();
+    statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-actions"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const runs = await listRecentGitHubActionsRuns(repoPath());
+    statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
+  }));
+
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
