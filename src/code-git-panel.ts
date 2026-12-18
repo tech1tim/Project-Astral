@@ -1,14 +1,14 @@
 // Astral Code Git panel. Repository data and commit operations remain local.
-import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff } from "./git-store";
+import { cloneRepo, listClonedRepos, getBranches, getCommitLog, getWorkingTreeStatus, getCurrentBranch, checkoutBranch, commitChanges, getFileDiff, fetchRemote, pullRemote, pushRemote, getRemoteBranches } from "./git-store";
 import type { ClonedRepo, CommitLogEntry, GitFileStatus } from "./git-store";
 import { renderGitHubRemotePanel, bindGitHubRemotePanelEvents } from "./github-remote";
 
 interface GitPanelState {
   repos: ClonedRepo[]; selected: string; branches: string[]; current: string;
-  changes: GitFileStatus[]; log: CommitLogEntry[]; url: string; message: string;
+  changes: GitFileStatus[]; log: CommitLogEntry[]; remoteBranches: string[]; url: string; message: string;
   busy: boolean; status: string; diffPath: string; diffText: string;
 }
-const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
+const state: GitPanelState = { repos: [], selected: "", branches: [], current: "", changes: [], log: [], remoteBranches: [], url: "", message: "", busy: false, status: "Git data is stored locally in this browser profile.", diffPath: "", diffText: "" };
 const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] ?? c));
 
 export function renderCodeGitPanel(): string {
@@ -19,6 +19,15 @@ export function renderCodeGitPanel(): string {
     <div class="code-git-controls"><label>Repository<select id="git-repo-select" ${state.busy ? "disabled" : ""}><option value="">Select repository</option>${state.repos.map((repo) => `<option value="${esc(repo.id)}" ${repo.id === state.selected ? "selected" : ""}>${esc(repo.id)}</option>`).join("")}</select></label>
     <label>Branch<select id="git-branch-select" ${!state.selected || state.busy ? "disabled" : ""}>${state.branches.map((name) => `<option value="${esc(name)}" ${name === state.current ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
     <button class="small-action" data-action="git-checkout" ${!state.selected || state.busy || !state.branches.length ? "disabled" : ""}>Switch branch</button></div>
+    <div class="code-git-sync">
+      <div class="code-git-heading"><div><strong>Remote synchronization</strong><small>Fetch · Pull · Push</small></div><span class="code-git-hint">${state.remoteBranches.length} remote branch(es)</span></div>
+      <div class="code-git-sync-actions">
+        <button class="small-action" data-action="git-fetch" ${!state.selected || state.busy ? "disabled" : ""}>Fetch remote</button>
+        <button class="small-action" data-action="git-pull" ${!state.selected || state.busy ? "disabled" : ""}>Pull current branch</button>
+        <button class="small-action" data-action="git-push" ${!state.selected || state.busy ? "disabled" : ""}>Push current branch</button>
+      </div>
+      <small class="code-git-hint">${state.remoteBranches.length ? state.remoteBranches.map(esc).join(" · ") : "Fetch to discover remote branches. Connect GitHub above before authenticated operations."}</small>
+    </div>
     <div class="code-git-changes"><strong>Working tree changes (${state.changes.length})</strong>${state.changes.length ? state.changes.map((item) => `<button type="button" class="code-git-file" data-action="git-diff" data-path="${esc(item.path)}"><span>${esc(item.path)}</span><small class="git-state-${item.state}">${item.state}</small></button>`).join("") : `<small class="code-git-hint">No uncommitted changes, or no repository selected.</small>`}</div>
     ${state.diffPath ? `<div class="code-git-diff"><strong>Diff · ${esc(state.diffPath)}</strong><pre>${esc(state.diffText)}</pre></div>` : ""}
     <div class="code-git-commit"><input id="git-author-name" placeholder="Commit author name" autocomplete="name"><input id="git-author-email" type="email" placeholder="Commit author email" autocomplete="email"><input id="git-commit-message" placeholder="Commit message" value="${esc(state.message)}"><button class="primary-button" data-action="git-commit" ${!state.selected || state.busy || !state.changes.length ? "disabled" : ""}>Commit changes</button></div>
@@ -38,6 +47,9 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLButtonElement>('[data-action="git-clone"]')?.addEventListener("click", () => void clone(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-checkout"]')?.addEventListener("click", () => void checkout(root, render));
   root.querySelector<HTMLButtonElement>('[data-action="git-commit"]')?.addEventListener("click", () => void commit(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-fetch"]')?.addEventListener("click", () => void fetchAndRefresh(render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-pull"]')?.addEventListener("click", () => void pullAndRefresh(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-push"]')?.addEventListener("click", () => void pushAndRefresh(render));
   if (!initialized) { initialized = true; void refresh(render); }
 }
 
@@ -56,9 +68,9 @@ async function refresh(render: () => void): Promise<void> {
     if (!state.selected || !state.repos.some((repo) => repo.id === state.selected)) state.selected = state.repos[0]?.id ?? "";
     if (state.selected) {
       if (state.diffPath && !state.changes.some((item) => item.path === state.diffPath)) { state.diffPath = ""; state.diffText = ""; }
-      const [branches, current, changes, log] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30)]);
-      state.branches = branches; state.current = current; state.changes = changes; state.log = log;
-    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; }
+      const [branches, current, changes, log, remoteBranches] = await Promise.all([getBranches(state.selected), getCurrentBranch(state.selected), getWorkingTreeStatus(state.selected), getCommitLog(state.selected, 30), getRemoteBranches(state.selected)]);
+      state.branches = branches; state.current = current; state.changes = changes; state.log = log; state.remoteBranches = remoteBranches;
+    } else { state.branches = []; state.current = ""; state.changes = []; state.log = []; state.remoteBranches = []; }
   } catch (error) { state.status = error instanceof Error ? error.message : "Could not refresh Git data."; }
   render();
 }
@@ -95,5 +107,39 @@ async function commit(root: HTMLElement, render: () => void): Promise<void> {
   state.busy = true; render();
   try { const oid = await commitChanges(state.selected, state.message, { name, email }); state.message = ""; state.status = "Created commit " + oid.slice(0, 8) + "."; }
   catch (error) { state.status = error instanceof Error ? error.message : "Commit failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+
+async function fetchAndRefresh(render: () => void): Promise<void> {
+  if (!state.selected) return;
+  state.busy = true; state.status = "Fetching remote references…"; render();
+  try {
+    const result = await fetchRemote(state.selected);
+    state.remoteBranches = result.branches;
+    state.status = "Fetched origin. Found " + result.branches.length + " remote branch(es).";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Git fetch failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+async function pullAndRefresh(root: HTMLElement, render: () => void): Promise<void> {
+  if (!state.selected) return;
+  const name = root.querySelector<HTMLInputElement>("#git-author-name")?.value.trim() ?? "";
+  const email = root.querySelector<HTMLInputElement>("#git-author-email")?.value.trim() ?? "";
+  state.busy = true; state.status = "Pulling current branch…"; render();
+  try {
+    const result = await pullRemote(state.selected, { name, email });
+    state.status = "Pulled " + result.branch + " at " + result.oid.slice(0, 8) + ".";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Git pull failed."; }
+  finally { state.busy = false; await refresh(render); }
+}
+
+async function pushAndRefresh(render: () => void): Promise<void> {
+  if (!state.selected) return;
+  state.busy = true; state.status = "Pushing current branch…"; render();
+  try {
+    const result = await pushRemote(state.selected);
+    state.status = "Pushed " + result.branch + " to origin.";
+  } catch (error) { state.status = error instanceof Error ? error.message : "Git push failed."; }
   finally { state.busy = false; await refresh(render); }
 }
