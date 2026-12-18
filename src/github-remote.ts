@@ -55,6 +55,17 @@ let generatedReleaseNotes = "";
 let suggestedReleaseTag = "";
 let releaseCompareSummary = "";
 let releaseBaseTag = "";
+type GitHubActionsWorkflow = { id: number; name: string; path: string; state: string; html_url: string; updated_at?: string };
+type GitHubActionsRun = { id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; head_sha: string; event: string; created_at: string; updated_at: string; run_number: number; run_attempt: number; workflow_id: number };
+type GitHubActionsJob = { id: number; name: string; status: string; conclusion: string | null; html_url: string; started_at?: string | null; completed_at?: string | null; steps?: Array<{ name: string; status: string; conclusion: string | null; number: number }> };
+let githubActionsWorkflows: GitHubActionsWorkflow[] = [];
+let githubActionsRuns: GitHubActionsRun[] = [];
+let githubActionsJobs: GitHubActionsJob[] = [];
+let githubActionsSelectedRun = 0;
+let githubActionsSelectedWorkflow = "all";
+let githubActionsStatusFilter = "all";
+let githubActionsLogJob = 0;
+let githubActionsLogText = "";
 let projectCalendarMode: "day" | "month" | "week" | "list" = "month";
 let projectCalendarOffset = 0;
 
@@ -410,6 +421,7 @@ export function renderGitHubRemotePanel(): string {
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
     </div>
+    ${renderGitHubActionsCenter()}
     <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-planner"><label>Compare from published release<select id="github-release-base-tag"><option value="">Choose base release</option>${githubReleases.filter((release)=>!release.draft&&!release.prerelease).map((release)=>`<option value="${escapeHtml(release.tag_name)}" ${release.tag_name===releaseBaseTag?"selected":""}>${escapeHtml(release.name||release.tag_name)} (${escapeHtml(release.tag_name)})</option>`).join("")}</select></label><button type="button" class="small-action" data-action="github-release-generate-notes" ${busy || !authenticatedUser ? "disabled" : ""}>Generate changelog + suggest version</button><small class="code-git-hint">${escapeHtml(releaseCompareSummary || "Compares the selected release with the repository default branch using GitHub commit history.")}</small></div><div class="code-github-release-create"><input id="github-release-tag" value="${escapeHtml(suggestedReleaseTag)}" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="7" placeholder="Release notes">${escapeHtml(generatedReleaseNotes)}</textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
     <div class="code-github-actions">
       <div class="code-github-form">
@@ -984,8 +996,37 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-actions"]')?.addEventListener("click", () => void withBusy(render, async () => {
-    const runs = await listRecentGitHubActionsRuns(repoPath());
-    statusMessage = "Recent GitHub Actions: " + runs.slice(0, 8).map((run) => run.name + " — " + (run.conclusion || run.status)).join("; ");
+    await loadGitHubActionsCenter(repoPath());
+    statusMessage = "Loaded " + githubActionsWorkflows.length + " workflow(s) and " + githubActionsRuns.length + " recent Actions run(s).";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-actions-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    await loadGitHubActionsCenter(repoPath());
+    statusMessage = "Refreshed GitHub Actions workflows and run history.";
+  }));
+  root.querySelector<HTMLSelectElement>("#github-actions-workflow-filter")?.addEventListener("change", (event) => { githubActionsSelectedWorkflow = (event.currentTarget as HTMLSelectElement).value; render(); });
+  root.querySelector<HTMLSelectElement>("#github-actions-status-filter")?.addEventListener("change", (event) => { githubActionsStatusFilter = (event.currentTarget as HTMLSelectElement).value; render(); });
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-actions-run"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const runId = Number(button.dataset.runId);
+    if (!Number.isSafeInteger(runId) || runId < 1) throw new Error("Invalid workflow run ID.");
+    const result = await api<{ jobs: GitHubActionsJob[] }>("/repos/" + repoPath() + "/actions/runs/" + runId + "/jobs?per_page=100");
+    githubActionsSelectedRun = runId; githubActionsJobs = result.jobs ?? []; githubActionsLogJob = 0; githubActionsLogText = "";
+    statusMessage = "Loaded " + githubActionsJobs.length + " job(s) for workflow run #" + runId + ".";
+  })));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-actions-log"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const jobId = Number(button.dataset.jobId);
+    githubActionsLogText = await fetchGitHubActionsJobLogs(repoPath(), jobId); githubActionsLogJob = jobId;
+    statusMessage = "Loaded logs for job #" + jobId + ".";
+  })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-actions-log-clear"]')?.addEventListener("click", () => { githubActionsLogText = ""; githubActionsLogJob = 0; render(); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-actions-rerun-failed"]')?.addEventListener("click", () => {
+    const runId = Number(root.querySelector<HTMLButtonElement>('[data-action="github-actions-rerun-failed"]')?.dataset.runId);
+    if (!Number.isSafeInteger(runId) || runId < 1 || !window.confirm("Rerun all failed jobs in workflow run #" + runId + "?")) return;
+    void withBusy(render, async () => { await api("/repos/" + repoPath() + "/actions/runs/" + runId + "/rerun-failed-jobs", { method: "POST" }); await loadGitHubActionsCenter(repoPath()); statusMessage = "Requested rerun of failed jobs for workflow run #" + runId + "."; });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-actions-rerun-job"]').forEach((button) => button.addEventListener("click", () => {
+    const jobId = Number(button.dataset.jobId);
+    if (!Number.isSafeInteger(jobId) || jobId < 1 || !window.confirm("Rerun failed/cancelled job #" + jobId + "?")) return;
+    void withBusy(render, async () => { await api("/repos/" + repoPath() + "/actions/jobs/" + jobId + "/rerun", { method: "POST" }); statusMessage = "Requested rerun for job #" + jobId + "."; await loadGitHubActionsCenter(repoPath()); });
   }));
 
 
@@ -1256,6 +1297,34 @@ export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{
   return result.workflow_runs ?? [];
 }
 
+async function loadGitHubActionsCenter(slug: string): Promise<void> {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
+  const [workflowResult, runResult] = await Promise.all([
+    api<{ workflows: GitHubActionsWorkflow[] }>("/repos/" + slug + "/actions/workflows?per_page=100"),
+    api<{ workflow_runs: GitHubActionsRun[] }>("/repos/" + slug + "/actions/runs?per_page=30"),
+  ]);
+  githubActionsWorkflows = workflowResult.workflows ?? [];
+  githubActionsRuns = runResult.workflow_runs ?? [];
+  if (githubActionsSelectedWorkflow !== "all" && !githubActionsWorkflows.some((workflow) => String(workflow.id) === githubActionsSelectedWorkflow)) githubActionsSelectedWorkflow = "all";
+  if (!githubActionsRuns.some((run) => run.id === githubActionsSelectedRun)) { githubActionsSelectedRun = 0; githubActionsJobs = []; githubActionsLogJob = 0; githubActionsLogText = ""; }
+}
+function renderGitHubActionsCenter(): string {
+  const filtered = githubActionsRuns.filter((run) => (githubActionsSelectedWorkflow === "all" || String(run.workflow_id) === githubActionsSelectedWorkflow) && (githubActionsStatusFilter === "all" || (githubActionsStatusFilter === "completed" ? run.status === "completed" : githubActionsStatusFilter === "in_progress" ? run.status === "in_progress" || run.status === "queued" || run.status === "waiting" : run.conclusion === githubActionsStatusFilter)));
+  const selected = githubActionsRuns.find((run) => run.id === githubActionsSelectedRun);
+  const workflows = githubActionsWorkflows.length ? githubActionsWorkflows.map((workflow) => `<article class="code-actions-workflow"><div><strong>${escapeHtml(workflow.name)}</strong><small>${escapeHtml(workflow.path)} · ${escapeHtml(workflow.state)}</small></div><a href="${escapeHtml(workflow.html_url)}" target="_blank" rel="noopener noreferrer">Workflow file</a></article>`).join("") : `<small class="code-git-hint">No workflows loaded. Refresh Actions to load the repository workflows.</small>`;
+  const runs = filtered.length ? filtered.map((run) => `<article class="code-actions-run ${run.id === githubActionsSelectedRun ? "selected" : ""}"><button type="button" class="code-actions-run-select" data-action="github-actions-run" data-run-id="${run.id}"><strong>${escapeHtml(run.name)} #${run.run_number}</strong><small>${escapeHtml(run.head_branch)} · ${escapeHtml(run.event)} · ${escapeHtml(new Date(run.created_at).toLocaleString())}</small><span class="code-actions-status" data-status="${escapeHtml(run.conclusion || run.status)}">${escapeHtml(run.conclusion || run.status)}</span></button><a href="${escapeHtml(run.html_url)}" target="_blank" rel="noopener noreferrer">Open run</a></article>`).join("") : `<small class="code-git-hint">No runs match the selected filters.</small>`;
+  const jobs = githubActionsJobs.length ? githubActionsJobs.map((job) => `<article class="code-actions-job"><div><strong>${escapeHtml(job.name)}</strong><small>${escapeHtml(job.conclusion || job.status)}${job.steps?.length ? " · " + job.steps.filter((step) => step.conclusion === "success").length + "/" + job.steps.length + " steps passed" : ""}</small></div><button type="button" class="small-action" data-action="github-actions-log" data-job-id="${job.id}">View logs</button>${(job.conclusion === "failure" || job.conclusion === "cancelled") ? `<button type="button" class="small-action" data-action="github-actions-rerun-job" data-job-id="${job.id}">Rerun job</button>` : ""}<a href="${escapeHtml(job.html_url)}" target="_blank" rel="noopener noreferrer">GitHub</a></article>`).join("") : `<small class="code-git-hint">Select a workflow run to inspect its jobs and steps.</small>`;
+  const failedButton = selected?.status === "completed" && selected.conclusion === "failure" ? `<button type="button" class="small-action" data-action="github-actions-rerun-failed" data-run-id="${selected.id}">Rerun failed jobs</button>` : "";
+  const logs = githubActionsLogText ? `<section class="code-actions-log"><div><strong>Job log · #${githubActionsLogJob}</strong><button type="button" class="small-action" data-action="github-actions-log-clear">Close log</button></div><pre>${escapeHtml(githubActionsLogText)}</pre></section>` : "";
+  return `<section class="code-github-form code-github-actions-center"><div class="code-github-release-heading"><strong>GitHub Actions · CI/CD Control Center</strong><button type="button" class="small-action" data-action="github-actions-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh workflows & history</button></div><p class="code-git-hint">Inspect workflow runs, job results and logs. Reruns are explicit and require Actions write permission.</p><div class="code-actions-workflows">${workflows}</div><div class="code-actions-toolbar"><label>Workflow<select id="github-actions-workflow-filter"><option value="all">All workflows</option>${githubActionsWorkflows.map((workflow) => `<option value="${workflow.id}" ${githubActionsSelectedWorkflow === String(workflow.id) ? "selected" : ""}>${escapeHtml(workflow.name)}</option>`).join("")}</select></label><label>Status<select id="github-actions-status-filter"><option value="all" ${githubActionsStatusFilter === "all" ? "selected" : ""}>All statuses</option><option value="in_progress" ${githubActionsStatusFilter === "in_progress" ? "selected" : ""}>Queued / running</option><option value="success" ${githubActionsStatusFilter === "success" ? "selected" : ""}>Success</option><option value="failure" ${githubActionsStatusFilter === "failure" ? "selected" : ""}>Failure</option><option value="cancelled" ${githubActionsStatusFilter === "cancelled" ? "selected" : ""}>Cancelled</option><option value="completed" ${githubActionsStatusFilter === "completed" ? "selected" : ""}>Completed</option></select></label></div><div class="code-actions-history"><strong>Recent runs (${filtered.length})</strong>${runs}</div><div class="code-actions-job-list"><div><strong>${selected ? "Jobs · " + escapeHtml(selected.name) + " #" + selected.run_number : "Run details"}</strong>${failedButton}</div>${jobs}</div>${logs}</section>`;
+}
+async function fetchGitHubActionsJobLogs(slug: string, jobId: number): Promise<string> {
+  if (!Number.isSafeInteger(jobId) || jobId < 1) throw new Error("Invalid GitHub Actions job ID.");
+  const response = await fetch("https://api.github.com/repos/" + slug + "/actions/jobs/" + jobId + "/logs", { headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "X-GitHub-Api-Version": "2022-11-28" } });
+  if (!response.ok) { const message = await response.text().catch(() => ""); throw new Error(message || "GitHub could not return this job log. Open the job on GitHub instead."); }
+  const content = await response.text();
+  return content.length > 120000 ? content.slice(0, 120000) + "\n\n[Log truncated at 120,000 characters. Open the job on GitHub for the complete log.]" : content;
+}
 /** Fetch top-level conversation comments for a pull request. */
 export async function fetchPullRequestConversation(slug: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
