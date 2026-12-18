@@ -1001,8 +1001,8 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-actions"]')?.addEventListener("click", () => void withBusy(render, async () => {
-    await loadGitHubActionsCenter(repoPath());
-    statusMessage = "Loaded " + githubActionsWorkflows.length + " workflow(s) and " + githubActionsRuns.length + " recent Actions run(s).";
+    await Promise.all([loadGitHubActionsCenter(repoPath()), loadGitHubDeployments(repoPath())]);
+    statusMessage = "Loaded " + githubActionsWorkflows.length + " workflow(s), " + githubActionsRuns.length + " recent Actions run(s), and " + githubDeployments.length + " deployment(s).";
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-actions-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
     await Promise.all([loadGitHubActionsCenter(repoPath()), loadGitHubDeployments(repoPath())]);
