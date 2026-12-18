@@ -6,7 +6,7 @@ export type RecoveryStepStatus = "pending" | "awaiting-approval" | "approved" | 
 export type RecoveryWorkflowStatus = "open" | "in-progress" | "completed" | "cancelled";
 export type DependencyReadiness = "ready" | "failed" | "unknown" | "not-required";
 export interface RecoveryWorkflowTemplate { id: RecoveryTemplateId; label: string; description: string; preflight: string; verification: string; }
-export interface RecoveryWorkflowStep { id: string; title: string; instructions: string; category: "verify" | "contain" | "recover" | "communicate"; risk: "low" | "medium" | "high"; approvalRequired: boolean; status: RecoveryStepStatus; dependencyReadiness: DependencyReadiness; dependencyNames: string[]; dependencyMessage: string; }
+export interface RecoveryWorkflowStep { id: string; title: string; instructions: string; category: "verify" | "contain" | "recover" | "communicate"; risk: "low" | "medium" | "high"; approvalRequired: boolean; status: RecoveryStepStatus; dependencyReadiness: DependencyReadiness; dependencyEndpointIds: string[]; dependencyNames: string[]; dependencyMessage: string; }
 export interface RecoveryWorkflowEvent { at: number; action: string; stepId: string | null; message: string; }
 export interface RecoveryWorkflow { id: string; createdAt: number; updatedAt: number; templateId: RecoveryTemplateId; templateLabel: string; sourcePlanId: string; title: string; status: RecoveryWorkflowStatus; steps: RecoveryWorkflowStep[]; events: RecoveryWorkflowEvent[]; }
 export const RECOVERY_WORKFLOW_HISTORY_LIMIT = 50;
@@ -23,10 +23,10 @@ const TEMPLATE_IDS = new Set<RecoveryTemplateId>(RECOVERY_WORKFLOW_TEMPLATES.map
 const STEP_STATUSES = new Set<RecoveryStepStatus>(["pending","awaiting-approval","approved","in-progress","verified","blocked","cancelled"]);
 const WORKFLOW_STATUSES = new Set<RecoveryWorkflowStatus>(["open","in-progress","completed","cancelled"]);
 function safeText(value:unknown,max=1000):value is string{return typeof value==="string"&&value.length<=max;}
-function dependencySnapshot(endpointIds:string[],endpoints:NetworkEndpoint[],histories:NetworkEndpointHistories,now:number):{readiness:DependencyReadiness;names:string[];message:string}{
+function dependencySnapshot(endpointIds:string[],endpoints:NetworkEndpoint[],histories:NetworkEndpointHistories,now:number,explicitIds?:string[]):{readiness:DependencyReadiness;ids:string[];names:string[];message:string}{
  const enabled=new Map(endpoints.filter(item=>item.enabled).map(item=>[item.id,item]));
- const dependencies=[...new Set(endpointIds.flatMap(id=>enabled.get(id)?.dependsOn??[]))];
- if(!dependencies.length)return {readiness:"not-required",names:[],message:"No configured upstream dependencies."};
+ const dependencies=[...new Set(explicitIds??endpointIds.flatMap(id=>endpoints.find(item=>item.id===id)?.dependsOn??[]))];
+ if(!dependencies.length)return {readiness:"not-required",ids:[],names:[],message:"No configured upstream dependencies."};
  const names:string[]=[];let failed=false;let unknown=false;
  for(const id of dependencies){const endpoint=enabled.get(id);if(!endpoint){unknown=true;names.push(id);continue;}names.push(endpoint.name);
   const history=histories[id]??[];const latest=history[history.length-1];
@@ -34,9 +34,9 @@ function dependencySnapshot(endpointIds:string[],endpoints:NetworkEndpoint[],his
   if(latest.status==="unreachable"||latest.status==="service-error")failed=true;
   else if(latest.status!=="reachable"&&latest.status!=="slow")unknown=true;
  }
- if(failed)return {readiness:"failed",names,message:"One or more upstream dependencies have a recent failed check. Do not begin containment or recovery."};
- if(unknown)return {readiness:"unknown",names,message:"Upstream dependency status is missing, stale or inconclusive. Run a fresh authorised check before recovery."};
- return {readiness:"ready",names,message:"All configured upstream dependencies have recent reachable/slow observations."};
+ if(failed)return {readiness:"failed",ids:dependencies,names,message:"One or more upstream dependencies have a recent failed check. Do not begin containment or recovery."};
+ if(unknown)return {readiness:"unknown",ids:dependencies,names,message:"Upstream dependency status is missing, stale or inconclusive. Run a fresh authorised check before recovery."};
+ return {readiness:"ready",ids:dependencies,names,message:"All configured upstream dependencies have recent reachable/slow observations."};
 }
 function workflowStatus(steps:RecoveryWorkflowStep[]):RecoveryWorkflowStatus{
  if(steps.length&&steps.every(step=>step.status==="verified"))return "completed";
@@ -49,7 +49,7 @@ function event(workflow:RecoveryWorkflow,action:string,stepId:string|null,messag
 function updateStep(workflows:RecoveryWorkflow[],workflowId:string,stepId:string,mutate:(step:RecoveryWorkflowStep)=>RecoveryWorkflowStep,action:string,message:string,now:number):RecoveryWorkflow[]{
  if(!Number.isFinite(now)||now<0)return workflows;
  return workflows.map(workflow=>{if(workflow.id!==workflowId||workflow.status==="cancelled"||workflow.status==="completed")return workflow;
-  let changed=false;const steps=workflow.steps.map(step=>{if(step.id!==stepId)return step;changed=true;return mutate(step);});
+  let changed=false;const steps=workflow.steps.map(step=>{if(step.id!==stepId)return step;const updated=mutate(step);if(updated!==step)changed=true;return updated;});
   if(!changed)return workflow;
   const next={...workflow,steps,status:workflowStatus(steps)};
   return event(next,action,stepId,message,now);
@@ -57,7 +57,7 @@ function updateStep(workflows:RecoveryWorkflow[],workflowId:string,stepId:string
 }
 function validStep(value:unknown):value is RecoveryWorkflowStep{
  if(!value||typeof value!=="object")return false;const item=value as Record<string,unknown>;
- return safeText(item.id,140)&&safeText(item.title,180)&&safeText(item.instructions,1200)&&["verify","contain","recover","communicate"].includes(String(item.category))&&["low","medium","high"].includes(String(item.risk))&&typeof item.approvalRequired==="boolean"&&typeof item.status==="string"&&STEP_STATUSES.has(item.status as RecoveryStepStatus)&&["ready","failed","unknown","not-required"].includes(String(item.dependencyReadiness))&&Array.isArray(item.dependencyNames)&&item.dependencyNames.length<=8&&item.dependencyNames.every(name=>safeText(name,180))&&safeText(item.dependencyMessage,300);
+ return safeText(item.id,140)&&safeText(item.title,180)&&safeText(item.instructions,1200)&&["verify","contain","recover","communicate"].includes(String(item.category))&&["low","medium","high"].includes(String(item.risk))&&typeof item.approvalRequired==="boolean"&&typeof item.status==="string"&&STEP_STATUSES.has(item.status as RecoveryStepStatus)&&["ready","failed","unknown","not-required"].includes(String(item.dependencyReadiness))&&Array.isArray(item.dependencyEndpointIds)&&item.dependencyEndpointIds.length<=8&&item.dependencyEndpointIds.every(id=>safeText(id,40))&&Array.isArray(item.dependencyNames)&&item.dependencyNames.length<=8&&item.dependencyNames.every(name=>safeText(name,180))&&safeText(item.dependencyMessage,300);
 }
 function validWorkflow(value:unknown):value is RecoveryWorkflow{
  if(!value||typeof value!=="object")return false;const item=value as Record<string,unknown>;
@@ -72,7 +72,7 @@ export function createRecoveryWorkflow(plan:IncidentResponsePlan,templateId:Reco
   const needsDependencyGate=step.category==="contain"||step.category==="recover";
   const readiness=needsDependencyGate?snapshot:{readiness:"not-required" as DependencyReadiness,names:[],message:"This step does not require an upstream dependency gate."};
   const blocked=needsDependencyGate&&(readiness.readiness==="failed"||readiness.readiness==="unknown");
-  return {id:"recovery-step:"+index+":"+step.id,title:step.title,instructions:index===0?template.preflight+" "+step.instructions:step.category==="verify"&&step.id==="verify-recovery"?template.verification+" "+step.instructions:step.instructions,category:step.category,risk:step.risk,approvalRequired:step.approvalRequired,status:blocked?"blocked":"pending",dependencyReadiness:readiness.readiness,dependencyNames:readiness.names,dependencyMessage:readiness.message};
+  return {id:"recovery-step:"+index+":"+step.id,title:step.title,instructions:index===0?template.preflight+" "+step.instructions:step.category==="verify"&&step.id==="verify-recovery"?template.verification+" "+step.instructions:step.instructions,category:step.category,risk:step.risk,approvalRequired:step.approvalRequired,status:blocked?"blocked":"pending",dependencyReadiness:readiness.readiness,dependencyEndpointIds:needsDependencyGate?[...new Set(plan.affectedEndpointIds.flatMap(id=>endpoints.find(endpoint=>endpoint.id===id)?.dependsOn??[]))]:[],dependencyNames:readiness.names,dependencyMessage:readiness.message};
  });
  const workflow:RecoveryWorkflow={id:"recovery:"+now.toString(36)+":"+plan.id.slice(-40),createdAt:now,updatedAt:now,templateId,templateLabel:template.label,sourcePlanId:plan.id,title:template.label+": "+plan.headline,status:steps.some(step=>step.status==="blocked")?"open":"open",steps,events:[]};
  return event(workflow,"created",null,"Workflow created from response plan "+plan.id+". No operational action was executed.",now);
@@ -80,7 +80,7 @@ export function createRecoveryWorkflow(plan:IncidentResponsePlan,templateId:Reco
 export function refreshRecoveryWorkflowDependencies(workflows:RecoveryWorkflow[],workflowId:string,endpoints:NetworkEndpoint[],histories:NetworkEndpointHistories,now=Date.now()):RecoveryWorkflow[]{
  if(!Number.isFinite(now)||now<0)return workflows;
  return workflows.map(workflow=>{if(workflow.id!==workflowId||workflow.status==="cancelled"||workflow.status==="completed")return workflow;let changed=false;
-  const steps=workflow.steps.map(step=>{if(step.category!=="contain"&&step.category!=="recover")return step;const snapshot=dependencySnapshot(workflow.steps.length?endpoints.filter(endpoint=>endpoint.enabled).filter(endpoint=>step.dependencyNames.includes(endpoint.name)).map(endpoint=>endpoint.id):[],endpoints,histories,now);const readiness=snapshot.readiness;const blocked=readiness==="failed"||readiness==="unknown";const status=blocked?"blocked":step.status==="blocked"?"pending":step.status; if(readiness!==step.dependencyReadiness||status!==step.status){changed=true;return {...step,dependencyReadiness:readiness,dependencyNames:snapshot.names,dependencyMessage:snapshot.message,status};}return step;});
+  const steps=workflow.steps.map(step=>{if(step.category!=="contain"&&step.category!=="recover")return step;const snapshot=dependencySnapshot([],endpoints,histories,now,step.dependencyEndpointIds);const readiness=snapshot.readiness;const blocked=readiness==="failed"||readiness==="unknown";const status=blocked?"blocked":step.status==="blocked"?"pending":step.status; if(readiness!==step.dependencyReadiness||status!==step.status){changed=true;return {...step,dependencyReadiness:readiness,dependencyEndpointIds:snapshot.ids,dependencyNames:snapshot.names,dependencyMessage:snapshot.message,status};}return step;});
   if(!changed)return workflow;const next={...workflow,steps,status:workflowStatus(steps)};return event(next,"dependency-check",null,"Upstream dependency readiness was refreshed.",now);
  });
 }
