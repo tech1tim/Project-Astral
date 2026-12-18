@@ -49,6 +49,10 @@ type GitHubReviewThread = { id: string; isResolved: boolean; path: string; line?
 let notifications: GitHubNotification[] = [];
 let reviewThreads: GitHubReviewThread[] = [];
 let unreadNotificationsOnly = true;
+type GitHubRelease = { id: number; tag_name: string; name: string | null; draft: boolean; prerelease: boolean; published_at: string | null; html_url: string; body?: string | null };
+let githubReleases: GitHubRelease[] = [];
+let projectCalendarMode: "month" | "week" | "list" = "month";
+let projectCalendarOffset = 0;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -226,11 +230,48 @@ function renderProjectControlCenter(): string {
   const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
   const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
   const dueRows = active.map((item) => ({ item, due: dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "", assignees: [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))] })).filter((entry) => /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.due)).sort((a,b) => a.due.localeCompare(b.due));
-  const calendar = dueRows.length ? dueRows.slice(0,40).map(({item,due,assignees}) => `<article class="code-github-calendar-row"><time datetime="${escapeHtml(due)}">${escapeHtml(due)}</time><div><strong>${escapeHtml(item.content?.title ?? "Task")}</strong><small>${escapeHtml(assignees.map((name) => "@" + name).join(", ") || "Unassigned")} · ${escapeHtml(projectFieldValue(item,"Priority") || "No priority")}</small></div></article>`).join("") : `<small class="code-git-hint">No dated active tasks. Add a Due date, Target date or Deadline field to this project.</small>`;
+  const calendar = renderProjectCalendar(dueRows);
+  const gantt = renderProjectGantt(project, active);
   const dependencyRows = active.flatMap((item) => (item.content?.blockedBy?.nodes ?? []).map((blocker) => ({ item, blocker })));
   const dependencies = dependencyRows.length ? dependencyRows.slice(0,60).map(({item,blocker}) => `<article class="code-github-dependency-edge"><div><strong>${escapeHtml(blocker.title)}</strong><small>${escapeHtml(blocker.repository?.nameWithOwner ?? "Dependency")}${blocker.number ? " · #" + blocker.number : ""}</small></div><span>blocks</span><div><strong>${escapeHtml(item.content?.title ?? "Task")}</strong><small>${escapeHtml(item.content?.repository?.nameWithOwner ?? "Project item")}${item.content?.number ? " · #" + item.content.number : ""}</small></div>${blocker.url ? `<a href="${escapeHtml(blocker.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}</article>`).join("") : `<small class="code-git-hint">No blocker relationships are loaded for this project.</small>`;
-  return `<section class="code-github-control-center"><div class="code-github-control-heading"><div><strong>Project control center</strong><small>Portfolio, dependency map and team schedule · based on currently loaded projects</small></div><div class="code-github-control-actions"><button type="button" class="small-action" data-action="github-project-export-csv">Export CSV</button><button type="button" class="small-action" data-action="github-project-print-report">Print / Save PDF</button></div></div><div class="code-github-portfolio-grid">${portfolioHtml}</div><div class="code-github-control-grid"><section><strong>Dependency graph · blocked by</strong><div class="code-github-dependency-list">${dependencies}</div><small class="code-git-hint">Edges show “blocker → blocked task”. GitHub dependencies are read-only in this view.</small></section><section><strong>Team calendar · upcoming deadlines</strong><div class="code-github-calendar-list">${calendar}</div><small class="code-git-hint">Sorted by due date; only active tasks with a recognized date field are shown.</small></section></div></section>`;
+  return `<section class="code-github-control-center"><div class="code-github-control-heading"><div><strong>Project control center</strong><small>Portfolio, dependency map and team schedule · based on currently loaded projects</small></div><div class="code-github-control-actions"><button type="button" class="small-action" data-action="github-project-export-csv">Export CSV</button><button type="button" class="small-action" data-action="github-project-print-report">Print / Save PDF</button><button type="button" class="small-action" data-action="github-project-export-ics">Export ICS</button></div></div><div class="code-github-portfolio-grid">${portfolioHtml}</div><section class="code-github-gantt-section"><strong>Project timeline · Gantt</strong>${gantt}</section><div class="code-github-control-grid"><section><strong>Dependency graph · blocked by</strong><div class="code-github-dependency-list">${dependencies}</div><small class="code-git-hint">Edges show “blocker → blocked task”. GitHub dependencies are read-only in this view.</small></section><section><strong>Team calendar</strong>${calendar}<small class="code-git-hint">Views use loaded active tasks with a recognized date field.</small></section></div></section>`;
 }
+
+function dateOnly(value: string): string { return /^\d{4}-\d{2}-\d{2}$/.test(value.slice(0,10)) ? value.slice(0,10) : ""; }
+function addUtcDays(value: string, days: number): string { const date = new Date(value + "T12:00:00Z"); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0,10); }
+function icsEscape(value: string): string { return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function downloadProjectCalendar(): void {
+  const project = githubProjects.find((entry) => entry.id === selectedProjectId); if (!project) throw new Error("Load and select a GitHub Project first.");
+  const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name)); if (!dueField) throw new Error("Add a Due date, Target date or Deadline field before exporting calendar events.");
+  const events = project.items.nodes.filter((item) => !item.isArchived && item.content?.title).map((item) => ({ title: item.content?.title ?? "Project task", date: dateOnly(projectFieldValue(item, dueField.name)), url: item.content?.url ?? "", description: [projectFieldValue(item,"Priority"), projectFieldValue(item,"Status")].filter(Boolean).join(" · ") })).filter((event) => !!event.date).sort((a,b) => a.date.localeCompare(b.date));
+  if (!events.length) throw new Error("No active project items have a valid due date to export.");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Project Astral//Project Calendar//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
+  for (const event of events) { lines.push("BEGIN:VEVENT","UID:astral-" + encodeURIComponent(selectedProjectId) + "-" + encodeURIComponent(event.title) + "-" + event.date + "@project-astral","DTSTAMP:" + stamp,"DTSTART;VALUE=DATE:" + event.date,"DTEND;VALUE=DATE:" + addUtcDays(event.date,1),"SUMMARY:" + icsEscape(event.title)); if (event.description) lines.push("DESCRIPTION:" + icsEscape(event.description)); if (event.url) lines.push("URL:" + event.url); lines.push("END:VEVENT"); }
+  lines.push("END:VCALENDAR");
+  const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "astral-" + project.number + "-calendar.ics"; link.click(); URL.revokeObjectURL(url);
+  statusMessage = "Exported " + events.length + " due-date event(s) as an ICS calendar.";
+}
+function renderProjectGantt(project: GitHubProject, active: ProjectCard[]): string {
+  const startField = project.fields.nodes.find((field) => /start date|start|begins/i.test(field.name));
+  const endField = project.fields.nodes.find((field) => /due date|target date|deadline|end date/i.test(field.name));
+  if (!endField) return "<small class=\"code-git-hint\">Add a Due date or End date field to display a timeline. Tasks without a start date appear as milestones rather than receiving an invented duration.</small>";
+  const rows = active.map((item) => ({ item, start: startField ? dateOnly(projectFieldValue(item,startField.name)) : "", end: dateOnly(projectFieldValue(item,endField.name)) })).filter((row) => row.end).sort((a,b) => (a.start || a.end).localeCompare(b.start || b.end)).slice(0,60);
+  if (!rows.length) return "<small class=\"code-git-hint\">No active tasks have valid dates for the timeline.</small>";
+  const dates = rows.flatMap((row) => [row.start || row.end,row.end]).sort(); const today = new Date().toISOString().slice(0,10); const rangeStart = dates[0] < today ? dates[0] : today; const rangeEnd = dates[dates.length-1] > addUtcDays(today,30) ? dates[dates.length-1] : addUtcDays(today,30); const span = Math.max(1,Math.round((Date.parse(rangeEnd+"T00:00:00Z")-Date.parse(rangeStart+"T00:00:00Z"))/86400000)+1);
+  const bars = rows.map((row) => { const begin=row.start || row.end; const left=Math.max(0,Math.min(100,(Date.parse(begin+"T00:00:00Z")-Date.parse(rangeStart+"T00:00:00Z"))/86400000/span*100)); const right=Math.max(left,Math.min(100,(Date.parse(row.end+"T00:00:00Z")-Date.parse(rangeStart+"T00:00:00Z")+86400000)/86400000/span*100)); const milestone=!row.start || row.start===row.end; return "<div class=\"code-github-gantt-row\"><div class=\"code-github-gantt-label\" title=\""+escapeHtml(row.item.content?.title ?? "Task")+"\">"+escapeHtml(row.item.content?.title ?? "Task")+"</div><div class=\"code-github-gantt-track\"><i class=\""+(milestone?"is-milestone":"")+"\" style=\"left:"+left+"%;width:"+(milestone?"10px":Math.max(1,right-left)+"%")+"\" title=\""+escapeHtml(begin+(row.end!==begin?" → "+row.end:" · milestone"))+"\"></i></div></div>"; }).join("");
+  return "<div class=\"code-github-gantt\">"+bars+"</div><small class=\"code-git-hint\">"+rows.length+" dated active items · "+escapeHtml(rangeStart)+" to "+escapeHtml(rangeEnd)+". Missing start dates are shown as milestones.</small>";
+}
+function renderProjectCalendar(dueRows: Array<{item:ProjectCard;due:string;assignees:string[]}>): string {
+  const mode = projectCalendarMode; const base = new Date(); base.setUTCDate(1); base.setUTCMonth(base.getUTCMonth()+projectCalendarOffset); const first = base.toISOString().slice(0,10);
+  let selected = dueRows;
+  if (mode === "month") { const last = new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,0)).toISOString().slice(0,10); selected = dueRows.filter((row)=>row.due>=first&&row.due<=last); }
+  else if (mode === "week") { const today = new Date(); const weekday=(today.getUTCDay()+6)%7; const start = addUtcDays(today.toISOString().slice(0,10),-weekday+projectCalendarOffset*7); const end=addUtcDays(start,6); selected=dueRows.filter((row)=>row.due>=start&&row.due<=end); }
+  const heading = mode === "month" ? base.toLocaleDateString(undefined,{month:"long",year:"numeric",timeZone:"UTC"}) : mode === "week" ? "Week view" : "All loaded deadlines";
+  const rows = selected.slice(0,100).map(({item,due,assignees})=>"<article class=\"code-github-calendar-row\"><time datetime=\""+escapeHtml(due)+"\">"+escapeHtml(due)+"</time><div><strong>"+escapeHtml(item.content?.title??"Task")+"</strong><small>"+escapeHtml(assignees.map((name)=>"@"+name).join(", ")||"Unassigned")+" · "+escapeHtml(projectFieldValue(item,"Priority")||"No priority")+"</small></div></article>").join("") || "<small class=\"code-git-hint\">No dated tasks in this view.</small>";
+  return "<div class=\"code-github-calendar-toolbar\"><strong>"+escapeHtml(heading)+"</strong><div><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-prev\">‹</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-today\">Today</button><button type=\"button\" class=\"small-action\" data-action=\"github-calendar-next\">›</button></div><select id=\"github-calendar-mode\" aria-label=\"Calendar view\"><option value=\"month\" "+(mode==="month"?"selected":"")+">Month</option><option value=\"week\" "+(mode==="week"?"selected":"")+">Week</option><option value=\"list\" "+(mode==="list"?"selected":"")+">List</option></select></div><div class=\"code-github-calendar-list\">"+rows+"</div>";
+}
+
 function exportProjectControlCsv(): void {
   const rows: string[][] = [["Project","Item","Type","State","Status","Priority","Due date","Assignees","Blocked by","URL"]];
   for (const project of githubProjects) {
@@ -263,6 +304,7 @@ function exportProjectIntelligenceReport(): void {
   const url = URL.createObjectURL(new Blob([payload], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "astral-project-intelligence.json"; link.click(); URL.revokeObjectURL(url);
   statusMessage = "Exported intelligence report for " + rows.length + " project item(s).";
 }
+function renderGitHubReleases(): string { return githubReleases.length ? githubReleases.map((release) => `<article class="code-github-release-row"><div><strong>${escapeHtml(release.name || release.tag_name)}</strong><small>${escapeHtml(release.tag_name)} · ${release.draft ? "Draft" : release.prerelease ? "Pre-release" : "Published"}${release.published_at ? " · " + escapeHtml(new Date(release.published_at).toLocaleDateString()) : ""}</small></div><a href="${escapeHtml(release.html_url)}" target="_blank" rel="noopener noreferrer">Open</a><button type="button" class="small-action" data-action="github-release-delete" data-release-id="${release.id}">Delete</button></article>`).join("") : `<small class="code-git-hint">No releases loaded. Refresh after selecting a repository.</small>`; }
 function renderProjectActivity(): string {
   const query = projectActivityFilter.trim().toLowerCase();
   const entries = projectActivity.filter((entry) => !query || [entry.title, entry.action, entry.details].join(" ").toLowerCase().includes(query)).slice(0, 30);
@@ -322,6 +364,7 @@ export function renderGitHubRemotePanel(): string {
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
     </div>
+    <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-create"><input id="github-release-tag" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="2" placeholder="Release notes"></textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
     <div class="code-github-actions">
       <div class="code-github-form">
         <strong>Create remote branch</strong>
@@ -427,10 +470,15 @@ export function renderGitHubRemotePanel(): string {
 function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-portfolio-select"]').forEach((button) => button.addEventListener("click", () => {
     const id = button.dataset.projectId ?? ""; if (!githubProjects.some((project) => project.id === id)) return;
-    selectedProjectId = id; loadProjectTaskTemplates(); loadProjectActivity(); loadProjectTeamSettings(); render();
+    selectedProjectId = id; projectCalendarOffset = 0; loadProjectTaskTemplates(); loadProjectActivity(); loadProjectTeamSettings(); render();
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-project-export-csv"]')?.addEventListener("click", () => exportProjectControlCsv());
   root.querySelector<HTMLButtonElement>('[data-action="github-project-print-report"]')?.addEventListener("click", () => printProjectControlReport());
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-export-ics"]')?.addEventListener("click", () => { try { downloadProjectCalendar(); } catch (error) { statusMessage = error instanceof Error ? error.message : "Could not export calendar."; render(); } });
+  root.querySelector<HTMLButtonElement>('[data-action="github-calendar-prev"]')?.addEventListener("click", () => { projectCalendarOffset--; render(); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-calendar-next"]')?.addEventListener("click", () => { projectCalendarOffset++; render(); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-calendar-today"]')?.addEventListener("click", () => { projectCalendarOffset = 0; render(); });
+  root.querySelector<HTMLSelectElement>("#github-calendar-mode")?.addEventListener("change", (event) => { projectCalendarMode = (event.currentTarget as HTMLSelectElement).value as "month" | "week" | "list"; render(); });
   root.querySelector<HTMLButtonElement>('[data-action="github-project-intelligence-export"]')?.addEventListener("click", () => exportProjectIntelligenceReport());
   root.querySelector<HTMLButtonElement>('[data-action="github-team-save"]')?.addEventListener("click", () => {
     const rawMembers = root.querySelector<HTMLInputElement>("#github-team-members")?.value ?? "";
@@ -772,7 +820,32 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
   finally { busy = false; render(); }
 }
 
+
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLButtonElement>('[data-action="github-releases-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    githubReleases = await api<GitHubRelease[]>("/repos/" + repoPath() + "/releases?per_page=100");
+    statusMessage = "Loaded " + githubReleases.length + " GitHub release(s).";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-release-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const tag_name = root.querySelector<HTMLInputElement>("#github-release-tag")?.value.trim() ?? "";
+    const name = root.querySelector<HTMLInputElement>("#github-release-title")?.value.trim() ?? "";
+    const body = root.querySelector<HTMLTextAreaElement>("#github-release-notes")?.value ?? "";
+    const draft = root.querySelector<HTMLInputElement>("#github-release-draft")?.checked ?? true;
+    const prerelease = root.querySelector<HTMLInputElement>("#github-release-prerelease")?.checked ?? false;
+    if (!/^[A-Za-z0-9._/-]{1,100}$/.test(tag_name) || tag_name.startsWith("/") || tag_name.includes("..")) throw new Error("Enter a valid release tag name.");
+    const release = await api<GitHubRelease>("/repos/" + repoPath() + "/releases", { method: "POST", body: JSON.stringify({ tag_name, name: name || tag_name, body, draft, prerelease, generate_release_notes: !body.trim() }) });
+    githubReleases = [release, ...githubReleases.filter((entry) => entry.id !== release.id)];
+    statusMessage = (draft ? "Created draft release " : "Published release ") + release.tag_name + ".";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-release-delete"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const id = Number(button.dataset.releaseId); const release = githubReleases.find((entry) => entry.id === id);
+    if (!Number.isSafeInteger(id) || !release) throw new Error("Select a loaded release first.");
+    if (!window.confirm("Delete GitHub release " + release.tag_name + "? This cannot be undone.")) return;
+    await api("/repos/" + repoPath() + "/releases/" + id, { method: "DELETE" });
+    githubReleases = githubReleases.filter((entry) => entry.id !== id);
+    statusMessage = "Deleted release " + release.tag_name + ". The Git tag is not deleted.";
+  })));
+
   root.querySelector<HTMLSelectElement>("#github-project-owner-type")?.addEventListener("change", (event) => { projectOwnerType = (event.currentTarget as HTMLSelectElement).value as "user" | "organization"; });
   root.querySelector<HTMLInputElement>("#github-project-owner")?.addEventListener("input", (event) => { projectOwner = (event.currentTarget as HTMLInputElement).value; });
   root.querySelector<HTMLSelectElement>("#github-project-view")?.addEventListener("change", (event) => { projectView = (event.currentTarget as HTMLSelectElement).value as "board" | "table" | "roadmap"; const board = root.querySelector<HTMLDivElement>("#github-project-board"); if (board) board.innerHTML = renderGitHubProjectItems(); bindProjectStatusEvents(root, render); });
