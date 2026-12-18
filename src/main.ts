@@ -1587,10 +1587,12 @@ function currentSystemDiagnosticReport() {
     disks: nativeSnapshot.disks,
   }) : [];
   const battery = storageBatterySnapshot?.battery;
+  const batteryStatus = battery?.status?.toLowerCase() ?? "";
+  const batteryCharging = batteryStatus.includes("discharg") || batteryStatus.includes("not charging") ? false : batteryStatus.includes("charg") || batteryStatus === "full" ? true : null;
   return createSystemDiagnosticReport({
     hardware,
     networkOnline: systemSnapshot ? systemSnapshot.online : null,
-    battery: battery ? { present: battery.present, chargePercent: battery.charge_percent, charging: battery.status ? battery.status.toLowerCase().includes("charg") : null, healthPercent: battery.health_percent } : null,
+    battery: battery ? { present: battery.present, chargePercent: battery.charge_percent, charging: batteryCharging, healthPercent: battery.health_percent } : null,
     smartDevices: storageBatterySnapshot?.smart_devices.map(device => ({ device: device.device, status: device.status })) ?? [],
     processCount: nativeSnapshot?.processes.length ?? null,
     capturedAt: nativeSnapshot?.captured_at_unix_ms ?? systemSnapshot?.capturedAt ?? Date.now(),
