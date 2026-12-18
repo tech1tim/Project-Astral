@@ -17,7 +17,7 @@ export function previewExactReplacement(source: string, search: string, replacem
   let occurrences = 0; let index = source.indexOf(search);
   while (index !== -1) { occurrences++; index = source.indexOf(search, index + search.length); }
   if (occurrences !== 1) return { ok: false, content: source, occurrences, preview: occurrences === 0 ? "The exact text was not found; file remains unchanged." : "The exact text occurs " + occurrences + " times. Narrow the selection to exactly one occurrence." };
-  const content = source.replace(search, replacement);
+  const content = source.replace(search, () => replacement);
   const line = source.slice(0, source.indexOf(search)).split(/\r?\n/).length;
   const before = source.split(/\r?\n/).slice(Math.max(0, line - 3), line + 2).join("\n");
   const after = content.split(/\r?\n/).slice(Math.max(0, line - 3), line + 2 + replacement.split(/\r?\n/).length).join("\n");
