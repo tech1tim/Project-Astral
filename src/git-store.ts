@@ -444,8 +444,8 @@ export async function getFileDiff(repoId: string, filepath: string, context = 3)
   try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); }
   catch { /* deleted file */ }
   if (before.includes("\0") || after.includes("\0")) return "Binary file — text diff is unavailable.";
-  const oldLines = before.replace(/\\r\\n/g, "\\n").split("\\n");
-  const newLines = after.replace(/\\r\\n/g, "\\n").split("\\n");
+  const oldLines = before.replace(/\r\n/g, "\n").split("\n");
+  const newLines = after.replace(/\r\n/g, "\n").split("\n");
   if (oldLines.length * newLines.length > 250000) {
     return "Diff is too large for the in-browser contextual algorithm (maximum 250,000 line-pairs).\\nOld: " + oldLines.length + " lines\\nNew: " + newLines.length + " lines";
   }
@@ -490,7 +490,7 @@ export async function getFileDiff(repoId: string, filepath: string, context = 3)
     output.push("@@ -" + oldStart + "," + oldCount + " +" + newStart + "," + newCount + " @@");
     for (const edit of slice) output.push(edit.kind + edit.line);
   }
-  return output.join("\\n");
+  return output.join("\n");
 }
 
 
