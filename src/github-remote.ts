@@ -89,7 +89,6 @@ function renderItems(items: RemoteItem[], empty: string): string {
 async function withBusy(root: HTMLElement, render: () => void, action: () => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
-  render();
   try { await action(); }
   catch (error) { statusMessage = error instanceof Error ? error.message : "GitHub operation failed."; }
   finally { busy = false; render(); }
@@ -115,6 +114,8 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
   root.querySelector<HTMLButtonElement>('[data-action="github-disconnect"]')?.addEventListener("click", () => {
     accessToken = "";
     authenticatedUser = null;
+    openPullRequests = [];
+    openIssues = [];
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
