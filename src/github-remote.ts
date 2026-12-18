@@ -229,7 +229,7 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
   })));
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-dependency-add"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
     const issueId = button.dataset.issueId ?? "";
-    const blockerId = button.closest<HTMLElement>(".code-github-project-card")?.querySelector<HTMLSelectElement>("[data-dependency-select]")?.value ?? "";
+    const blockerId = button.closest<HTMLElement>(".code-github-project-card, .code-github-roadmap-item")?.querySelector<HTMLSelectElement>("[data-dependency-select]")?.value ?? "";
     if (!issueId || !blockerId || issueId === blockerId) throw new Error("Choose a different issue to act as the blocker.");
     await githubGraphQL("mutation($issue:ID!,$blocking:ID!){addBlockedBy(input:{issueId:$issue,blockingIssueId:$blocking}){issue{id number} blockingIssue{id number}}}", { issue: issueId, blocking: blockerId });
     await loadGitHubProjects();
