@@ -72,6 +72,17 @@ type GitHubDeploymentStatus = { state: string; description: string | null; envir
 let githubActionsArtifacts: GitHubActionsArtifact[] = [];
 let githubDeployments: Array<{ deployment: GitHubDeployment; latestStatus: GitHubDeploymentStatus | null }> = [];
 let projectCalendarMode: "day" | "month" | "week" | "list" = "month";
+type GitHubDependabotAlert = { number: number; state: string; html_url: string; created_at: string; dependency?: { package?: { name?: string }; manifest_path?: string }; security_advisory?: { summary?: string; severity?: string; cve_id?: string | null }; security_vulnerability?: { vulnerable_version_range?: string; first_patched_version?: { identifier?: string } | null }; dismissed_reason?: string | null };
+type GitHubCodeScanningAlert = { number: number; state: string; html_url: string; created_at: string; rule?: { description?: string; severity?: string; id?: string }; tool?: { name?: string }; most_recent_instance?: { location?: { path?: string; start_line?: number } }; dismissed_reason?: string | null };
+type GitHubSecretScanningAlert = { number: number; state: string; html_url: string; created_at: string; secret_type?: string; secret_type_display_name?: string; resolution?: string | null; locations_url?: string };
+type GitHubSecurityFeatures = { [key: string]: { status?: string } | undefined };
+let githubDependabotAlerts: GitHubDependabotAlert[] = [];
+let githubCodeScanningAlerts: GitHubCodeScanningAlert[] = [];
+let githubSecretScanningAlerts: GitHubSecretScanningAlert[] = [];
+let githubSecurityFeatures: GitHubSecurityFeatures = {};
+let githubSecurityErrors: Record<string, string> = {};
+let githubSecuritySeverityFilter = "all";
+let githubSecurityStateFilter = "open";
 let projectCalendarOffset = 0;
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
@@ -427,6 +438,7 @@ export function renderGitHubRemotePanel(): string {
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
     </div>
     ${renderGitHubActionsCenter()}
+    ${renderGitHubSecurityCenter()}
     <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-planner"><label>Compare from published release<select id="github-release-base-tag"><option value="">Choose base release</option>${githubReleases.filter((release)=>!release.draft&&!release.prerelease).map((release)=>`<option value="${escapeHtml(release.tag_name)}" ${release.tag_name===releaseBaseTag?"selected":""}>${escapeHtml(release.name||release.tag_name)} (${escapeHtml(release.tag_name)})</option>`).join("")}</select></label><button type="button" class="small-action" data-action="github-release-generate-notes" ${busy || !authenticatedUser ? "disabled" : ""}>Generate changelog + suggest version</button><small class="code-git-hint">${escapeHtml(releaseCompareSummary || "Compares the selected release with the repository default branch using GitHub commit history.")}</small></div><div class="code-github-release-create"><input id="github-release-tag" value="${escapeHtml(suggestedReleaseTag)}" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="7" placeholder="Release notes">${escapeHtml(generatedReleaseNotes)}</textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
     <div class="code-github-actions">
       <div class="code-github-form">
@@ -1000,6 +1012,28 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const repos = await listAccessibleGitHubRepositories();
     statusMessage = "Accessible repositories (" + repos.length + "): " + repos.slice(0, 8).map((repo) => repo.full_name).join(", ");
   }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-security-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    await loadGitHubSecurityCenter(repoPath());
+    statusMessage = "Loaded security data: " + githubDependabotAlerts.length + " Dependabot, " + githubCodeScanningAlerts.length + " code scanning and " + githubSecretScanningAlerts.length + " secret scanning alert(s).";
+  }));
+  root.querySelector<HTMLSelectElement>("#github-security-state")?.addEventListener("change", (event) => { githubSecurityStateFilter = (event.currentTarget as HTMLSelectElement).value; render(); });
+  root.querySelector<HTMLSelectElement>("#github-security-severity")?.addEventListener("change", (event) => { githubSecuritySeverityFilter = (event.currentTarget as HTMLSelectElement).value; render(); });
+  for (const [action, endpoint, payload, label] of [
+    ["github-security-dependabot-dismiss", "dependabot/alerts", { state: "dismissed", dismissed_reason: "no_bandwidth" }, "Dismiss Dependabot alert"],
+    ["github-security-dependabot-reopen", "dependabot/alerts", { state: "open" }, "Reopen Dependabot alert"],
+    ["github-security-code-dismiss", "code-scanning/alerts", { state: "dismissed", dismissed_reason: "false positive" }, "Dismiss code scanning alert"],
+    ["github-security-code-reopen", "code-scanning/alerts", { state: "open" }, "Reopen code scanning alert"]
+  ] as Array<[string, string, Record<string, string>, string]>) {
+    root.querySelectorAll<HTMLButtonElement>('[data-action="' + action + '"]').forEach((button) => button.addEventListener("click", () => {
+      const number = Number(button.dataset.alertNumber);
+      if (!Number.isSafeInteger(number) || number < 1 || !window.confirm(label + " #" + number + "? This changes the alert state on GitHub.")) return;
+      void withBusy(render, async () => {
+        await api("/repos/" + repoPath() + "/" + endpoint + "/" + number, { method: "PATCH", body: JSON.stringify(payload) });
+        await loadGitHubSecurityCenter(repoPath());
+        statusMessage = label + " #" + number + ".";
+      });
+    }));
+  }
   root.querySelector<HTMLButtonElement>('[data-action="github-actions"]')?.addEventListener("click", () => void withBusy(render, async () => {
     await Promise.all([loadGitHubActionsCenter(repoPath()), loadGitHubDeployments(repoPath())]);
     statusMessage = "Loaded " + githubActionsWorkflows.length + " workflow(s), " + githubActionsRuns.length + " recent Actions run(s), and " + githubDeployments.length + " deployment(s).";
@@ -1314,6 +1348,39 @@ async function loadGitHubDeployments(slug: string): Promise<void> {
       return { deployment, latestStatus: statuses[0] ?? null };
     } catch { return { deployment, latestStatus: null }; }
   }));
+}
+async function loadGitHubSecurityCenter(slug: string): Promise<void> {
+  if (!slug.includes("/") || slug.split("/").length !== 2) throw new Error("Enter a repository as owner/name.");
+  const endpoints: Array<[string, () => Promise<unknown>]> = [
+    ["dependabot", () => api<GitHubDependabotAlert[]>("/repos/" + slug + "/dependabot/alerts?per_page=100")],
+    ["code-scanning", () => api<GitHubCodeScanningAlert[]>("/repos/" + slug + "/code-scanning/alerts?per_page=100")],
+    ["secret-scanning", () => api<GitHubSecretScanningAlert[]>("/repos/" + slug + "/secret-scanning/alerts?per_page=100")],
+    ["repository", () => api<{ security_and_analysis?: GitHubSecurityFeatures }>("/repos/" + slug)]
+  ];
+  const results = await Promise.allSettled(endpoints.map(([, load]) => load()));
+  githubSecurityErrors = {};
+  results.forEach((result, index) => {
+    const key = endpoints[index][0];
+    if (result.status === "rejected") { githubSecurityErrors[key] = result.reason instanceof Error ? result.reason.message : "GitHub did not return this security resource."; return; }
+    if (key === "dependabot") githubDependabotAlerts = (result.value as GitHubDependabotAlert[]) ?? [];
+    else if (key === "code-scanning") githubCodeScanningAlerts = (result.value as GitHubCodeScanningAlert[]) ?? [];
+    else if (key === "secret-scanning") githubSecretScanningAlerts = (result.value as GitHubSecretScanningAlert[]) ?? [];
+    else githubSecurityFeatures = (result.value as { security_and_analysis?: GitHubSecurityFeatures }).security_and_analysis ?? {};
+  });
+}
+function renderGitHubSecurityCenter(): string {
+  const severity = (value: string | undefined) => (value || "unknown").toLowerCase();
+  const matches = (state: string, level: string | undefined) => (githubSecurityStateFilter === "all" || state === githubSecurityStateFilter) && (githubSecuritySeverityFilter === "all" || severity(level) === githubSecuritySeverityFilter);
+  const dependabot = githubDependabotAlerts.filter((item) => matches(item.state, item.security_advisory?.severity));
+  const code = githubCodeScanningAlerts.filter((item) => matches(item.state, item.rule?.severity));
+  const secrets = githubSecretScanningAlerts.filter((item) => githubSecurityStateFilter === "all" || item.state === githubSecurityStateFilter);
+  const featureRows = ["dependency_graph", "dependabot_alerts", "dependabot_security_updates", "secret_scanning", "secret_scanning_push_protection", "code_scanning"].map((key) => { const item = githubSecurityFeatures[key]; return "<article><span>" + escapeHtml(key.replace(/_/g, " ")) + "</span><b>" + escapeHtml(item?.status ?? "Not reported") + "</b></article>"; }).join("");
+  const errorRows = Object.entries(githubSecurityErrors).map(([key, message]) => "<p class=\"code-git-hint\"><b>" + escapeHtml(key) + ":</b> " + escapeHtml(message) + "</p>").join("");
+  const depRows = dependabot.length ? dependabot.slice(0, 100).map((item) => "<article class=\"code-security-alert\"><div><strong>" + escapeHtml(item.security_advisory?.summary || item.dependency?.package?.name || ("Dependabot alert #" + item.number)) + "</strong><small>Dependabot · " + escapeHtml(item.dependency?.package?.name || "Package unknown") + " · " + escapeHtml(severity(item.security_advisory?.severity)) + " · " + escapeHtml(item.state) + "</small><small>" + escapeHtml(item.security_vulnerability?.vulnerable_version_range || "Affected range unavailable") + (item.security_vulnerability?.first_patched_version?.identifier ? " · Fix: " + escapeHtml(item.security_vulnerability.first_patched_version.identifier) : "") + "</small></div><a href=\"" + escapeHtml(item.html_url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>" + (item.state === "open" ? "<button type=\"button\" class=\"small-action\" data-action=\"github-security-dependabot-dismiss\" data-alert-number=\"" + item.number + "\">Dismiss</button>" : "<button type=\"button\" class=\"small-action\" data-action=\"github-security-dependabot-reopen\" data-alert-number=\"" + item.number + "\">Reopen</button>") + "</article>").join("") : "<small class=\"code-git-hint\">No Dependabot alerts match the current filters, or the endpoint is not available.</small>";
+  const codeRows = code.length ? code.slice(0, 100).map((item) => "<article class=\"code-security-alert\"><div><strong>" + escapeHtml(item.rule?.description || item.rule?.id || ("Code scanning alert #" + item.number)) + "</strong><small>Code scanning · " + escapeHtml(item.tool?.name || "Tool unknown") + " · " + escapeHtml(severity(item.rule?.severity)) + " · " + escapeHtml(item.state) + "</small><small>" + escapeHtml(item.most_recent_instance?.location?.path || "Location unavailable") + (item.most_recent_instance?.location?.start_line ? ":" + item.most_recent_instance.location.start_line : "") + "</small></div><a href=\"" + escapeHtml(item.html_url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>" + (item.state === "open" ? "<button type=\"button\" class=\"small-action\" data-action=\"github-security-code-dismiss\" data-alert-number=\"" + item.number + "\">Dismiss</button>" : "<button type=\"button\" class=\"small-action\" data-action=\"github-security-code-reopen\" data-alert-number=\"" + item.number + "\">Reopen</button>") + "</article>").join("") : "<small class=\"code-git-hint\">No code scanning alerts match the current filters, or the endpoint is not available.</small>";
+  const secretRows = secrets.length ? secrets.slice(0, 100).map((item) => "<article class=\"code-security-alert\"><div><strong>" + escapeHtml(item.secret_type_display_name || item.secret_type || ("Secret alert #" + item.number)) + "</strong><small>Secret scanning · " + escapeHtml(item.state) + " · " + escapeHtml(item.resolution || "Unresolved") + "</small><small>Detected " + escapeHtml(new Date(item.created_at).toLocaleDateString()) + " · Secret values are never displayed in Astral.</small></div><a href=\"" + escapeHtml(item.html_url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Review on GitHub</a></article>").join("") : "<small class=\"code-git-hint\">No secret scanning alerts match the current filters, or the endpoint is not available.</small>";
+  const totalOpen = githubDependabotAlerts.filter((item) => item.state === "open").length + githubCodeScanningAlerts.filter((item) => item.state === "open").length + githubSecretScanningAlerts.filter((item) => item.state === "open").length;
+  return "<section class=\"code-github-form code-github-security\"><div class=\"code-github-release-heading\"><strong>GitHub Security Center</strong><button type=\"button\" class=\"small-action\" data-action=\"github-security-refresh\" " + (busy || !authenticatedUser ? "disabled" : "") + ">Refresh security data</button></div><p class=\"code-git-hint\">Repository security alerts and feature status. Alert dismissal is explicit; secret values are never retrieved or shown.</p><div class=\"code-security-stats\"><article><b>" + totalOpen + "</b><small>Open alerts</small></article><article><b>" + githubDependabotAlerts.length + "</b><small>Dependabot</small></article><article><b>" + githubCodeScanningAlerts.length + "</b><small>Code scanning</small></article><article><b>" + githubSecretScanningAlerts.length + "</b><small>Secret scanning</small></article></div><div class=\"code-security-features\">" + featureRows + "</div><div class=\"code-actions-toolbar\"><label>Alert state<select id=\"github-security-state\"><option value=\"open\" " + (githubSecurityStateFilter === "open" ? "selected" : "") + ">Open</option><option value=\"dismissed\" " + (githubSecurityStateFilter === "dismissed" ? "selected" : "") + ">Dismissed</option><option value=\"resolved\" " + (githubSecurityStateFilter === "resolved" ? "selected" : "") + ">Resolved</option><option value=\"all\" " + (githubSecurityStateFilter === "all" ? "selected" : "") + ">All</option></select></label><label>Severity<select id=\"github-security-severity\"><option value=\"all\">All severities</option><option value=\"critical\" " + (githubSecuritySeverityFilter === "critical" ? "selected" : "") + ">Critical</option><option value=\"high\" " + (githubSecuritySeverityFilter === "high" ? "selected" : "") + ">High</option><option value=\"medium\" " + (githubSecuritySeverityFilter === "medium" ? "selected" : "") + ">Medium</option><option value=\"low\" " + (githubSecuritySeverityFilter === "low" ? "selected" : "") + ">Low</option></select></label></div><section class=\"code-security-section\"><strong>Dependabot alerts (" + dependabot.length + ")</strong>" + depRows + "</section><section class=\"code-security-section\"><strong>Code scanning alerts (" + code.length + ")</strong>" + codeRows + "</section><section class=\"code-security-section\"><strong>Secret scanning alerts (" + secrets.length + ")</strong>" + secretRows + "</section>" + (errorRows ? "<div class=\"code-security-errors\"><strong>Some security data could not be loaded</strong>" + errorRows + "</div>" : "") + "<small class=\"code-git-hint\">GitHub permissions and enabled repository features determine which alerts appear. Results are limited to the first 100 alerts per category; cursor pagination is not included.</small></section>";
 }
 async function loadGitHubActionsCenter(slug: string): Promise<void> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
