@@ -226,3 +226,7 @@ Only queued descriptors for allowlisted task types are persisted locally. Functi
 ## Workflow pipelines (Stage 124)
 
 Workflow templates are validated local metadata, limited to 50 templates and 20 steps per template. Run history is bounded to 100 entries. Each step must use a registered built-in operation and a supported transition condition (always, on-success, or on-failure). No executable code or callback is stored in templates. Pause and cancellation are cooperative and take effect between steps; a currently executing operation is not forcibly terminated. The UI registers only System Monitor diagnostics and local Markdown report export. No arbitrary scripts, shell commands, remote execution, telemetry upload, or background daemon are added.
+
+## Visual workflow designer (Stage 125)
+
+The designer stores a bounded local draft containing at most 20 nodes and 19 connections. Node identifiers, labels, operation types, conditions, coordinates and connection endpoints are validated. The current execution model permits a single connected path (at most one incoming and one outgoing edge per node); graph cycles and disconnected graphs cannot be saved as runnable templates. JSON imports are versioned and limited to 32 KB. Only registered built-in operations are accepted. Draft persistence stores metadata only, never executable code. No user scripts, shell commands, remote execution, or arbitrary plug-ins are introduced.
