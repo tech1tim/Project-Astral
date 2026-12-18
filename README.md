@@ -1615,3 +1615,16 @@ System Monitor now includes an orchestrated diagnostics action backed by a depen
 - Block tasks whose prerequisite permanently fails and export a Markdown orchestration report through the module API.
 
 The current UI exposes orchestrated System Monitor diagnostics as the first registered task type. The engine API supports dependencies and retry limits for future built-in tasks. Running tasks are not resumed after restart; only safe queued descriptors are restored. A queued task whose prerequisite was still running at shutdown is not restored, avoiding execution with an unknown prerequisite outcome. This is in-app orchestration, not an OS daemon. No arbitrary scripts, shell commands, or external process control are supported.
+
+## Workflow Pipelines (Stage 124)
+
+System Monitor now supports reusable, local workflow templates:
+
+- Create and save named pipelines with two to four steps.
+- Run the built-in System Monitor diagnostics step followed by conditional report-export steps.
+- Use on-success, on-failure, and always transitions to select which steps execute.
+- Pause, resume, or cancel a workflow. Controls take effect between steps; an already-running diagnostics operation is allowed to finish safely.
+- Review the last 100 local run-history entries and export a Markdown history report.
+- Store up to 50 validated templates in local storage; malformed records are ignored.
+
+The current UI exposes only registered built-in operations (System Monitor diagnostics and Markdown report export). It does not accept arbitrary scripts, shell commands, external process control, or workflows that continue after Astral closes. Templates and history are local to this app installation/browser profile.
