@@ -38,7 +38,7 @@ export function readOrchestrationQueue(storage: OrchestrationStorage | null): Or
 }
 export function writeOrchestrationQueue(storage: OrchestrationStorage | null, tasks: OrchestrationTaskView[]): boolean {
   if (!storage) return false;
-  try { const byId = new Map(tasks.map(task => [task.id, task])); const safe = tasks.filter(validStoredTask).filter(task => task.status === "queued" && task.dependencies.every(id => { const dependency = byId.get(id); return dependency?.status === "completed" || dependency?.status === "queued"; })).slice(-100).map(task => ({ ...task, dependencies: task.dependencies.filter(id => byId.get(id)?.status !== "completed") })); storage.setItem(ORCHESTRATION_STORAGE_KEY, JSON.stringify(safe)); return true; } catch { return false; }
+  try { const byId = new Map(tasks.map(task => [task.id, task])); const candidates = new Set(tasks.filter(validStoredTask).filter(task => task.status === "queued").map(task => task.id)); let changed = true; while (changed) { changed = false; for (const id of [...candidates]) { const task = byId.get(id)!; if (task.dependencies.some(depId => byId.get(depId)?.status !== "completed" && !candidates.has(depId))) { candidates.delete(id); changed = true; } } } const safe = tasks.filter(task => candidates.has(task.id)).slice(-100).map(task => ({ ...task, dependencies: task.dependencies.filter(id => byId.get(id)?.status !== "completed") })); storage.setItem(ORCHESTRATION_STORAGE_KEY, JSON.stringify(safe)); return true; } catch { return false; }
 }
 export class IntelligentTaskOrchestrator {
   private tasks: OrchestrationTaskView[] = [];
