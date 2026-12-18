@@ -6,10 +6,15 @@ type RepoLabel = { name: string; color?: string; description?: string | null };
 type RepoMilestone = { number: number; title: string; state: string; description?: string | null; due_on?: string | null; open_issues?: number; closed_issues?: number };
 type ProjectFieldOption = { id: string; name: string };
 type ProjectSingleSelectField = { id: string; name: string; options: ProjectFieldOption[] };
-type ProjectCard = { id: string; content?: { number?: number; title?: string; state?: string; url?: string; repository?: { nameWithOwner?: string } } | null; fieldValues?: { nodes?: Array<{ name?: string; field?: { name?: string } }> } };
-type GitHubProject = { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean; fields: { nodes: ProjectSingleSelectField[] }; items: { nodes: ProjectCard[] } };
+type ProjectCard = { id: string; content?: { number?: number; title?: string; body?: string; state?: string; url?: string; repository?: { nameWithOwner?: string } } | null; fieldValues?: { nodes?: Array<{ name?: string; date?: string; text?: string; number?: number; field?: { name?: string } }> } };
+type GitHubProject = { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean; fields: { nodes: Array<ProjectSingleSelectField & { dataType?: string }> }; items: { nodes: ProjectCard[] } };
 let githubProjects: GitHubProject[] = [];
 let selectedProjectId = "";
+let projectOwner = "";
+let projectOwnerType: "user" | "organization" = "user";
+let projectView: "board" | "table" | "roadmap" = "board";
+let projectFilter = "";
+let projectPriorityFilter = "all";
 
 let accessToken = "";
 let authenticatedUser: GitHubUser | null = null;
@@ -60,23 +65,35 @@ async function githubGraphQL<T>(query: string, variables: Record<string, unknown
 
 async function loadGitHubProjects(): Promise<void> {
   if (!authenticatedUser) throw new Error("Connect GitHub before loading Projects.");
-  const query = `query($login:String!){user(login:$login){projectsV2(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title shortDescription url closed fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100){nodes{id content{... on Issue{number title state url repository{nameWithOwner}} ... on PullRequest{number title state url repository{nameWithOwner}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}}`;
-  const data = await githubGraphQL<{ user?: { projectsV2?: { nodes?: GitHubProject[] } | null } | null }>(query, { login: authenticatedUser.login });
-  githubProjects = data.user?.projectsV2?.nodes ?? [];
+  const owner = projectOwner.trim() || authenticatedUser.login;
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) throw new Error("Enter a valid GitHub user or organization login.");
+  const query = projectOwnerType === "organization"
+    ? `query($login:String!){organization(login:$login){projectsV2(first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title shortDescription url closed fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}} ... on ProjectV2Field{id name dataType}}} items(first:100){nodes{id content{... on Issue{number title body state url repository{nameWithOwner}} ... on PullRequest{number title body state url repository{nameWithOwner}}} fieldValues(first:50){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}}`
+    : `query($login:String!){user(login:$login){projectsV2(first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title shortDescription url closed fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}} ... on ProjectV2Field{id name dataType}}} items(first:100){nodes{id content{... on Issue{number title body state url repository{nameWithOwner}} ... on PullRequest{number title body state url repository{nameWithOwner}}} fieldValues(first:50){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}}`;
+  const data = await githubGraphQL<{ user?: { projectsV2?: { nodes?: GitHubProject[] } | null } | null; organization?: { projectsV2?: { nodes?: GitHubProject[] } | null } | null }>(query, { login: owner });
+  githubProjects = projectOwnerType === "organization" ? data.organization?.projectsV2?.nodes ?? [] : data.user?.projectsV2?.nodes ?? [];
   if (!githubProjects.some((project) => project.id === selectedProjectId)) selectedProjectId = githubProjects[0]?.id ?? "";
+}
+function projectFieldValue(card: ProjectCard, fieldName: string): string {
+  const value = card.fieldValues?.nodes?.find((item) => item.field?.name?.toLowerCase() === fieldName.toLowerCase());
+  return String(value?.name ?? value?.date ?? value?.text ?? value?.number ?? "");
 }
 
 function renderGitHubProjectItems(): string {
   const project = githubProjects.find((item) => item.id === selectedProjectId);
-  if (!project) return `<small class="code-git-hint">Load your Projects to see the board. Projects are user-owned GitHub Projects v2.</small>`;
+  if (!project) return `<small class="code-git-hint">Choose a personal or organization owner, then load Projects.</small>`;
   const statusField = project.fields.nodes.find((field) => field.name.toLowerCase() === "status");
   const cards = project.items.nodes.filter((item) => item.content?.title);
-  const currentStatus = (card: ProjectCard) => card.fieldValues?.nodes?.find((value) => value.field?.name === statusField?.name)?.name ?? "No status";
-  const columns = statusField?.options.length ? statusField.options.map((option) => ({ name: option.name, cards: cards.filter((card) => currentStatus(card) === option.name) })) : [{ name: "All items", cards }];
-  const board = columns.map((column) => `<section class="code-github-project-column"><strong>${escapeHtml(column.name)} <small>${column.cards.length}</small></strong>${column.cards.length ? column.cards.map((card) => { const content = card.content!; const statusControl = statusField ? `<select class="code-github-project-status" data-project-id="${escapeHtml(project.id)}" data-item-id="${escapeHtml(card.id)}" data-field-id="${escapeHtml(statusField.id)}"><option value="">Choose status</option>${statusField.options.map((option) => `<option value="${escapeHtml(option.id)}" ${currentStatus(card) === option.name ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}</select>` : `<small>No Status field in this project.</small>`; return `<article class="code-github-project-card"><a href="${escapeHtml(content.url ?? project.url)}" target="_blank" rel="noopener noreferrer"><strong>${content.number ? "#" + content.number + " · " : ""}${escapeHtml(content.title ?? "Untitled item")}</strong></a><small>${escapeHtml(content.repository?.nameWithOwner ?? "Project item")} · ${escapeHtml(content.state ?? "")}</small>${statusControl}</article>`; }).join("") : `<small class="code-git-hint">No cards in this column.</small>`}</section>`).join("");
+  const filtered = cards.filter((card) => { const content = card.content!; const haystack = [content.title, content.repository?.nameWithOwner, content.state, projectFieldValue(card, "Priority"), projectFieldValue(card, "Assignee")].join(" ").toLowerCase(); const priority = projectFieldValue(card, "Priority").toLowerCase(); return (!projectFilter.trim() || haystack.includes(projectFilter.trim().toLowerCase())) && (projectPriorityFilter === "all" || priority === projectPriorityFilter); });
+  const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+  const overdue = (card: ProjectCard) => { const date = dueField ? projectFieldValue(card, dueField.name) : ""; return !!date && /^\d{4}-\d{2}-\d{2}/.test(date) && date.slice(0,10) < new Date().toISOString().slice(0,10) && (card.content?.state ?? "OPEN") !== "CLOSED"; };
+  const cardHtml = (card: ProjectCard) => { const content = card.content!; const status = projectFieldValue(card, statusField?.name ?? "Status") || "No status"; const statusControl = statusField?.options?.length ? `<select class="code-github-project-status" data-project-id="${escapeHtml(project.id)}" data-item-id="${escapeHtml(card.id)}" data-field-id="${escapeHtml(statusField.id)}"><option value="">Choose status</option>${statusField.options.map((option) => `<option value="${escapeHtml(option.id)}" ${status === option.name ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}</select>` : ""; const dates = project.fields.nodes.filter((field) => /date|deadline/i.test(field.name)).map((field) => `<small>${escapeHtml(field.name)}: ${escapeHtml(projectFieldValue(card, field.name) || "—")}</small>`).join(""); return `<article class="code-github-project-card ${overdue(card) ? "is-overdue" : ""}"><a href="${escapeHtml(content.url ?? project.url)}" target="_blank" rel="noopener noreferrer"><strong>${content.number ? "#" + content.number + " · " : ""}${escapeHtml(content.title ?? "Untitled item")}</strong></a><small>${escapeHtml(content.repository?.nameWithOwner ?? "Draft item")} · ${escapeHtml(content.state ?? "Draft")}</small><small>Priority: ${escapeHtml(projectFieldValue(card, "Priority") || "Not set")}</small>${dates}${overdue(card) ? `<small class="code-github-overdue">Overdue</small>` : ""}${statusControl}</article>`; };
+  if (projectView === "table") return `<div class="code-github-project-table"><table><thead><tr><th>Task</th><th>Repository</th><th>Status</th><th>Priority</th><th>Due date</th></tr></thead><tbody>${filtered.map((card) => `<tr><td>${card.content?.url ? `<a href="${escapeHtml(card.content.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(card.content.title ?? "")}</a>` : escapeHtml(card.content?.title ?? "Draft")}</td><td>${escapeHtml(card.content?.repository?.nameWithOwner ?? "—")}</td><td>${escapeHtml(projectFieldValue(card, "Status") || "—")}</td><td>${escapeHtml(projectFieldValue(card, "Priority") || "—")}</td><td>${escapeHtml(dueField ? projectFieldValue(card, dueField.name) : "—")}</td></tr>`).join("")}</tbody></table></div>`;
+  if (projectView === "roadmap") return `<div class="code-github-roadmap">${filtered.map((card) => `<article class="code-github-roadmap-item ${overdue(card) ? "is-overdue" : ""}"><strong>${escapeHtml(card.content?.title ?? "Draft item")}</strong><small>${escapeHtml(card.content?.repository?.nameWithOwner ?? "Draft")} · ${escapeHtml(projectFieldValue(card, "Status") || "No status")}</small><span>${escapeHtml(dueField ? projectFieldValue(card, dueField.name) : "No due date")}</span></article>`).join("") || `<small class="code-git-hint">No matching project items.</small>`}</div>`;
+  const columns = statusField?.options.length ? statusField.options.map((option) => ({ name: option.name, cards: filtered.filter((card) => projectFieldValue(card, "Status") === option.name) })) : [{ name: "All items", cards: filtered }];
+  const board = columns.map((column) => `<section class="code-github-project-column"><strong>${escapeHtml(column.name)} <small>${column.cards.length}</small></strong>${column.cards.length ? column.cards.map(cardHtml).join("") : `<small class="code-git-hint">No cards in this column.</small>`}</section>`).join("");
   return `<div class="code-github-project-board">${board}</div>`;
 }
-
 function repoPath(): string {
   const value = repository.trim();
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value)) throw new Error("Enter a repository as owner/name.");
@@ -151,12 +168,14 @@ export function renderGitHubRemotePanel(): string {
     </div>
     <div class="code-github-form code-github-projects">
       <strong>GitHub Projects · Kanban</strong>
-      <div class="code-github-issue-filters"><button type="button" class="small-action" data-action="github-projects-load">Load my Projects</button><select id="github-project-select"><option value="">Select a project</option>${githubProjects.map((project) => `<option value="${escapeHtml(project.id)}" ${selectedProjectId === project.id ? "selected" : ""}>#${project.number} · ${escapeHtml(project.title)}</option>`).join("")}</select></div>
+      <div class="code-github-project-tools"><select id="github-project-owner-type"><option value="user" ${projectOwnerType === "user" ? "selected" : ""}>Personal account</option><option value="organization" ${projectOwnerType === "organization" ? "selected" : ""}>Organization</option></select><input id="github-project-owner" value="${escapeHtml(projectOwner)}" placeholder="Owner login (blank = me)"><button type="button" class="small-action" data-action="github-projects-load">Load Projects</button><select id="github-project-select"><option value="">Select a project</option>${githubProjects.map((project) => `<option value="${escapeHtml(project.id)}" ${selectedProjectId === project.id ? "selected" : ""}>#${project.number} · ${escapeHtml(project.title)}</option>`).join("")}</select></div>
       <div class="code-github-project-tools"><input id="github-project-create-title" placeholder="New project title"><input id="github-project-create-description" placeholder="Short description"><button type="button" class="small-action" data-action="github-project-create">Create project</button></div>
       <div class="code-github-project-tools"><input id="github-project-edit-title" placeholder="Rename selected project"><input id="github-project-edit-description" placeholder="Update short description"><button type="button" class="small-action" data-action="github-project-edit">Save project details</button></div>
-      <div class="code-github-project-tools"><input id="github-project-issue-number" type="number" min="1" placeholder="Issue number from selected repository"><button type="button" class="small-action" data-action="github-project-add-issue">Add issue to project</button></div>
+      <div class="code-github-project-tools"><input id="github-project-issue-number" type="number" min="1" placeholder="Issue number from selected repository"><button type="button" class="small-action" data-action="github-project-add-issue">Add issue</button><input id="github-project-draft-title" placeholder="Draft issue title"><input id="github-project-draft-body" placeholder="Draft issue description"><button type="button" class="small-action" data-action="github-project-draft-create">Create Draft Issue</button></div>
+      <div class="code-github-project-tools"><select id="github-project-view"><option value="board" ${projectView === "board" ? "selected" : ""}>Kanban</option><option value="table" ${projectView === "table" ? "selected" : ""}>Table</option><option value="roadmap" ${projectView === "roadmap" ? "selected" : ""}>Roadmap</option></select><input id="github-project-filter" value="${escapeHtml(projectFilter)}" placeholder="Filter title, repo, priority or assignee"><select id="github-project-priority-filter"><option value="all">All priorities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div>
+      <div class="code-github-project-tools"><input id="github-project-field-name" placeholder="New field name (e.g. Priority)"><select id="github-project-field-type"><option value="SINGLE_SELECT">Single select</option><option value="TEXT">Text</option><option value="DATE">Date</option><option value="NUMBER">Number</option></select><input id="github-project-field-options" placeholder="Options for select: Low, Medium, High, Critical"><button type="button" class="small-action" data-action="github-project-field-create">Create custom field</button></div>
       <div id="github-project-board">${renderGitHubProjectItems()}</div>
-      <small class="code-git-hint">The board uses the project Status single-select field when available. Choose a status on a card to move it. Project items are limited to the first 100.</small>
+      <small class="code-git-hint">Projects are loaded on demand (up to 50 per owner and 100 items per project). Add date fields named Start date and Due date, and a Priority single-select field to unlock planning and overdue views. Organization access depends on your GitHub membership and token permissions.</small>
     </div>
     <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" ${unreadNotificationsOnly ? "checked" : ""}> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
     <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
@@ -222,6 +241,32 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
 }
 
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
+  root.querySelector<HTMLSelectElement>("#github-project-owner-type")?.addEventListener("change", (event) => { projectOwnerType = (event.currentTarget as HTMLSelectElement).value as "user" | "organization"; });
+  root.querySelector<HTMLInputElement>("#github-project-owner")?.addEventListener("input", (event) => { projectOwner = (event.currentTarget as HTMLInputElement).value; });
+  root.querySelector<HTMLSelectElement>("#github-project-view")?.addEventListener("change", (event) => { projectView = (event.currentTarget as HTMLSelectElement).value as "board" | "table" | "roadmap"; const board = root.querySelector<HTMLDivElement>("#github-project-board"); if (board) board.innerHTML = renderGitHubProjectItems(); bindProjectStatusEvents(root, render); });
+  root.querySelector<HTMLInputElement>("#github-project-filter")?.addEventListener("input", (event) => { projectFilter = (event.currentTarget as HTMLInputElement).value; const board = root.querySelector<HTMLDivElement>("#github-project-board"); if (board) board.innerHTML = renderGitHubProjectItems(); bindProjectStatusEvents(root, render); });
+  root.querySelector<HTMLSelectElement>("#github-project-priority-filter")?.addEventListener("change", (event) => { projectPriorityFilter = (event.currentTarget as HTMLSelectElement).value; const board = root.querySelector<HTMLDivElement>("#github-project-board"); if (board) board.innerHTML = renderGitHubProjectItems(); bindProjectStatusEvents(root, render); });
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-draft-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((item) => item.id === selectedProjectId);
+    const title = root.querySelector<HTMLInputElement>("#github-project-draft-title")?.value.trim() ?? "";
+    const body = root.querySelector<HTMLInputElement>("#github-project-draft-body")?.value ?? "";
+    if (!project || !title) throw new Error("Select a project and enter a draft issue title.");
+    await githubGraphQL("mutation($project:ID!,$title:String!,$body:String!){addProjectV2DraftIssue(input:{projectId:$project,title:$title,body:$body}){projectItem{id}}}", { project: project.id, title, body });
+    await loadGitHubProjects();
+    statusMessage = "Created a draft issue in " + project.title + ".";
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-project-field-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const project = githubProjects.find((item) => item.id === selectedProjectId);
+    const name = root.querySelector<HTMLInputElement>("#github-project-field-name")?.value.trim() ?? "";
+    const dataType = root.querySelector<HTMLSelectElement>("#github-project-field-type")?.value ?? "TEXT";
+    const optionsText = root.querySelector<HTMLInputElement>("#github-project-field-options")?.value ?? "";
+    if (!project || !name) throw new Error("Select a project and enter a field name.");
+    const input: Record<string, unknown> = { projectId: project.id, name, dataType };
+    if (dataType === "SINGLE_SELECT") { const options = optionsText.split(",").map((value) => value.trim()).filter(Boolean); if (options.length < 2 || options.length > 25) throw new Error("Single-select fields need 2–25 comma-separated options."); input.singleSelectOptions = options.map((option) => ({ name: option })); }
+    await githubGraphQL("mutation($input:CreateProjectV2FieldInput!){createProjectV2Field(input:$input){projectV2Field{id name}}}", { input });
+    await loadGitHubProjects();
+    statusMessage = "Created custom field " + name + ".";
+  }));
   root.querySelector<HTMLButtonElement>('[data-action="github-projects-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
     await loadGitHubProjects();
     statusMessage = "Loaded " + githubProjects.length + " GitHub Project(s).";
@@ -236,8 +281,11 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const title = root.querySelector<HTMLInputElement>("#github-project-create-title")?.value.trim() ?? "";
     const description = root.querySelector<HTMLInputElement>("#github-project-create-description")?.value.trim() ?? "";
     if (!title) throw new Error("Project title is required.");
-    const owner = await githubGraphQL<{ viewer: { id: string } }>("query { viewer { id } }");
-    const result = await githubGraphQL<{ createProjectV2?: { projectV2?: { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean } | null } | null }>("mutation($owner:ID!,$title:String!,$description:String!){createProjectV2(input:{ownerId:$owner,title:$title,shortDescription:$description}){projectV2{id number title shortDescription url closed}}}", { owner: owner.viewer.id, title, description });
+    const ownerLogin = projectOwner.trim() || authenticatedUser!.login;
+    const ownerData = projectOwnerType === "organization" ? await githubGraphQL<{ organization?: { id: string } | null }>("query($login:String!){organization(login:$login){id}}", { login: ownerLogin }) : await githubGraphQL<{ user?: { id: string } | null }>("query($login:String!){user(login:$login){id}}", { login: ownerLogin });
+    const ownerId = projectOwnerType === "organization" ? ownerData.organization?.id : ownerData.user?.id;
+    if (!ownerId) throw new Error("GitHub could not find this project owner or you lack access.");
+    const result = await githubGraphQL<{ createProjectV2?: { projectV2?: { id: string; number: number; title: string; shortDescription?: string | null; url: string; closed: boolean } | null } | null }>("mutation($owner:ID!,$title:String!,$description:String!){createProjectV2(input:{ownerId:$owner,title:$title,shortDescription:$description}){projectV2{id number title shortDescription url closed}}}", { owner: ownerId, title, description });
     if (!result.createProjectV2?.projectV2) throw new Error("GitHub did not return the created project.");
     await loadGitHubProjects();
     selectedProjectId = result.createProjectV2.projectV2.id;
@@ -435,6 +483,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     issueMilestones = [];
     githubProjects = [];
     selectedProjectId = "";
+    projectOwner = ""; projectOwnerType = "user"; projectFilter = ""; projectPriorityFilter = "all"; projectView = "board";
     openIssues = [];
     githubProjects = []; selectedProjectId = "";
     statusMessage = "Disconnected. The in-memory token has been cleared.";
