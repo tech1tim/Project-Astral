@@ -10,6 +10,9 @@ export interface SystemSnapshot {
   storagePersisted: boolean | null;
   online: boolean;
   effectiveConnection: string | null;
+  effectiveRttMs?: number | null;
+  downlinkMbps?: number | null;
+  saveData?: boolean | null;
   batteryLevel: number | null;
   batteryCharging: boolean | null;
   secureContext: boolean;
@@ -62,6 +65,9 @@ export async function readSystemSnapshot(): Promise<SystemSnapshot> {
     storagePersisted,
     online: navigator.onLine,
     effectiveConnection: nav.connection?.effectiveType ?? null,
+    effectiveRttMs: typeof nav.connection?.rtt === "number" && Number.isFinite(nav.connection.rtt) ? nav.connection.rtt : null,
+    downlinkMbps: typeof nav.connection?.downlink === "number" && Number.isFinite(nav.connection.downlink) ? nav.connection.downlink : null,
+    saveData: typeof nav.connection?.saveData === "boolean" ? nav.connection.saveData : null,
     batteryLevel,
     batteryCharging,
     secureContext: window.isSecureContext

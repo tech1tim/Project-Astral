@@ -108,3 +108,8 @@ Expanded SMART metrics are parsed from the read-only `smartctl -a` output. ATA a
 ## Stage 103 — system diagnostics and repair guidance
 
 System diagnostics are evaluated locally from telemetry already collected by the app. The report includes advisory thresholds and suggested manual actions only. It does not invoke repair utilities, modify files or settings, change network configuration, or terminate processes. Exported Markdown/JSON reports may contain device names, volume identifiers, hardware status and process counts; review the contents before sharing. Missing browser or hardware telemetry is labelled unavailable rather than inferred. SMART results are read-only and depend on `smartmontools`, device/controller support and operating-system permissions. A SMART `PASSED` status is not a guarantee against future failure; back up important data regularly.
+
+
+## Stage 104 — network diagnostics
+
+Network endpoint checks are manual and user initiated. Astral sends one HTTP `HEAD` request to the exact URL entered, without credentials, with caching disabled and redirects not followed. Only HTTP/HTTPS schemes are accepted; embedded URL credentials are rejected. The feature does not scan ports or enumerate hosts. Browser CORS, TLS, DNS, redirect and network-policy restrictions may make a result inconclusive; these are reported as unknown instead of being mislabelled as an offline host. Remote plain-HTTP endpoints are not encrypted; use HTTPS wherever possible. Check only endpoints you own or are authorised to test. Probe history is kept locally, capped at 60 entries, and may include endpoint URLs and response metadata; review the CSV before sharing it.

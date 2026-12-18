@@ -13,7 +13,7 @@ describe("system diagnostics center", () => {
   });
   it("marks missing battery and network telemetry unknown rather than guessing", () => {
     const report = createSystemDiagnosticReport({ hardware: [], networkOnline: null }, 2000);
-    expect(report.findings.map(item => item.severity)).toEqual(["unknown", "unknown"]);
+    expect(report.findings.map(item => item.severity)).toEqual(["unknown", "unknown", "unknown"]);
   });
   it("does not warn for a healthy battery or SMART pass", () => {
     const report = createSystemDiagnosticReport({ hardware: [], networkOnline: true, battery: { present: true, chargePercent: 80, charging: true, healthPercent: 92 }, smartDevices: [{ device: "disk0", status: "PASSED" }] });
