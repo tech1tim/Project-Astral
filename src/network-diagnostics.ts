@@ -42,9 +42,25 @@ export function appendNetworkProbeHistory(history: NetworkProbeHistoryEntry[], r
   const entry: NetworkProbeHistoryEntry = { url: result.url.slice(0, 2048), status: result.status, httpStatus: result.httpStatus, elapsedMs: result.elapsedMs, checkedAt: result.checkedAt };
   return [...safeHistory, entry].slice(-NETWORK_HISTORY_LIMIT);
 }
+function isNetworkProbeHistoryEntry(item: unknown): item is NetworkProbeHistoryEntry {
+  if (!item || typeof item !== "object") return false;
+  const entry = item as Record<string, unknown>;
+  const status = entry.status;
+  const checkedAt = entry.checkedAt;
+  const elapsedMs = entry.elapsedMs;
+  const httpStatus = entry.httpStatus;
+  return typeof entry.url === "string" && ["reachable", "slow", "service-error", "unreachable", "unknown"].includes(String(status)) &&
+    typeof checkedAt === "number" && Number.isFinite(checkedAt) && checkedAt > 0 && checkedAt <= 8640000000000000 &&
+    (elapsedMs === null || typeof elapsedMs === "number" && Number.isFinite(elapsedMs) && elapsedMs >= 0) &&
+    (httpStatus === null || typeof httpStatus === "number" && Number.isInteger(httpStatus) && httpStatus >= 0 && httpStatus <= 599);
+}
 export function readNetworkProbeHistory(raw: string | null | undefined): NetworkProbeHistoryEntry[] {
   if (!raw) return [];
-  try { const value: unknown = JSON.parse(raw); if (!Array.isArray(value)) return []; return value.filter((item): item is NetworkProbeHistoryEntry => !!item && typeof item === "object" && typeof item.url === "string" && ["reachable", "slow", "service-error", "unreachable", "unknown"].includes(String((item as NetworkProbeHistoryEntry).status)) && Number.isFinite((item as NetworkProbeHistoryEntry).checkedAt) && (item as NetworkProbeHistoryEntry).checkedAt > 0 && (item as NetworkProbeHistoryEntry).checkedAt <= 8640000000000000 && ((item as NetworkProbeHistoryEntry).elapsedMs === null || typeof (item as NetworkProbeHistoryEntry).elapsedMs === "number" && Number.isFinite((item as NetworkProbeHistoryEntry).elapsedMs) && (item as NetworkProbeHistoryEntry).elapsedMs >= 0) && ((item as NetworkProbeHistoryEntry).httpStatus === null || Number.isInteger((item as NetworkProbeHistoryEntry).httpStatus) && (item as NetworkProbeHistoryEntry).httpStatus! >= 0 && (item as NetworkProbeHistoryEntry).httpStatus! <= 599)).slice(-NETWORK_HISTORY_LIMIT); } catch { return []; }
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value.filter(isNetworkProbeHistoryEntry).slice(-NETWORK_HISTORY_LIMIT);
+  } catch { return []; }
 }
 function csv(value: string): string { return '"' + value.replace(/"/g, '""') + '"'; }
 export function networkProbeHistoryCsv(history: NetworkProbeHistoryEntry[]): string {
