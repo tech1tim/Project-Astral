@@ -54,6 +54,7 @@ let githubReleases: GitHubRelease[] = [];
 let generatedReleaseNotes = "";
 let suggestedReleaseTag = "";
 let releaseCompareSummary = "";
+let releaseBaseTag = "";
 let projectCalendarMode: "day" | "month" | "week" | "list" = "month";
 let projectCalendarOffset = 0;
 
@@ -335,7 +336,7 @@ function buildReleaseChangelog(commits: GitHubCompareCommit[]): string {
   return Object.entries(groups).filter(([,items])=>items.length).map(([heading,items])=>"### "+heading+"\n"+items.join("\n")).join("\n\n");
 }
 async function generateReleaseNotes(root: HTMLElement): Promise<void> {
-  const baseTag = root.querySelector<HTMLSelectElement>("#github-release-base-tag")?.value ?? "";
+  const baseTag = root.querySelector<HTMLSelectElement>("#github-release-base-tag")?.value ?? releaseBaseTag;
   if (!baseTag) throw new Error("Load releases and choose a published base release first.");
   const comparison = await api<GitHubCompareResult>("/repos/" + repoPath() + "/compare/" + encodeURIComponent(baseTag) + "...HEAD");
   if (!comparison.commits.length) throw new Error("No commits found between " + baseTag + " and the repository's default branch.");
@@ -409,7 +410,7 @@ export function renderGitHubRemotePanel(): string {
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
     </div>
-    <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-planner"><label>Compare from published release<select id="github-release-base-tag"><option value="">Choose base release</option>${githubReleases.filter((release)=>!release.draft&&!release.prerelease).map((release)=>`<option value="${escapeHtml(release.tag_name)}">${escapeHtml(release.name||release.tag_name)} (${escapeHtml(release.tag_name)})</option>`).join("")}</select></label><button type="button" class="small-action" data-action="github-release-generate-notes" ${busy || !authenticatedUser ? "disabled" : ""}>Generate changelog + suggest version</button><small class="code-git-hint">${escapeHtml(releaseCompareSummary || "Compares the selected release with the repository default branch using GitHub commit history.")}</small></div><div class="code-github-release-create"><input id="github-release-tag" value="${escapeHtml(suggestedReleaseTag)}" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="7" placeholder="Release notes">${escapeHtml(generatedReleaseNotes)}</textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
+    <section class="code-github-form code-github-releases"><div class="code-github-release-heading"><strong>GitHub Releases</strong><button type="button" class="small-action" data-action="github-releases-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh releases</button></div><div class="code-github-release-planner"><label>Compare from published release<select id="github-release-base-tag"><option value="">Choose base release</option>${githubReleases.filter((release)=>!release.draft&&!release.prerelease).map((release)=>`<option value="${escapeHtml(release.tag_name)}" ${release.tag_name===releaseBaseTag?"selected":""}>${escapeHtml(release.name||release.tag_name)} (${escapeHtml(release.tag_name)})</option>`).join("")}</select></label><button type="button" class="small-action" data-action="github-release-generate-notes" ${busy || !authenticatedUser ? "disabled" : ""}>Generate changelog + suggest version</button><small class="code-git-hint">${escapeHtml(releaseCompareSummary || "Compares the selected release with the repository default branch using GitHub commit history.")}</small></div><div class="code-github-release-create"><input id="github-release-tag" value="${escapeHtml(suggestedReleaseTag)}" placeholder="Tag (e.g. v1.5.0)"><input id="github-release-title" placeholder="Release title"><textarea id="github-release-notes" rows="7" placeholder="Release notes">${escapeHtml(generatedReleaseNotes)}</textarea><label><input id="github-release-draft" type="checkbox" checked> Create as draft (recommended)</label><label><input id="github-release-prerelease" type="checkbox"> Pre-release</label><button type="button" class="small-action" data-action="github-release-create" ${busy || !authenticatedUser ? "disabled" : ""}>Create release</button></div><div id="github-release-list" class="code-github-list">${renderGitHubReleases()}</div><small class="code-git-hint">Drafts remain unpublished until explicitly published in GitHub. Creating a published release is an explicit choice.</small></section>
     <div class="code-github-actions">
       <div class="code-github-form">
         <strong>Create remote branch</strong>
@@ -869,8 +870,10 @@ async function withBusy(render: () => void, action: () => Promise<void>): Promis
 export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => void): void {
   root.querySelector<HTMLButtonElement>('[data-action="github-releases-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
     githubReleases = await api<GitHubRelease[]>("/repos/" + repoPath() + "/releases?per_page=100");
+    if (!githubReleases.some((release) => release.tag_name === releaseBaseTag && !release.draft && !release.prerelease)) releaseBaseTag = githubReleases.find((release) => !release.draft && !release.prerelease)?.tag_name ?? "";
     statusMessage = "Loaded " + githubReleases.length + " GitHub release(s).";
   }));
+  root.querySelector<HTMLSelectElement>("#github-release-base-tag")?.addEventListener("change", (event) => { releaseBaseTag = (event.currentTarget as HTMLSelectElement).value; });
   root.querySelector<HTMLButtonElement>('[data-action="github-release-generate-notes"]')?.addEventListener("click", () => void withBusy(render, async () => { await generateReleaseNotes(root); }));
   root.querySelector<HTMLTextAreaElement>("#github-release-notes")?.addEventListener("input", (event) => { generatedReleaseNotes = (event.currentTarget as HTMLTextAreaElement).value; });
   root.querySelector<HTMLInputElement>("#github-release-tag")?.addEventListener("input", (event) => { suggestedReleaseTag = (event.currentTarget as HTMLInputElement).value; });
@@ -883,7 +886,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     if (!/^[A-Za-z0-9._/-]{1,100}$/.test(tag_name) || tag_name.startsWith("/") || tag_name.includes("..")) throw new Error("Enter a valid release tag name.");
     const release = await api<GitHubRelease>("/repos/" + repoPath() + "/releases", { method: "POST", body: JSON.stringify({ tag_name, name: name || tag_name, body, draft, prerelease, generate_release_notes: !body.trim() }) });
     githubReleases = [release, ...githubReleases.filter((entry) => entry.id !== release.id)];
-    generatedReleaseNotes = ""; suggestedReleaseTag = ""; releaseCompareSummary = "";
+    generatedReleaseNotes = ""; suggestedReleaseTag = ""; releaseCompareSummary = ""; releaseBaseTag = "";
     statusMessage = (draft ? "Created draft release " : "Published release ") + release.tag_name + ".";
   }));
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-release-delete"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
