@@ -1,0 +1,69 @@
+name: Rust Dependency Security Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/rust-security.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src-tauri/**'
+      - '.github/workflows/rust-security.yml'
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-audit:
+    name: Audit Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Detect committed Cargo lockfile
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f src-tauri/Cargo.lock ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+            echo "## Reproducibility warning" >> "$GITHUB_STEP_SUMMARY"
+            echo "No Cargo.lock is committed. A temporary lockfile was generated for this audit; reproducible Rust builds require reviewing and merging the Cargo lockfile bootstrap PR." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: Run RustSec audit
+        run: cargo audit --file src-tauri/Cargo.lock --json > cargo-audit.json
+      - name: Upload RustSec report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cargo-audit.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Summarize lockfile status
+        if: always()
+        run: |
+          if [[ '${{ steps.lockfile.outputs.present }}' == 'true' ]]; then
+            echo 'Cargo.lock is committed; this audit used the repository-resolved dependency graph.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Cargo.lock was temporary; this audit is useful security feedback but is not yet a reproducible-build guarantee.' >> "$GITHUB_STEP_SUMMARY"
+          fi
