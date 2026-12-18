@@ -343,8 +343,7 @@ export async function fetchRemote(repoId: string): Promise<{ branches: string[];
   await ensureOrigin(repoId);
   const result = await git.fetch({ fs, http, dir, remote: "origin", prune: true, ...authOptions() });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
-  const fetched = Object.keys(result.fetchHead ?? {});
-  return { branches, fetched };
+  return { branches, fetched: branches };
 }
 
 export async function pushRemote(repoId: string): Promise<{ branch: string; ok: boolean }> {
@@ -358,8 +357,7 @@ export async function pushRemote(repoId: string): Promise<{ branch: string; ok: 
     fs, http, dir, remote: "origin", ref: branch, remoteRef: branch,
     force: false, onAuth: () => credentials,
   });
-  const ok = !result.refs?.heads || result.refs.heads[branch] !== "[rejected]";
-  if (!ok) throw new Error("GitHub rejected the push. Fetch first and check whether the remote branch has new commits.");
+  if (!result.ok) throw new Error("GitHub rejected the push. Fetch first and check whether the remote branch has new commits.");
   await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
   await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
   return { branch, ok: true };
