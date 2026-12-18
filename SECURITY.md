@@ -230,3 +230,8 @@ Workflow templates are validated local metadata, limited to 50 templates and 20 
 ## Visual workflow designer (Stage 125)
 
 The designer stores a bounded local draft containing at most 20 nodes and 19 connections. Node identifiers, labels, operation types, conditions, coordinates and connection endpoints are validated. The current execution model permits a single connected path (at most one incoming and one outgoing edge per node); graph cycles and disconnected graphs cannot be saved as runnable templates. JSON imports are versioned and limited to 32 KB. Only registered built-in operations are accepted. Draft persistence stores metadata only, never executable code. No user scripts, shell commands, remote execution, or arbitrary plug-ins are introduced.
+
+
+## Advanced workflow engine (Stage 126)
+
+Advanced workflows are validated directed acyclic graphs limited to 30 nodes and 90 edges. Nodes accept only the registered `system-diagnostics` and `export-report` operations; repeated execution is bounded to ten invocations per node. Branches use explicit edge rules (`always`, success/failure, true/false); no expressions, dynamic code, shell commands, or arbitrary plugins are evaluated. Independent nodes may execute concurrently, while joins wait for all predecessor nodes to reach a terminal state. Data passed between steps is JSON-serialized and bounded to 16 KB per result. Local checkpoints are capped at 64 KB and are bound to a fingerprint of the exact graph; they contain statuses and JSON outputs only, never callbacks or executable code. A checkpoint must be reviewed as local application data and is not encrypted by this feature. The Stage 125 visual editor remains a sequential-path editor until a later UI integration stage.
