@@ -163,6 +163,7 @@ type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-reso
 let performanceProfile: PerformanceProfile = readPerformanceProfile();
 let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
 const workloadScheduler = new AdaptiveWorkloadScheduler(performanceProfile, () => { if (activeSection === "monitor") render(); });
+const runningAutomationIds = new Set<string>();
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
 let graphQuery = "";
@@ -2145,7 +2146,20 @@ function render(): void {
       try { const name = app!.querySelector<HTMLInputElement>("#automation-name")?.value ?? ""; const raw = app!.querySelector<HTMLSelectElement>("#automation-frequency")?.value ?? "daily"; const frequency: AutomationFrequency = raw === "hourly" || raw === "weekly" ? raw : "daily"; const plans = readAutomationPlans(localStorage); const plan = createAutomationPlan({ id: "auto-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,7), name, frequency }); if (plans.length >= 50) throw new Error("The schedule limit of 50 has been reached."); if (!writeAutomationPlans(localStorage, [...plans, plan])) throw new Error("Could not save schedules in local storage."); render(); } catch (error) { systemMessage = error instanceof Error ? error.message : "Could not create schedule."; render(); }
     });
     app!.querySelectorAll<HTMLButtonElement>('[data-action="toggle-automation"]').forEach(button => button.addEventListener("click", () => { const id = button.dataset.planId ?? ""; const plans = readAutomationPlans(localStorage).map(plan => plan.id === id ? {...plan, enabled: !plan.enabled} : plan); writeAutomationPlans(localStorage, plans); render(); }));
-    app!.querySelector<HTMLButtonElement>('[data-action="run-due-automation"]')?.addEventListener("click", () => { const plans = readAutomationPlans(localStorage); const due = dueAutomationPlans(plans); if (!due.length) { systemMessage = "No enabled automation tasks are due."; render(); return; } for (const plan of due) { try { workloadScheduler.enqueue({ id: "scheduled-" + plan.id + "-" + Date.now().toString(36), label: plan.name, priority: "low", run: async () => { let error: string | null = null; try { await refreshSystemMonitor(); if (nativeMonitorError) throw new Error(nativeMonitorError); } catch (cause) { error = cause instanceof Error ? cause.message : "Diagnostics failed."; throw cause; } finally { const current = readAutomationPlans(localStorage); writeAutomationPlans(localStorage, current.map(item => item.id === plan.id ? recordAutomationRun(item, Date.now(), error) : item)); } } }); } catch (error) { systemMessage = error instanceof Error ? error.message : "Could not queue due task."; } } render(); });
+    app!.querySelector<HTMLButtonElement>('[data-action="run-due-automation"]')?.addEventListener("click", () => {
+      const due = dueAutomationPlans(readAutomationPlans(localStorage)).filter(plan => !runningAutomationIds.has(plan.id));
+      if (!due.length) { systemMessage = "No enabled automation tasks are due."; render(); return; }
+      for (const plan of due) {
+        runningAutomationIds.add(plan.id);
+        try { workloadScheduler.enqueue({ id: "scheduled-" + plan.id + "-" + Date.now().toString(36), label: plan.name, priority: "low", run: async () => {
+          let error: string | null = null;
+          try { await refreshSystemMonitor(); if (nativeMonitorError) throw new Error(nativeMonitorError); }
+          catch (cause) { error = cause instanceof Error ? cause.message : "Diagnostics failed."; throw cause; }
+          finally { const current = readAutomationPlans(localStorage); writeAutomationPlans(localStorage, current.map(item => item.id === plan.id ? recordAutomationRun(item, Date.now(), error) : item)); runningAutomationIds.delete(plan.id); }
+        } }); } catch (error) { runningAutomationIds.delete(plan.id); systemMessage = error instanceof Error ? error.message : "Could not queue due task."; }
+      }
+      render();
+    });
     app!.querySelector<HTMLButtonElement>('[data-action="export-automation"]')?.addEventListener("click", () => { const blob = new Blob([automationMarkdown(readAutomationPlans(localStorage))], {type:"text/markdown;charset=utf-8"}); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-automation.md"; link.click(); URL.revokeObjectURL(url); });
     app!.querySelector<HTMLButtonElement>('[data-action="queue-diagnostics"]')?.addEventListener("click", () => {
       const selected = app!.querySelector<HTMLSelectElement>("#workload-priority")?.value ?? "normal";
