@@ -215,6 +215,7 @@ export async function getBranches(repoId: string): Promise<string[]> {
 }
 
 export async function checkoutBranch(repoId: string, branch: string): Promise<void> {
+  await assertNoActiveGitMerge(repoId, "switch branches");
   const dir = `/git/${repoId}`;
   await git.checkout({ fs, dir, ref: branch });
   const repo = await getClonedRepo(repoId);
@@ -273,6 +274,7 @@ export async function listStashes(repoId: string): Promise<GitStashEntry[]> {
 }
 
 export async function createStash(repoId: string): Promise<GitStashEntry> {
+  await assertNoActiveGitMerge(repoId, "create a stash");
   const dir = "/git/" + repoId;
   const branch = await git.currentBranch({ fs, dir, fullname: false });
   if (!branch) throw new Error("Check out a branch before creating a stash.");
@@ -299,6 +301,7 @@ export async function createStash(repoId: string): Promise<GitStashEntry> {
 }
 
 export async function applyStash(repoId: string, stashId: string): Promise<void> {
+  await assertNoActiveGitMerge(repoId, "apply a stash");
   const entry = await stashTransaction<GitStashEntry | undefined>("readonly", (store) => store.get(stashId));
   if (!entry || entry.repoId !== repoId) throw new Error("The selected stash does not belong to this repository.");
   const branch = await git.currentBranch({ fs, dir: "/git/" + repoId, fullname: false });
@@ -386,6 +389,7 @@ export async function getCurrentBranch(repoId: string): Promise<string> {
 }
 
 export async function commitChanges(repoId: string, message: string, author: { name: string; email: string }): Promise<string> {
+  await assertNoActiveGitMerge(repoId, "create a regular commit");
   const trimmed = message.trim();
   if (!trimmed) throw new Error("Enter a commit message.");
   if (!author.name.trim() || !author.email.trim()) throw new Error("Enter your Git author name and email.");
@@ -550,6 +554,7 @@ export async function fetchRemote(repoId: string, corsProxy: string): Promise<{ 
 }
 
 export async function pushRemote(repoId: string, corsProxy: string): Promise<{ branch: string; ok: boolean }> {
+  await assertNoActiveGitMerge(repoId, "push the repository");
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   const credentials = getGitHubAuth();
@@ -571,6 +576,7 @@ export async function pullRemote(
   author: { name: string; email: string },
   corsProxy: string,
 ): Promise<{ branch: string; oid: string }> {
+  await assertNoActiveGitMerge(repoId, "pull the repository");
   const dir = "/git/" + repoId;
   await ensureOrigin(repoId);
   if (!getGitHubAuth()) throw new Error("Connect GitHub with a token that has Contents: read permission before pulling.");
@@ -598,6 +604,7 @@ export async function pullRemote(
 
 /** Cherry-pick one ordinary commit onto the checked-out branch. */
 export async function cherryPickCommit(repoId: string, oid: string, committer: { name: string; email: string }): Promise<string> {
+  await assertNoActiveGitMerge(repoId, "cherry-pick a commit");
   const dir = "/git/" + repoId;
   const target = oid.trim();
   if (!/^[0-9a-f]{40}$/i.test(target)) throw new Error("Enter a full 40-character commit SHA.");
@@ -652,6 +659,7 @@ export async function mergeLocalBranch(
   sourceBranch: string,
   identity: { name: string; email: string },
 ): Promise<{ oid: string; fastForward: boolean; alreadyMerged: boolean; mergeCommit: boolean }> {
+  await assertNoActiveGitMerge(repoId, "start another merge");
   const dir = "/git/" + repoId;
   const preview = await previewBranchMerge(repoId, sourceBranch);
   if (!identity.name.trim() || !identity.email.trim()) throw new Error("Enter your Git name and email before merging.");
@@ -738,6 +746,12 @@ export async function getGitMergeConflictSession(repoId: string): Promise<GitMer
     const value = await reqResult(tx.objectStore(MERGE_STORE).get(repoId)) as GitMergeConflictSession | undefined;
     return value ?? null;
   } finally { db.close(); }
+}
+
+async function assertNoActiveGitMerge(repoId: string, operation: string): Promise<void> {
+  if (await getGitMergeConflictSession(repoId)) {
+    throw new Error("Cannot " + operation + " while a merge conflict session is active. Continue or abort the merge first.");
+  }
 }
 
 /** Start a merge that leaves explicit, recoverable conflict markers for manual resolution. */
