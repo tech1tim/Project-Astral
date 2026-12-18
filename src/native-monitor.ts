@@ -46,3 +46,24 @@ export async function terminateNativeProcess(pid: number): Promise<boolean> {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid process ID.");
   return invoke<boolean>("terminate_native_process", { pid });
 }
+
+export interface NativeBatteryHealth {
+  present: boolean;
+  status: string | null;
+  charge_percent: number | null;
+  health_percent: number | null;
+  cycle_count: number | null;
+  source: string;
+  detail: string;
+}
+export interface NativeSmartDeviceHealth { device: string; status: string; detail: string; }
+export interface NativeStorageBatterySnapshot {
+  battery: NativeBatteryHealth;
+  smart_devices: NativeSmartDeviceHealth[];
+  smartctl_available: boolean;
+  smart_detail: string;
+}
+export async function getStorageBatterySnapshot(): Promise<NativeStorageBatterySnapshot> {
+  if (!isTauri()) throw new Error("Storage and battery diagnostics require the installed desktop app.");
+  return invoke<NativeStorageBatterySnapshot>("get_storage_battery_snapshot");
+}
