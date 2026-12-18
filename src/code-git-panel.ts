@@ -159,7 +159,7 @@ export function bindCodeGitPanelEvents(root: HTMLElement, render: () => void): v
   root.querySelector<HTMLSelectElement>("#git-merge-source")?.addEventListener("change", (event) => { state.mergeSource = (event.currentTarget as HTMLSelectElement).value; state.mergePreview = ""; });
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-preview"]')?.addEventListener("click", () => void previewMerge(render));
   root.querySelector<HTMLButtonElement>('[data-action="git-merge-run"]')?.addEventListener("click", () => void runMerge(root, render));
-  root.querySelector<HTMLButtonElement>('[data-action="git-merge-resolve"]')?.addEventListener("click", () => void beginConflictMerge(root, render));
+  root.querySelector<HTMLButtonElement>('[data-action="git-merge-resolve"]')?.addEventListener("click", () => void beginConflictMerge(render));
   root.querySelectorAll<HTMLButtonElement>('[data-action="git-conflict-select"]').forEach((button) => button.addEventListener("click", () => {
     const file = state.mergeSession?.files.find((entry) => entry.path === button.dataset.conflictPath);
     if (file) { state.conflictPath = file.path; state.conflictDraft = file.resolution || file.ours; render(); }
@@ -318,7 +318,7 @@ function setConflictDraft(side: "base" | "ours" | "theirs", render: () => void):
   state.conflictDraft = side === "base" ? file.base : side === "ours" ? file.ours : file.theirs;
   render();
 }
-async function beginConflictMerge(root: HTMLElement, render: () => void): Promise<void> {
+async function beginConflictMerge(render: () => void): Promise<void> {
   if (!state.selected || !state.mergeSource) return;
   if (!window.confirm("Start an interactive merge of '" + state.mergeSource + "' into '" + state.current + "'? The working tree must be clean. Conflicting files will be written with markers and saved for recovery.")) return;
   state.busy = true; state.status = "Starting recoverable merge…"; render();
