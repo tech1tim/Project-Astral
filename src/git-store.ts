@@ -613,3 +613,52 @@ export async function cherryPickCommit(repoId: string, oid: string, committer: {
   await git.cherryPick({ fs, dir, oid: target, dryRun: true, abortOnConflict: true, committer: identity });
   return git.cherryPick({ fs, dir, oid: target, abortOnConflict: true, committer: identity });
 }
+
+
+/** List local tag names in a cloned repository. */
+export async function listGitTags(repoId: string): Promise<string[]> {
+  return git.listTags({ fs, dir: "/git/" + repoId });
+}
+
+function validateGitTagName(value: string): string {
+  const name = value.trim();
+  const segments = name.split("/");
+  if (!name || name.length > 120 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)
+    || name.includes("..") || name.includes("@{") || name.includes("//")
+    || name.endsWith("/") || name.endsWith(".")
+    || segments.some((part) => !part || part.startsWith(".") || part.endsWith(".lock"))) {
+    throw new Error("Enter a valid tag name, for example v1.5.0 or release/1.5.0.");
+  }
+  return name;
+}
+
+/** Create an annotated tag at the current commit; existing tags are never overwritten. */
+export async function createGitTag(
+  repoId: string,
+  value: string,
+  message: string,
+  tagger: { name: string; email: string },
+): Promise<void> {
+  const dir = "/git/" + repoId;
+  const name = validateGitTagName(value);
+  if (!message.trim()) throw new Error("A tag message is required.");
+  if (!tagger.name.trim() || !tagger.email.trim()) throw new Error("Git author name and email are required.");
+  const existing = await git.listTags({ fs, dir });
+  if (existing.includes(name)) throw new Error("Tag '" + name + "' already exists. Existing tags are not overwritten.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("Check out a branch before creating a release tag.");
+  const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  await git.tag({
+    fs, dir, ref: name, object: oid, message: message.trim(),
+    tagger: { name: tagger.name.trim(), email: tagger.email.trim(), timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 },
+  });
+}
+
+/** Delete a local tag reference without changing any commit or branch. */
+export async function deleteGitTag(repoId: string, value: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const name = validateGitTagName(value);
+  const existing = await git.listTags({ fs, dir });
+  if (!existing.includes(name)) throw new Error("Tag '" + name + "' does not exist in this local repository.");
+  await git.deleteRef({ fs, dir, ref: "refs/tags/" + name });
+}
