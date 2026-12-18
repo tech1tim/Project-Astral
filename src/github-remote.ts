@@ -87,6 +87,17 @@ function projectFieldValue(card: ProjectCard, fieldName: string): string {
   return String(value?.name ?? value?.title ?? value?.date ?? value?.text ?? value?.number ?? value?.users?.nodes?.map((user) => user.login).join(", ") ?? "");
 }
 
+type ProjectTaskTemplate = { id: string; name: string; title: string; body: string; priority: string; dueDate: string };
+let projectTaskTemplates: ProjectTaskTemplate[] = [];
+let projectArchiveFilter: "active" | "archived" = "active";
+function loadProjectTaskTemplates(): void {
+  if (typeof localStorage === "undefined" || !selectedProjectId) { projectTaskTemplates = []; return; }
+  const key = "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    projectTaskTemplates = Array.isArray(parsed) ? parsed.filter((item): item is ProjectTaskTemplate => !!item && typeof item.id === "string" && typeof item.name === "string" && typeof item.title === "string" && typeof item.body === "string" && typeof item.priority === "string" && typeof item.dueDate === "string") : [];
+  } catch { projectTaskTemplates = []; }
+}
 function renderGitHubProjectItems(): string {
   const project = githubProjects.find((item) => item.id === selectedProjectId);
   if (!project) return `<small class="code-git-hint">Choose a personal or organization owner, then load Projects.</small>`;
@@ -123,6 +134,7 @@ function repoPath(): string {
 }
 
 export function renderGitHubRemotePanel(): string {
+  loadProjectTaskTemplates();
   return `<section class="code-github-remote">
     <div class="code-git-heading"><div><strong>GitHub · Remote workspace</strong><small>Remote branches · pull requests · issues</small></div>
       <span class="code-github-account">${authenticatedUser ? "Connected as @" + escapeHtml(authenticatedUser.login) : "Not connected"}</span>
@@ -231,6 +243,48 @@ function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
     await loadGitHubProjects();
     statusMessage = "Moved project item to " + (githubProjects.find((project) => project.id === projectId)?.title ?? "the selected project") + ".";
   })));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-project-archive"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const itemId = button.dataset.itemId ?? "";
+    if (!selectedProjectId || !itemId) throw new Error("Select a project item first.");
+    const item = githubProjects.find((project) => project.id === selectedProjectId)?.items.nodes.find((entry) => entry.id === itemId);
+    if (!item) throw new Error("The selected project item is no longer loaded.");
+    const mutation = item.isArchived ? "unarchiveProjectV2Item" : "archiveProjectV2Item";
+    await githubGraphQL("mutation($project:ID!,$item:ID!){"+mutation+"(input:{projectId:$project,itemId:$item}){item{id}}}", { project: selectedProjectId, item: itemId });
+    selectedProjectItems.delete(itemId);
+    await loadGitHubProjects();
+    statusMessage = item.isArchived ? "Restored project item from archive." : "Archived project item.";
+  })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-task-template-save"]')?.addEventListener("click", () => {
+    const name = root.querySelector<HTMLInputElement>("#github-task-template-name")?.value.trim() ?? "";
+    const title = root.querySelector<HTMLInputElement>("#github-task-template-title")?.value.trim() ?? "";
+    const body = root.querySelector<HTMLTextAreaElement>("#github-task-template-body")?.value ?? "";
+    const priority = root.querySelector<HTMLInputElement>("#github-task-template-priority")?.value.trim() ?? "";
+    const dueDate = root.querySelector<HTMLInputElement>("#github-task-template-due")?.value ?? "";
+    if (!name || !title) { statusMessage = "Template name and task title are required."; render(); return; }
+    if (typeof localStorage === "undefined") { statusMessage = "This environment does not support local browser storage."; render(); return; }
+    const key = "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
+    const template: ProjectTaskTemplate = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8), name, title, body, priority, dueDate };
+    projectTaskTemplates = [...projectTaskTemplates, template];
+    try { localStorage.setItem(key, JSON.stringify(projectTaskTemplates)); statusMessage = "Saved task template locally in this browser."; } catch { projectTaskTemplates = projectTaskTemplates.filter((item) => item.id !== template.id); statusMessage = "Could not save the template. Check browser storage availability."; }
+    render();
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="github-task-template-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const templateId = root.querySelector<HTMLSelectElement>("#github-task-template-select")?.value ?? "";
+    const template = projectTaskTemplates.find((item) => item.id === templateId);
+    if (!template || !selectedProjectId) throw new Error("Choose a saved task template first.");
+    const created = await githubGraphQL<{ addProjectV2DraftIssue?: { projectItem?: { id?: string } } }>("mutation($project:ID!,$title:String!,$body:String!){addProjectV2DraftIssue(input:{projectId:$project,title:$title,body:$body}){projectItem{id}}}", { project: selectedProjectId, title: template.title, body: template.body });
+    const itemId = created.addProjectV2DraftIssue?.projectItem?.id;
+    if (!itemId) throw new Error("GitHub did not return the new Draft Issue.");
+    const project = githubProjects.find((entry) => entry.id === selectedProjectId);
+    const priorityField = project?.fields.nodes.find((field) => field.name.toLowerCase() === "priority");
+    const priorityOption = priorityField?.options?.find((option) => option.name.toLowerCase() === template.priority.toLowerCase());
+    if (priorityField && priorityOption) await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}", { project: selectedProjectId, item: itemId, field: priorityField.id, option: priorityOption.id });
+    const dueField = project?.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
+    if (dueField && template.dueDate) await githubGraphQL("mutation($project:ID!,$item:ID!,$field:ID!,$date:Date!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{date:$date}}){projectV2Item{id}}}", { project: selectedProjectId, item: itemId, field: dueField.id, date: template.dueDate });
+    await loadGitHubProjects();
+    statusMessage = "Created Draft Issue from template.";
+  })));
+  root.querySelector<HTMLSelectElement>("#github-project-archive-filter")?.addEventListener("change", (event) => { projectArchiveFilter = (event.currentTarget as HTMLSelectElement).value === "archived" ? "archived" : "active"; selectedProjectItems.clear(); render(); });
   root.querySelectorAll<HTMLButtonElement>('[data-action="github-dependency-add"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
     const issueId = button.dataset.issueId ?? "";
     const blockerId = button.closest<HTMLElement>(".code-github-project-card, .code-github-roadmap-item")?.querySelector<HTMLSelectElement>("[data-dependency-select]")?.value ?? "";
