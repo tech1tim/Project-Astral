@@ -389,17 +389,65 @@ export async function commitChanges(repoId: string, message: string, author: { n
   return git.commit({ fs, dir, message: trimmed, author: { name: author.name.trim(), email: author.email.trim() } });
 }
 
-export async function getFileDiff(repoId: string, filepath: string): Promise<string> {
+export async function getFileDiff(repoId: string, filepath: string, context = 3): Promise<string> {
   const dir = "/git/" + repoId;
   let before = "";
-  try { const oid = await git.resolveRef({ fs, dir, ref: "HEAD" }); const blob = await git.readBlob({ fs, dir, oid, filepath }); before = new TextDecoder("utf-8", { fatal: true }).decode(blob.blob); } catch { /* new file or absent from HEAD */ }
+  try {
+    const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    const blob = await git.readBlob({ fs, dir, oid, filepath });
+    before = new TextDecoder("utf-8", { fatal: true }).decode(blob.blob);
+  } catch { /* new file or absent from HEAD */ }
   let after = "";
-  try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); } catch { /* deleted file */ }
-  if (before.includes("\0") || after.includes("\0")) return "Binary file — text diff is unavailable.";
-  const output = ["--- HEAD", "+++ WORKTREE"];
-  for (const line of before.split("\n").slice(0, 300)) output.push("- " + line);
-  for (const line of after.split("\n").slice(0, 300)) output.push("+ " + line);
-  return output.join("\n");
+  try { after = new TextDecoder("utf-8", { fatal: true }).decode(await fs.promises.readFile(dir + "/" + filepath)); }
+  catch { /* deleted file */ }
+  if (before.includes("\\0") || after.includes("\\0")) return "Binary file — text diff is unavailable.";
+  const oldLines = before.replace(/\\r\\n/g, "\\n").split("\\n");
+  const newLines = after.replace(/\\r\\n/g, "\\n").split("\\n");
+  if (oldLines.length * newLines.length > 250000) {
+    return "Diff is too large for the in-browser contextual algorithm (maximum 250,000 line-pairs).\\nOld: " + oldLines.length + " lines\\nNew: " + newLines.length + " lines";
+  }
+  const rows = oldLines.length + 1;
+  const cols = newLines.length + 1;
+  const dp = new Uint32Array(rows * cols);
+  for (let i = oldLines.length - 1; i >= 0; i--) {
+    for (let j = newLines.length - 1; j >= 0; j--) {
+      dp[i * cols + j] = oldLines[i] === newLines[j]
+        ? dp[(i + 1) * cols + j + 1] + 1
+        : Math.max(dp[(i + 1) * cols + j], dp[i * cols + j + 1]);
+    }
+  }
+  const edits: Array<{ kind: " " | "+" | "-"; line: string; oldNo: number; newNo: number }> = [];
+  let i = 0, j = 0;
+  while (i < oldLines.length || j < newLines.length) {
+    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) {
+      edits.push({ kind: " ", line: oldLines[i] ?? "", oldNo: i + 1, newNo: j + 1 }); i++; j++;
+    } else if (j < newLines.length && (i >= oldLines.length || dp[i * cols + j + 1] >= dp[(i + 1) * cols + j])) {
+      edits.push({ kind: "+", line: newLines[j] ?? "", oldNo: i + 1, newNo: j + 1 }); j++;
+    } else {
+      edits.push({ kind: "-", line: oldLines[i] ?? "", oldNo: i + 1, newNo: j + 1 }); i++;
+    }
+  }
+  const changed = edits.map((edit, index) => edit.kind === " " ? -1 : index).filter(index => index >= 0);
+  if (!changed.length) return "No textual differences.";
+  const ranges: Array<[number, number]> = [];
+  for (const index of changed) {
+    const from = Math.max(0, index - Math.max(0, context));
+    const to = Math.min(edits.length - 1, index + Math.max(0, context));
+    const last = ranges[ranges.length - 1];
+    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to);
+    else ranges.push([from, to]);
+  }
+  const output = ["--- a/" + filepath, "+++ b/" + filepath];
+  for (const [from, to] of ranges) {
+    const slice = edits.slice(from, to + 1);
+    const oldStart = slice.find(edit => edit.kind !== "+")?.oldNo ?? 1;
+    const newStart = slice.find(edit => edit.kind !== "-")?.newNo ?? 1;
+    const oldCount = slice.filter(edit => edit.kind !== "+").length;
+    const newCount = slice.filter(edit => edit.kind !== "-").length;
+    output.push("@@ -" + oldStart + "," + oldCount + " +" + newStart + "," + newCount + " @@");
+    for (const edit of slice) output.push(edit.kind + edit.line);
+  }
+  return output.join("\\n");
 }
 
 
