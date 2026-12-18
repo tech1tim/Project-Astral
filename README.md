@@ -1130,7 +1130,7 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 ## Stage 76 — release planning, project timeline and calendar export
 
 - Add a Gantt-style timeline for active, non-archived project items. It reads a Start date field (if configured) and a Due date / End date field. Items without a start date are rendered as milestones; Astral does not invent task durations. The timeline is limited to 60 loaded items.
-- Expand the team deadline view with Month, Week and List modes and previous/next/today navigation. Views use the loaded project items and recognized Due date / Target date / Deadline fields; they are not a remote calendar synchronization service.
+- Expand the team deadline view with Day, Month, Week and List modes and previous/next/today navigation. Views use the loaded project items and recognized Due date / Target date / Deadline fields; they are not a remote calendar synchronization service.
 - Export active dated project items as an `.ics` calendar file. Events are date-only all-day entries; the exclusive end date follows RFC 5545 conventions. The export includes title, priority/status description, and the Issue/PR URL when available.
 - Manage GitHub Releases for the selected repository: refresh up to 100 releases, create a release from a tag, optionally generate GitHub release notes, choose draft or published state, and delete a release after confirmation. Draft creation is selected by default. Deleting a release does not delete its Git tag.
 - Release operations use the connected GitHub token and repository permissions. GitHub enforces access, tag validity and release rules. Publishing is never performed automatically.
