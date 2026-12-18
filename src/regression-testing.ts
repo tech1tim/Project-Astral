@@ -53,7 +53,7 @@ export function assessRegressionRisk(changes: SnapshotChange[], impactedTests: I
   let score = Math.min(25, changes.length * 2); const reasons: string[] = [];
   if (changes.length) reasons.push(changes.length + " source file(s) changed.");
   if (impactedTests.length) { score += Math.min(20, impactedTests.length * 3); reasons.push(impactedTests.length + " likely impacted test file(s) identified."); }
-  if (comparison?.newFailures.length) { score += 55; reasons.push(comparison.newFailures.length + " newly failing test(s) detected in imported reports."); }
+  if (comparison?.newFailures.length) { score += 60; reasons.push(comparison.newFailures.length + " newly failing test(s) detected in imported reports."); }
   if (comparison?.persistentFailures.length) { score += 15; reasons.push(comparison.persistentFailures.length + " persistent failing test(s) remain."); }
   if (changes.some(change => change.kind === "removed")) { score += 10; reasons.push("One or more files were removed."); }
   if (changes.length && !impactedTests.length) { score += 25; reasons.push("No related test files were identified; coverage may be incomplete."); }

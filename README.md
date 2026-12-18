@@ -1268,7 +1268,7 @@ The Software Quality Center can now:
 
 The GitHub Actions pipeline now defines explicit quality gates:
 
-- Web quality matrix on Node.js 20 and 22: install dependencies, run a dedicated TypeScript type-check, execute the unit suite with a JUnit report, and produce the production web build.
+- Web quality gate on Node.js 20: install dependencies, run a dedicated TypeScript type-check, execute the unit suite with a JUnit report, and produce the production web build. Node 22 was evaluated, but its bundled npm failed even while attempting to update npm itself in the GitHub runner; it is excluded rather than leaving a permanently failing matrix leg.
 - Native desktop matrix on Ubuntu, Windows and macOS: repeat type-check/tests/web build, check Rust formatting and backend compilation, then build the platform installer (DEB/AppImage, MSI or DMG).
 - Test reports and desktop installers are uploaded as workflow artifacts. Reports are retained for 14 days.
 - Pull request, push-to-main and manual workflow triggers are supported; superseded runs on the same ref are cancelled to reduce wasted CI time.
@@ -1283,7 +1283,6 @@ The repository currently has no committed `package-lock.json`. `npm audit` requi
 GitHub Actions reports check results, but a repository ruleset must mark them as required before GitHub blocks merges on failure. In **Settings → Rules → Branch rulesets**, edit the active ruleset for `main` and require these checks:
 
 - `Type-check and test (Node 20)`
-- `Type-check and test (Node 22)`
 - `Desktop installer (ubuntu-24.04)`
 - `Desktop installer (windows-latest)`
 - `Desktop installer (macos-latest)`
@@ -1293,6 +1292,7 @@ Require the dependency audit check only after a committed lockfile exists and th
 ### Stage 90 limitations
 
 - The workflow uses `npm install` because no lockfile is currently committed; dependency resolution is therefore not fully reproducible yet.
+- Node 22 is not currently a supported CI target because the runner's bundled npm failed during installation/update. The workflow currently verifies Node 20 only.
 - A dependency audit is skipped until `package-lock.json` is committed. Do not interpret the skipped job as a clean security audit.
 - GitHub branch protection/ruleset settings must be updated by a repository administrator to make the listed checks mandatory. The workflow cannot enforce merge blocking by itself.
 - Native builds depend on GitHub-hosted runner availability and platform-specific toolchains. A started job is not a successful build; inspect each completed job and artifact.
