@@ -1296,3 +1296,21 @@ Require the dependency audit check only after a committed lockfile exists and th
 - A dependency audit is skipped until `package-lock.json` is committed. Do not interpret the skipped job as a clean security audit.
 - GitHub branch protection/ruleset settings must be updated by a repository administrator to make the listed checks mandatory. The workflow cannot enforce merge blocking by itself.
 - Native builds depend on GitHub-hosted runner availability and platform-specific toolchains. A started job is not a successful build; inspect each completed job and artifact.
+
+## Stage 91 — Dependency Lockfile, Security & Reproducible Builds
+
+- The project declares Node.js 20 or newer in `package.json`.
+- CI checks for a committed npm lockfile. When `package-lock.json` exists, web and native jobs use `npm ci`; until the bootstrap PR is merged, CI clearly reports that it is temporarily using `npm install`.
+- A manually triggered **Dependency lockfile bootstrap** workflow resolves the declared dependency graph using Node.js 20, validates the generated lockfile, and opens a dedicated pull request. Review and merge that PR to make subsequent CI installs deterministic.
+- The dependency audit job installs only the locked dependency tree with lifecycle scripts disabled, uploads the complete JSON audit report, and fails on high or critical npm advisories.
+- Lockfile absence is explicitly reported as an unavailable audit, never as a clean security result.
+
+### Generate and commit the npm lockfile
+
+1. Merge the Stage 91 workflow changes.
+2. Open **Actions → Dependency lockfile bootstrap → Run workflow** on `main`.
+3. Wait for the workflow to open its `chore: generate npm dependency lockfile` pull request.
+4. Review the generated `package-lock.json`, its npm audit report and the PR checks; merge only after reviewing any advisories.
+5. Once the lockfile is on `main`, CI automatically switches to `npm ci` for web and desktop builds and runs the dependency audit.
+
+Do not hand-edit the lockfile or treat an absent/skipped audit as evidence that dependencies are vulnerability-free.
