@@ -195,3 +195,8 @@ Battery and SMART measurements are read locally by the desktop app and retained 
 Maintenance analysis uses manually initiated read-only snapshots. It requires at least three samples over seven days for a trend and may show simple linear extrapolations to general screening thresholds. These are not calibrated failure probabilities or guarantees. SMART fields can be vendor-specific, unavailable or interpreted differently by firmware and controllers. A missing metric is not a healthy result. General thresholds must not override manufacturer-specific limits or service advice.
 
 No disk self-tests, write tests, stress tests, repair, replacement, process termination, configuration changes or automatic maintenance are performed by this feature. A SMART FAILED result is surfaced as a device-reported status; verify it using the manufacturer's tools and maintain independent backups.
+
+
+## Local hardware maintenance records
+
+Hardware service entries, replacement-part notes, optional costs and maintenance schedules are stored in local browser or desktop-webview storage. They are not synchronized or uploaded by this feature. Treat free-text notes as private data on a shared device, avoid entering serial numbers or personal identifiers unless necessary, and export only to a trusted location. Clearing site data or resetting the desktop webview can erase the records. The feature does not run repair commands, write to hardware, or verify completed service.
