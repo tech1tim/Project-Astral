@@ -789,7 +789,7 @@ Astral Code now has an optional GitHub remote workspace alongside the local Git 
 
 ### Token safety and permissions
 
-The token is held only in the JavaScript module's memory. Astral does not write it to localStorage, IndexedDB, project files or logs; disconnecting clears the in-memory value. Reloading or closing the app clears it as well. Use a fine-grained token restricted to the repositories you need. For these features, grant repository **Metadata: read**, **Pull requests: read/write**, and **Issues: read/write**. The app also reads the authenticated user's profile. Do not paste a token into a shared/public computer, and revoke it from GitHub if it may have been exposed.
+The token is held only in the JavaScript module's memory. Astral does not write it to localStorage, IndexedDB, project files or logs; disconnecting clears the in-memory value. Reloading or closing the app clears it as well. Use a fine-grained token restricted to the repositories you need. For these features, grant repository **Metadata: read**, **Contents: read/write** (for creating branches), **Pull requests: read/write**, and **Issues: read/write**. The app also reads the authenticated user's profile. Do not paste a token into a shared/public computer, and revoke it from GitHub if it may have been exposed.
 
 ### Current limitations
 
