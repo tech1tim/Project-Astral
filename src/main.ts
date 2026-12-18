@@ -17,6 +17,7 @@ import { analyseRootCauses, rootCauseAnalysisMarkdown } from "./root-cause-analy
 import { appendIncidentResponsePlans, createIncidentResponsePlans, incidentResponsePlansJson, incidentResponsePlansMarkdown, readIncidentResponsePlans, updateIncidentResponseStep, type IncidentResponsePlan, type ResponseStepStatus } from "./incident-response-planning";
 import { RECOVERY_WORKFLOW_TEMPLATES, appendRecoveryWorkflows, approveRecoveryWorkflowStep, cancelRecoveryWorkflow, createRecoveryWorkflow, readRecoveryWorkflows, recoveryWorkflowsJson, recoveryWorkflowsMarkdown, refreshRecoveryWorkflowDependencies, startRecoveryWorkflowStep, verifyRecoveryWorkflowStep, type RecoveryTemplateId, type RecoveryWorkflow } from "./recovery-workflows";
 import { advancedIncidentIntelligenceMarkdown, analyseAdvancedIncidentIntelligence } from "./advanced-incident-intelligence";
+import { analyseChangeIntelligence, appendOperationalChange, appendPreventiveAction, changeIntelligenceMarkdown, createOperationalChange, createPreventiveAction, operationalChangesJson, preventiveActionsJson, readOperationalChanges, readPreventiveActions, updatePreventiveAction, type ChangeCategory, type ChangeStatus, type PreventiveActionStatus } from "./incident-prevention-intelligence";
 import { addNetworkEndpoint, createNetworkEndpoint, networkEndpointHistoriesJson, networkEndpointsJson, networkFleetStatus, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointDependencies, setNetworkEndpointEnabled, type NetworkEndpoint, type NetworkEndpointHistories } from "./network-endpoints";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
@@ -128,6 +129,9 @@ let incidentResponsePlans: IncidentResponsePlan[] = readIncidentResponsePlans(re
 let incidentResponseMessage = "Generate a response plan from the current root-cause findings. Plans are advisory and never execute actions.";
 let recoveryWorkflows: RecoveryWorkflow[] = readRecoveryWorkflows(readLocalSetting("astral-recovery-workflows-v1", ""));
 let recoveryWorkflowMessage = "Create an operator-guided recovery workflow from a saved response plan. No commands are executed.";
+let operationalChanges = readOperationalChanges(readLocalSetting("astral-operational-changes-v1", ""));
+let preventiveActions = readPreventiveActions(readLocalSetting("astral-preventive-actions-v1", ""));
+let preventionMessage = "Record deployments and operational changes, then track preventive work locally. Temporal association is not proof of cause.";
 let incidentNotificationsEnabled = readLocalSetting("astral-network-incident-notifications", "false") === "true";
 let networkIncidentMessage = "Incident tracking is active locally. Browser notifications are optional.";
 let networkSamplingEnabled = readLocalSetting("astral-network-live-sampling", "false") === "true";
