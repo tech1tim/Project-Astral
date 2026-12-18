@@ -375,6 +375,7 @@ export async function pullRemote(
   if (changes.length) throw new Error("Commit or discard local changes before pulling. The working tree must be clean.");
   const branch = await git.currentBranch({ fs, dir, fullname: false });
   if (!branch) throw new Error("A branch must be checked out before pulling.");
+  await git.fetch({ fs, http, dir, remote: "origin", prune: true, onAuth: () => getGitHubAuth()! });
   const branches = await git.listBranches({ fs, dir, remote: "origin" });
   if (!branches.includes(branch)) throw new Error("The remote branch '" + branch + "' does not exist. Fetch and select a branch that exists remotely.");
   const result = await git.pull({
