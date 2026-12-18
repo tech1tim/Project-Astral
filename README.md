@@ -1174,3 +1174,7 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Dismiss/reopen Dependabot and code-scanning alerts only after a confirmation dialog. GitHub permissions and policy determine whether the mutation succeeds.
 - Each alert category loads independently. Missing permissions, disabled features, or unavailable endpoints are surfaced as category-specific errors rather than being represented as an empty clean bill of health.
 - Results are limited to the first 100 alerts per category; cursor pagination, alert bulk actions, secret resolution, security policy editing, and remediation PR creation are not included.
+
+## Stage 81 — Vulnerability remediation planning
+
+The GitHub Security Center now groups open Dependabot findings by package, prioritizes groups by their highest reported severity, and surfaces the first patched version when GitHub provides one. Dependabot, code-scanning, and secret-scanning findings can each create a GitHub remediation issue with the alert link and a practical checklist. Secret values are never copied into issue content. Issue creation requires an explicit confirmation and GitHub Issues write permission. Recommendations are advisory; Astral does not modify dependency files, install packages, rotate credentials, or claim a vulnerability is fixed. The view is limited to alerts loaded by Stage 80 (first 100 per category).
