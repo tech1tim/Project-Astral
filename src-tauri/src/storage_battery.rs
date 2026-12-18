@@ -542,6 +542,6 @@ mod tests {
     #[test]
     fn ignores_unrelated_raw_attribute_ids_for_ssd_life() {
         let output = "202 Some_Unrelated_Counter 0x0030 099 099 001 Old_age Offline - 91";
-        assert_eq!(parse_smart_metrics(output).5, None);
+        assert_eq!(parse_smart_metrics(output).ssd_life_remaining_percent, None);
     }
 }
