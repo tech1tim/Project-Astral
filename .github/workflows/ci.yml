@@ -36,8 +36,18 @@ jobs:
           retention-days: 14
       - name: Enforce high and critical dependency audit
         run: npm audit --audit-level=high
+      - name: Prepare test report directory
+        run: node -e "require('node:fs').mkdirSync('reports', { recursive: true })"
       - name: Unit tests
-        run: npm test
+        run: npm test -- --reporter=junit --outputFile=reports/junit.xml
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build
         run: npm run build
 
@@ -68,8 +78,18 @@ jobs:
           node-version: 20
       - name: Install frontend dependencies
         run: npm install
+      - name: Prepare test report directory
+        run: node -e "require('node:fs').mkdirSync('reports', { recursive: true })"
       - name: Unit tests
-        run: npm test
+        run: npm test -- --reporter=junit --outputFile=reports/junit.xml
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build frontend for Tauri context
         run: npm run build
       - name: Generate platform icon assets
