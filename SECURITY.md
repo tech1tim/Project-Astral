@@ -205,3 +205,8 @@ Hardware service entries, replacement-part notes, optional costs and maintenance
 ## Resource optimization diagnostics
 
 Resource optimisation uses locally collected desktop telemetry and retained performance samples. Reports can identify process names and resource usage; review exported reports before sharing them. The advisor does not terminate processes, change operating-system power settings, execute shell commands, upload telemetry or modify hardware. Browser mode does not have access to native process or system-wide CPU metrics.
+
+
+## Adaptive workload scheduling (Stage 121)
+
+The workload scheduler accepts only in-process tasks explicitly submitted by Project Astral. Its queue, task metadata and executable callbacks are held in memory for the current app session; no callbacks or queue contents are restored and executed after restart. Task labels and errors are bounded before display/export. Priority controls dispatch order only, and cancellation applies only to tasks that have not started. Running tasks are not forcefully interrupted when the queue is paused or the profile changes. The scheduler does not suspend/terminate external processes, invoke shell commands, change operating-system power plans, or upload telemetry. Exported queue reports may contain task labels and error messages; review them before sharing.
