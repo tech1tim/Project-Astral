@@ -1641,3 +1641,8 @@ System Monitor includes a drag-and-drop visual editor for local workflow templat
 - Keep an editable local draft in browser/app local storage, including incomplete drafts.
 
 **Current scope:** the visual layout is an editor for the existing sequential workflow runner. Conditions support `always`, `on-success`, and `on-failure`; arbitrary multi-branch graph execution, user scripts, and shell commands are not supported. The editor currently registers only built-in diagnostics and report export operations.
+
+
+## Advanced Workflow Engine (Stage 126)
+
+The workflow engine adds a validated directed acyclic graph (DAG) runner with conditional `always`, `on-success`, `on-failure`, `if-true` and `if-false` edges. Independent nodes in the same dependency layer execute concurrently; convergence nodes wait for all incoming dependencies and run when at least one incoming route is active. Each node uses one of the registered built-in System Monitor operations. A node may repeat its built-in operation 1–10 times. JSON outputs are passed to downstream operations as read-only workflow context, and checkpoints allow a run to pause after a bounded number of nodes and resume against the exact same graph fingerprint. Graphs are limited to 30 nodes, 90 edges, 10 incoming/outgoing edges per node, 16 KB per output and 64 KB per checkpoint. This engine API is introduced separately from the Stage 125 visual editor; the editor UI has not yet been converted to author arbitrary DAGs.
