@@ -130,7 +130,7 @@ export async function getTotalRepoStorage(): Promise<number> {
 
 // -- Clone operations --
 
-export async function cloneRepo(url: string, owner: string, name: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
+export async function cloneRepo(url: string, owner: string, name: string, corsProxy: string, onProgress?: (event: { phase: string; loaded: number; total: number | null }) => void): Promise<ClonedRepo> {
   if (!/^[a-zA-Z0-9_.-]+$/.test(owner) || !/^[a-zA-Z0-9_.-]+$/.test(name)) throw new Error("Repository owner or name contains unsupported characters.");
   const id = owner + "/" + name;
   if (await getClonedRepo(id)) throw new Error("This repository is already cloned locally. Select it from the repository list instead of cloning over it.");
@@ -138,7 +138,7 @@ export async function cloneRepo(url: string, owner: string, name: string, onProg
   await rmrf(fs, dir);
   await mkdirp(fs, dir);
   try {
-    await git.clone({ fs, http, dir, url, depth: 500, singleBranch: false, onProgress: (event: { phase: string; loaded: number; total: number | null }) => onProgress?.(event) });
+    await git.clone({ fs, http, dir, url, corsProxy: requireTrustedCorsProxy(corsProxy), depth: 500, singleBranch: false, onProgress: (event: { phase: string; loaded: number; total: number | null }) => onProgress?.(event) });
   } catch (error) {
     await rmrf(fs, dir);
     throw error;
