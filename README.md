@@ -1194,3 +1194,12 @@ The Tools workspace includes a local source-code quality review panel. Select so
 **Important limits:** this is a text-based heuristic review, not an AST parser, compiler, linter, security scanner, or proof of a defect. Repeated lines and complexity indicators can produce false positives; review each finding manually. Only files explicitly selected by the user are analyzed. Coverage is shown only from a recognized LCOV report and is never inferred from source code. Files are read locally and are not uploaded.
 
 The existing dependency manifest/lockfile inventory remains available in the same Tools workspace. Stage 83 also corrects the Stage 82 test import path so CI can resolve the dependency analyzer module from the tests directory.
+
+ 
+## Stage 84 — Advanced Testing & Debugging Center
+
+The Tools workspace can import JUnit XML, Vitest/Jest JSON test reports, and plain-text diagnostic logs. It summarizes imported test outcomes, displays failures, identifies recurring failures across imported reports, compares same-named test outcomes to flag potentially flaky tests, extracts common error signatures from logs, and exports a Markdown analysis.
+
+**Important limits:** this feature analyzes reports produced by an external test runner; it does not execute tests, invoke shell commands, or run code. Flaky-test detection is a heuristic based on different outcomes for matching test names across the selected reports. Plain-text log parsing uses common error patterns and can miss or misclassify messages. Review all diagnostics in their original CI output.
+
+Stage 84 also corrects npm lockfile classification so a top-level package is marked as a direct dependency only when it is declared in package.json. This prevents transitive packages hoisted to the top-level node_modules directory from being incorrectly labeled as direct dependencies.

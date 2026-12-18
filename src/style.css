@@ -421,3 +421,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Stage 83 — Software Quality Center */
 .quality-secondary-heading{margin-top:34px}.quality-secondary-heading h2{font-size:22px;margin:0}.quality-severity{display:inline-block;padding:3px 7px;border-radius:6px;text-transform:uppercase;font-size:9px;font-weight:700}.quality-high{background:rgba(205,65,65,.15);color:#e06a6a}.quality-medium{background:rgba(210,145,45,.15);color:#d39a43}.quality-low{background:rgba(90,145,190,.15);color:#6ca5d1}@media(max-width:640px){.quality-secondary-heading{margin-top:24px}}
+
+/* Stage 84 — Test & Debug Center */
+.test-analysis-table td:last-child{white-space:normal;min-width:220px}.test-status-failed{color:var(--danger)}.test-status-passed{color:var(--success)}.test-status-skipped{color:var(--muted)}
