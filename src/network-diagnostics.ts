@@ -1,4 +1,4 @@
-export type NetworkProbeStatus = "reachable" | "slow" | "unreachable" | "unknown";
+export type NetworkProbeStatus = "reachable" | "slow" | "service-error" | "unreachable" | "unknown";
 export interface NetworkProbeResult { url: string; status: NetworkProbeStatus; httpStatus: number | null; elapsedMs: number | null; detail: string; checkedAt: number; }
 export interface NetworkProbeHistoryEntry { url: string; status: NetworkProbeStatus; httpStatus: number | null; elapsedMs: number | null; checkedAt: number; }
 export const NETWORK_HISTORY_LIMIT = 60;
@@ -16,7 +16,7 @@ export function classifyNetworkProbe(elapsedMs: number | null, httpStatus: numbe
   if (timedOut) return "unreachable";
   if (elapsedMs === null || !Number.isFinite(elapsedMs) || elapsedMs < 0 || httpStatus === null) return "unknown";
   if (httpStatus >= 200 && httpStatus < 500) return elapsedMs >= 1000 ? "slow" : "reachable";
-  if (httpStatus >= 500) return "unreachable";
+  if (httpStatus >= 500) return "service-error";
   return "unknown";
 }
 export async function probeNetworkEndpoint(value: string, timeoutMs = 5000): Promise<NetworkProbeResult> {
@@ -30,7 +30,7 @@ export async function probeNetworkEndpoint(value: string, timeoutMs = 5000): Pro
     const elapsedMs = Math.max(0, Math.round(performance.now() - started));
     if (response.type === "opaqueredirect" || response.status === 0) return { url, status: "unknown", httpStatus: null, elapsedMs, detail: "Redirect or response details are hidden by browser security policy.", checkedAt: Date.now() };
     const status = classifyNetworkProbe(elapsedMs, response.status);
-    return { url, status, httpStatus: response.status, elapsedMs, detail: "HTTP " + response.status + " · " + elapsedMs + " ms", checkedAt: Date.now() };
+    return { url, status, httpStatus: response.status, elapsedMs, detail: "HTTP " + response.status + " · " + elapsedMs + " ms" + (new URL(url).protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname) ? " · unencrypted HTTP" : ""), checkedAt: Date.now() };
   } catch (error) {
     const elapsedMs = Math.max(0, Math.round(performance.now() - started));
     const timeoutReached = timedOut || error instanceof Error && error.name === "AbortError";
@@ -38,7 +38,7 @@ export async function probeNetworkEndpoint(value: string, timeoutMs = 5000): Pro
   } finally { globalThis.clearTimeout(timeout); }
 }
 export function appendNetworkProbeHistory(history: NetworkProbeHistoryEntry[], result: NetworkProbeResult): NetworkProbeHistoryEntry[] {
-  const safeHistory = history.filter(item => item && typeof item.url === "string" && ["reachable", "slow", "unreachable", "unknown"].includes(item.status) && Number.isFinite(item.checkedAt) && item.checkedAt > 0 && (item.elapsedMs === null || Number.isFinite(item.elapsedMs) && item.elapsedMs >= 0) && (item.httpStatus === null || Number.isInteger(item.httpStatus) && item.httpStatus >= 0 && item.httpStatus <= 599)).slice(-NETWORK_HISTORY_LIMIT);
+  const safeHistory = history.filter(item => item && typeof item.url === "string" && ["reachable", "slow", "service-error", "unreachable", "unknown"].includes(item.status) && Number.isFinite(item.checkedAt) && item.checkedAt > 0 && (item.elapsedMs === null || Number.isFinite(item.elapsedMs) && item.elapsedMs >= 0) && (item.httpStatus === null || Number.isInteger(item.httpStatus) && item.httpStatus >= 0 && item.httpStatus <= 599)).slice(-NETWORK_HISTORY_LIMIT);
   const entry: NetworkProbeHistoryEntry = { url: result.url.slice(0, 2048), status: result.status, httpStatus: result.httpStatus, elapsedMs: result.elapsedMs, checkedAt: result.checkedAt };
   return [...safeHistory, entry].slice(-NETWORK_HISTORY_LIMIT);
 }
