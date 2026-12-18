@@ -27,6 +27,7 @@ export function createOperationalChange(input:Omit<OperationalChange,"id">,id:st
  return {id,title:input.title.trim(),category:input.category,endpointIds,changedAt:input.changedAt,summary:input.summary.trim(),status:input.status,rollbackAvailable:input.rollbackAvailable};
 }
 export function appendOperationalChange(items:OperationalChange[],change:OperationalChange):OperationalChange[]{if(!validChange(change))throw new Error("Invalid operational change.");return [...items.filter(validChange).filter(item=>item.id!==change.id),change].slice(-CHANGE_HISTORY_LIMIT);}
+export function updateOperationalChangeStatus(items:OperationalChange[],id:string,status:ChangeStatus):OperationalChange[]{if(!CHANGE_STATUSES.includes(status))return items;return items.map(item=>item.id===id?{...item,status}:item);}
 export function createPreventiveAction(input:Omit<PreventiveAction,"id"|"completedAt">,id:string,endpoints:NetworkEndpoint[],incidents:NetworkIncident[],now=Date.now()):PreventiveAction{
  if(!safeText(id,120)||!safeText(input.title,160)||!safeText(input.description,1200)||!Number.isFinite(now)||now<0||!safeTime(input.createdAt)||(input.dueAt!==null&&!safeTime(input.dueAt))||input.createdAt>now+5*60_000)throw new Error("Enter a valid preventive action and creation time.");
  if(input.endpointId!==null&&!endpoints.some(item=>item.id===input.endpointId))throw new Error("Select a configured endpoint.");
