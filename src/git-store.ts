@@ -176,6 +176,18 @@ export async function readFile(repoId: string, path: string): Promise<string> {
   return new TextDecoder().decode(content);
 }
 
+/** Write one existing repository file after strict relative-path validation. */
+export async function writeRepositoryFile(repoId: string, path: string, content: string): Promise<void> {
+  const segments = path.split("/");
+  if (!path || path.startsWith("/") || path.includes("\\") || segments.some((part) => !part || part === "." || part === ".." || part === ".git") || /^[A-Za-z]:/.test(path)) {
+    throw new Error("Enter a safe repository-relative file path.");
+  }
+  const fullPath = `/git/${repoId}/${path}`;
+  const stat = await fs.promises.stat(fullPath).catch(() => null);
+  if (!stat || stat.isDirectory()) throw new Error("The target must be an existing file inside the cloned repository.");
+  await fs.promises.writeFile(fullPath, new TextEncoder().encode(content));
+}
+
 export interface CommitLogEntry {
   oid: string;
   message: string;
