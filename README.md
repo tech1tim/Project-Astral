@@ -1094,3 +1094,13 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - Save up to 50 recurring task templates with daily, weekly, or monthly cadence. Manually create due occurrences as GitHub Project Draft Issues; the next date advances after each successful creation.
 - Rules and recurring schedules are stored locally in the browser, scoped to the authenticated GitHub login and selected project. They do not synchronize across devices and do not run in the background. A failed multi-item run can leave earlier successful GitHub updates in place; successful updates are recorded in the local activity history.
 - The project owner lookup now uses separate typed user/organization GraphQL branches, resolving the TypeScript union error found by Stage 71 CI.
+
+
+## Project intelligence dashboard (Stage 73)
+
+- **Team workload:** groups active, non-archived project tasks by repository Issue/Pull Request assignees and Project user fields named Assignee/Assignees. Tasks without a detected assignee are counted as Unassigned. A task with multiple assignees contributes to each person's count.
+- **Deadline collisions:** highlights dates shared by two or more active tasks when a Due date, Target date, or Deadline field is configured.
+- **Dependency visibility:** counts active tasks that have one or more GitHub issue blockers.
+- **Risk assessment:** ranks up to eight active tasks using a transparent heuristic: overdue date (+40), due within three days (+25), blockers (+15 each, capped at +30), High priority (+15), or Critical/Urgent priority (+20). Scores are capped at 100 and grouped into Low, Moderate, High, and Critical bands. These are planning indicators, not predictive guarantees.
+- **Export:** download a JSON snapshot of loaded active tasks, including status, priority, due date, assignees, and blockers.
+- GitHub project loading currently retrieves up to 100 items per project and up to 10 assignees per issue/PR. Dashboard results are limited to this loaded data; no background synchronization or workload capacity limits are inferred.
