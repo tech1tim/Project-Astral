@@ -47,6 +47,7 @@ export function renderGitHubRemotePanel(): string {
       <button type="button" class="small-action" data-action="github-disconnect" ${busy || !authenticatedUser ? "disabled" : ""}>Disconnect</button>
     </div>
     <small class="code-git-hint">Token stays in memory only; it is never written to browser storage. Re-enter it after restarting Astral.</small>
+    <div class="code-github-actions"><button type="button" class="small-action" data-action="github-repositories" ${busy || !authenticatedUser ? "disabled" : ""}>Discover repositories</button><button type="button" class="small-action" data-action="github-actions" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh Actions</button></div>
     <div class="code-github-repo-row">
       <input id="github-repository" value="${escapeHtml(repository)}" placeholder="owner/repository" aria-label="GitHub repository">
       <button type="button" class="small-action" data-action="github-load" ${busy || !authenticatedUser ? "disabled" : ""}>Load remote data</button>
