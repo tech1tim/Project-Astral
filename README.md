@@ -1389,3 +1389,13 @@ The native System Monitor has an on-demand, read-only Battery & SMART health che
 - The feature does not run destructive tests, write to drives, repair filesystems, change power settings or initiate battery calibration.
 - Unsupported, inaccessible or missing information is shown as unavailable rather than estimated. Windows firmware often does not expose battery wear or cycle count through the standard battery class.
 - All collection is local. Running SMART checks may require administrator/root permissions depending on the device and operating system.
+
+## Hardware health history and alerts (Stage 101)
+
+The native System Monitor retains up to 120 manually triggered battery/SMART check snapshots in local browser storage. The history view shows recent charge level, reported battery health, cycle count and per-device SMART overall status.
+
+- A SMART `FAILED` result creates an advisory warning to back up data and investigate the drive.
+- A reported battery-health drop of at least five percentage points from the previous sample creates an advisory warning. Charge percentage changes are not treated as battery wear.
+- Export creates a CSV report. Clear history requires explicit confirmation.
+- Device labels and measurements remain in local storage; no telemetry is uploaded. Browser mode does not collect native SMART or battery information.
+- History is not continuous background monitoring and cannot guarantee detection between manual checks. Battery-health values are comparable only when the platform reports consistent design-capacity metrics.

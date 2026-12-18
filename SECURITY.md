@@ -93,3 +93,9 @@ Battery values are read from platform-provided interfaces. Cycle count and desig
 ## Code scanning workflow configuration
 
 The repository reports that GitHub CodeQL default setup is enabled. The duplicate advanced CodeQL Actions workflow has therefore been removed to avoid GitHub rejecting SARIF uploads from two competing configurations. Keep GitHub default CodeQL scanning enabled in repository security settings; do not enable a second advanced setup without first switching the repository configuration.
+
+## Hardware health history privacy (Stage 101)
+
+Up to 120 user-triggered battery and SMART snapshots are retained in the local browser storage area for this application. The records may include battery measurements, cycle counts, SMART status strings and device identifiers/paths returned by the operating system. They are not transmitted by this feature. Users can export the history to CSV or clear it from System Monitor; clearing requires confirmation. Local browser storage is not encrypted by this feature and may be accessible to other software or browser profiles with access to the same application data.
+
+Alerts are advisory: a SMART FAILED result or a battery-health decrease is not a full forensic diagnosis. A single SMART PASSED result does not guarantee future drive reliability.

@@ -4,6 +4,7 @@ import { getNativeSystemSnapshot, getStorageBatterySnapshot, terminateNativeProc
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
+import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -102,6 +103,8 @@ let nativeMonitorError = "";
 let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
 let storageBatteryBusy = false;
 let storageBatteryMessage = "Run a separate read-only battery and SMART check when you need it.";
+let hardwareHealthHistory: HardwareHealthHistorySample[] = readHardwareHealthHistory(readLocalSetting("astral-hardware-health-history-v1", ""));
+let hardwareHealthAlertsNow: string[] = hardwareHealthHistory.length ? hardwareHealthAlerts(hardwareHealthHistory[hardwareHealthHistory.length - 2] ?? null, hardwareHealthHistory[hardwareHealthHistory.length - 1]) : [];
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
@@ -1596,6 +1599,14 @@ function renderMonitorPage(): string {
       html += storageBatterySnapshot.smart_devices.length ? storageBatterySnapshot.smart_devices.map(device => '<div class="hardware-health-row"><div><strong>' + escapeHtml(device.device) + '</strong><small>' + escapeHtml(device.detail) + '</small></div><span class="hardware-health-status status-' + (device.status === "PASSED" ? "normal" : device.status === "FAILED" ? "critical" : "unknown") + '>' + escapeHtml(device.status) + '</span></div>').join("") : '<p class="monitor-note">No SMART device results are available.</p>';
     }
     html += '</section>';
+    html += '<section class="settings-section monitor-section hardware-history-panel"><div class="settings-section-heading"><h2>Health history</h2><p>' + hardwareHealthHistory.length + ' of 120 local checks retained. History stays on this device.</p></div>';
+    if (hardwareHealthAlertsNow.length) html += '<div class="hardware-alert" role="status">' + hardwareHealthAlertsNow.map(alert => '<p>' + escapeHtml(alert) + '</p>').join("") + '</div>';
+    html += '<div class="dependency-audit-actions"><button class="secondary-button" data-action="export-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Export CSV</button><button class="secondary-button" data-action="clear-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Clear history</button></div>';
+    if (hardwareHealthHistory.length) {
+      const historyRows = hardwareHealthHistory.slice(-8).reverse().map(item => '<tr><td>' + escapeHtml(new Date(item.capturedAt).toLocaleString()) + '</td><td>' + (item.batteryPresent && item.chargePercent !== null ? item.chargePercent.toFixed(0) + "%" : "—") + '</td><td>' + (item.healthPercent === null ? "—" : item.healthPercent.toFixed(1) + "%") + '</td><td>' + (item.cycleCount === null ? "—" : String(item.cycleCount)) + '</td><td>' + escapeHtml(item.smartDevices.map(device => device.device + ": " + device.status).join("; ") || "No SMART data") + '</td></tr>').join("");
+      html += '<div class="dependency-table-wrap"><table class="dependency-table"><thead><tr><th>Checked</th><th>Charge</th><th>Battery health</th><th>Cycles</th><th>SMART</th></tr></thead><tbody>' + historyRows + '</tbody></table></div>';
+    } else html += '<p class="monitor-note">No history yet. Run the battery &amp; SMART check to save the first local sample.</p>';
+    html += '</section>';
     if (native) {
       html += '<div class="monitor-grid">';
       html += metric('CPU load', native.cpu_usage_percent.toFixed(1) + '%', native.logical_processors + ' logical processors');
@@ -1663,7 +1674,14 @@ async function refreshStorageBatteryDiagnostics(): Promise<void> {
   render();
   try {
     storageBatterySnapshot = await getStorageBatterySnapshot();
-    storageBatteryMessage = "Read-only diagnostics completed. No disk tests, writes or repairs were performed.";
+    const previousSample = hardwareHealthHistory[hardwareHealthHistory.length - 1] ?? null;
+    hardwareHealthHistory = appendHardwareHealthSample(hardwareHealthHistory, storageBatterySnapshot);
+    const currentSample = hardwareHealthHistory[hardwareHealthHistory.length - 1];
+    hardwareHealthAlertsNow = currentSample ? hardwareHealthAlerts(previousSample, currentSample) : [];
+    let historySaved = true;
+    try { window.localStorage.setItem("astral-hardware-health-history-v1", JSON.stringify(hardwareHealthHistory)); }
+    catch { historySaved = false; }
+    storageBatteryMessage = historySaved ? "Read-only diagnostics completed. History saved locally; no disk tests, writes or repairs were performed." : "Diagnostics completed, but local storage could not save the history."
   } catch (error) {
     storageBatteryMessage = error instanceof Error ? error.message : "Could not read battery and SMART information.";
   } finally {
@@ -1857,6 +1875,17 @@ function render(): void {
       try { window.localStorage.setItem("astral-monitor-sampling-interval", String(monitorSamplingInterval)); } catch { /* Session-only interval when storage is unavailable. */ }
       if (monitorSamplingTimer !== null) { window.clearInterval(monitorSamplingTimer); monitorSamplingTimer = null; }
       syncMonitorSampling();
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-hardware-health-history"]')?.addEventListener("click", () => {
+      const blob = new Blob([hardwareHealthHistoryCsv(hardwareHealthHistory)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-hardware-health-history.csv"; link.click(); URL.revokeObjectURL(url);
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="clear-hardware-health-history"]')?.addEventListener("click", () => {
+      if (!window.confirm("Clear all locally stored battery and SMART health history?")) return;
+      hardwareHealthHistory = []; hardwareHealthAlertsNow = [];
+      try { window.localStorage.removeItem("astral-hardware-health-history-v1"); storageBatteryMessage = "Local hardware health history cleared."; }
+      catch { storageBatteryMessage = "History was cleared for this session, but local storage could not be updated."; }
+      render();
     });
     app!.querySelector<HTMLButtonElement>('[data-action="clear-performance-history"]')?.addEventListener("click", () => {
       if (!window.confirm("Clear all locally stored performance history?")) return;
