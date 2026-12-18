@@ -400,6 +400,38 @@ export async function commitChanges(repoId: string, message: string, author: { n
   return git.commit({ fs, dir, message: trimmed, author: { name: author.name.trim(), email: author.email.trim() } });
 }
 
+
+export async function getCommitFileDiff(repoId: string, olderOid: string, newerOid: string, filepath: string): Promise<string> {
+  const dir = "/git/" + repoId;
+  const readText = async (oid: string): Promise<string> => {
+    const blob = await git.readBlob({ fs, dir, oid, filepath });
+    if (blob.blob.includes(0)) throw new Error("Binary file — text comparison is unavailable.");
+    return new TextDecoder("utf-8", { fatal: true }).decode(blob.blob).replace(/\r\n/g, "\n");
+  };
+  const oldLines = (await readText(olderOid)).split("\n");
+  const newLines = (await readText(newerOid)).split("\n");
+  if (oldLines.length * newLines.length > 250000) throw new Error("Comparison exceeds the 250,000 line-pair safety limit.");
+  const cols = newLines.length + 1;
+  const dp = new Uint32Array((oldLines.length + 1) * cols);
+  for (let i = oldLines.length - 1; i >= 0; i--) for (let j = newLines.length - 1; j >= 0; j--) dp[i * cols + j] = oldLines[i] === newLines[j] ? dp[(i + 1) * cols + j + 1] + 1 : Math.max(dp[(i + 1) * cols + j], dp[i * cols + j + 1]);
+  const lines = ["--- " + olderOid.slice(0, 12) + ":" + filepath, "+++ " + newerOid.slice(0, 12) + ":" + filepath];
+  let i = 0, j = 0;
+  while (i < oldLines.length || j < newLines.length) {
+    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) { lines.push(" " + oldLines[i]); i++; j++; }
+    else if (j < newLines.length && (i >= oldLines.length || dp[i * cols + j + 1] >= dp[(i + 1) * cols + j])) lines.push("+" + newLines[j++]);
+    else lines.push("-" + oldLines[i++]);
+  }
+  return lines.join("\n");
+}
+
+export async function restoreFileFromCommit(repoId: string, oid: string, filepath: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const matrix = await git.statusMatrix({ fs, dir });
+  if (matrix.some((row) => row[1] !== row[2] || row[2] !== row[3])) throw new Error("Restore is blocked: commit or stash all working-tree and staged changes first.");
+  if (!filepath || filepath.startsWith("/") || filepath.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("Invalid repository file path.");
+  const blob = await git.readBlob({ fs, dir, oid, filepath });
+  await fs.promises.writeFile(dir + "/" + filepath, blob.blob);
+}
 export async function getFileDiff(repoId: string, filepath: string, context = 3): Promise<string> {
   const dir = "/git/" + repoId;
   let before = "";
