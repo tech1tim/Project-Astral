@@ -1570,3 +1570,16 @@ The desktop System Monitor includes an operator-managed hardware service registe
 - Persist up to 100 plans and 200 service events in local browser/desktop-webview storage.
 
 Records are entered by the operator; Astral does not verify that service occurred or that a schedule is required by the manufacturer. Due dates are reminders only. No automatic repairs, hardware writes, telemetry uploads or background scans are performed. Keep independent backups because clearing site data or resetting the desktop webview may remove local records.
+
+
+## Resource Optimization Advisor (Stage 120)
+
+The System Monitor now analyses recent local performance snapshots and the latest native desktop reading to provide resource-pressure guidance:
+
+- Summarises recent CPU, physical-memory and swap utilisation from the last 30 minutes.
+- Flags sustained CPU pressure only when multiple samples support the trend; a single high reading is treated as a possible transient spike.
+- Identifies the largest CPU and memory processes for operator review without stopping them.
+- Suggests an Astral-only performance profile using available device capacity and observed pressure.
+- Exports an advisory Markdown report. The suggested profile can be applied explicitly by the user.
+
+Native CPU, RAM, swap and process telemetry is available in the installed desktop build. Browser mode deliberately does not invent system-wide CPU or process readings. Profiles only affect Project Astral interface behaviour; no operating-system power plan, process, file or hardware setting is changed automatically. Recommendations are heuristics, not guarantees of performance improvement.
