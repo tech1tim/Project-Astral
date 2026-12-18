@@ -363,3 +363,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Stage 67 — GitHub Projects sprint planning */
 #github-project-sprint-filter{min-width:150px}.code-github-project-field select[data-field-type="ITERATION"]{max-width:100%}
 @media(max-width:640px){#github-project-sprint-filter{width:100%;min-width:0}}
+
+
+/* Stage 68 — native issue dependencies */
+.code-github-dependencies{margin-top:10px;padding:9px;border:1px solid var(--border-color,rgba(128,128,128,.25));border-radius:8px}.code-github-dependencies>strong{display:block;margin-bottom:6px}.code-github-dependencies ul{margin:0 0 8px;padding-left:18px}.code-github-dependencies li{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;flex-wrap:wrap}.code-github-dependencies li a{min-width:0;overflow-wrap:anywhere}.code-github-dependencies>div{display:flex;gap:7px;flex-wrap:wrap}.code-github-dependencies select{min-width:0;flex:1 1 160px}
