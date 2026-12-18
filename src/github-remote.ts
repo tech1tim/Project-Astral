@@ -9,6 +9,7 @@ let busy = false;
 let repository = "";
 let openPullRequests: RemoteItem[] = [];
 let openIssues: RemoteItem[] = [];
+let discussionComments: Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }> = [];
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
@@ -77,9 +78,13 @@ export function renderGitHubRemotePanel(): string {
       <div><strong>Open pull requests</strong><div id="github-pr-list" class="code-github-list">${renderItems(openPullRequests, "No open pull requests.")}</div></div>
       <div><strong>Open issues</strong><div id="github-issue-list" class="code-github-list">${renderItems(openIssues, "No open issues.")}</div></div>
     </div>
-    <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list"></div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
+    <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list">${renderDiscussionComments()}</div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
     <small class="code-git-hint" id="github-remote-status" role="status">${escapeHtml(statusMessage)}</small>
   </section>`;
+}
+
+function renderDiscussionComments(): string {
+  return discussionComments.length ? discussionComments.map((comment) => `<article class="code-github-item"><strong>${escapeHtml(comment.user?.login ?? "Unknown")} · ${escapeHtml(comment.created_at ?? "")}</strong><p>${escapeHtml(comment.body)}</p></article>`).join("") : `<small class="code-git-hint">Load a pull request to view its conversation.</small>`;
 }
 
 function renderItems(items: RemoteItem[], empty: string): string {
@@ -110,26 +115,13 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
   const getDiscussionNumber = () => Number(root.querySelector<HTMLInputElement>("#github-discussion-number")?.value);
   root.querySelector<HTMLButtonElement>('[data-action="github-discussion-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const number = getDiscussionNumber();
-    const comments = await fetchPullRequestConversation(repoPath(), number);
-    const list = root.querySelector<HTMLDivElement>("#github-discussion-list");
-    if (list) {
-      list.replaceChildren();
-      for (const comment of comments) {
-        const item = document.createElement("article");
-        item.className = "code-github-item";
-        const author = document.createElement("strong");
-        author.textContent = (comment.user?.login ?? "Unknown") + " · " + (comment.created_at ?? "");
-        const body = document.createElement("p");
-        body.textContent = comment.body;
-        item.append(author, body);
-        list.append(item);
-      }
-    }
-    statusMessage = "Loaded " + comments.length + " comments for PR #" + number + ".";
+    discussionComments = await fetchPullRequestConversation(repoPath(), number);
+    statusMessage = "Loaded " + discussionComments.length + " comments for PR #" + number + ".";
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-comment-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const body = root.querySelector<HTMLTextAreaElement>("#github-comment-body")?.value ?? "";
     await postPullRequestComment(repoPath(), getDiscussionNumber(), body);
+    discussionComments = await fetchPullRequestConversation(repoPath(), getDiscussionNumber());
     statusMessage = "Comment posted to PR #" + getDiscussionNumber() + ".";
   }));
   root.querySelector<HTMLButtonElement>('[data-action="github-review-post"]')?.addEventListener("click", () => void withBusy(render, async () => {
@@ -159,6 +151,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     authenticatedUser = null;
     openPullRequests = [];
     openIssues = [];
+    discussionComments = [];
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
