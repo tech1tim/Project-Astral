@@ -1,5 +1,5 @@
-mod system_monitor;
 mod storage_battery;
+mod system_monitor;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> Result<(), tauri::Error> {
