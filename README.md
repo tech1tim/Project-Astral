@@ -1314,3 +1314,13 @@ Require the dependency audit check only after a committed lockfile exists and th
 5. Once the lockfile is on `main`, CI automatically switches to `npm ci` for web and desktop builds and runs the dependency audit.
 
 Do not hand-edit the lockfile or treat an absent/skipped audit as evidence that dependencies are vulnerability-free.
+
+## Supply-chain security (Stage 92)
+
+The repository adds automated source and dependency-change security checks:
+
+- **CodeQL** runs the `security-extended` query suite for JavaScript/TypeScript on pull requests, pushes to `main`, and a weekly schedule. Findings are uploaded to GitHub code scanning when that feature is available for the repository.
+- **Dependency Review** checks dependency changes in pull requests and fails when newly introduced vulnerabilities are rated high or critical. Review findings are summarized on the pull request.
+- **Dependabot** checks npm, Cargo and GitHub Actions dependencies weekly and groups routine minor/patch updates to reduce pull-request noise.
+
+These checks complement, rather than replace, the npm audit gate and human review. Dependabot's npm updates and locked installs become fully reproducible after the generated `package-lock.json` has been reviewed and merged. Cargo lockfile generation is still a separate follow-up; no Rust dependency audit is claimed until a committed `Cargo.lock` and a corresponding audit job are in place. CodeQL results also depend on GitHub code-scanning availability and successful workflow completion.
