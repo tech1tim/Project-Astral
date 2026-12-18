@@ -64,3 +64,8 @@ Rust quality checks use `--locked` when `src-tauri/Cargo.lock` is committed. Unt
 ## Native process control safeguards (Stage 95)
 
 The native process command rejects PID 0 and the application's own PID, checks that the target still exists, and reports an error if the operating system refuses termination. This is not a privilege boundary: operating-system permissions remain authoritative, and process state can change between enumeration and termination. The UI must require explicit user confirmation before invoking process termination.
+
+
+## Local performance telemetry history
+
+System Monitor performance history is stored in local browser/webview storage on the device and is not sent to Project Astral servers. It contains timestamps and aggregate CPU, memory, swap, and process-count metrics, not process command lines or file contents. Users can export the history as CSV or clear it from System Monitor. Local storage is not encrypted by this feature; use the app's separate encrypted backup features where appropriate and protect access to the device.

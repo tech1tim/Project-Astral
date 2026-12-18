@@ -18,7 +18,7 @@ function finiteNonNegative(value: unknown): value is number {
 export function normalisePerformanceSample(value: unknown): PerformanceSample | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<PerformanceSample>;
-  if (!finiteNonNegative(item.timestamp) || !finiteNonNegative(item.cpuPercent) ||
+  if (!finiteNonNegative(item.timestamp) || !Number.isSafeInteger(item.timestamp) || item.timestamp > 8640000000000000 || !finiteNonNegative(item.cpuPercent) ||
       !finiteNonNegative(item.memoryUsedBytes) || !finiteNonNegative(item.memoryTotalBytes) ||
       !finiteNonNegative(item.swapUsedBytes) || !finiteNonNegative(item.swapTotalBytes) ||
       !finiteNonNegative(item.processCount)) return null;
@@ -33,7 +33,8 @@ export function normalisePerformanceSample(value: unknown): PerformanceSample | 
 
 export function readPerformanceHistory(storage?: Pick<Storage, "getItem">): PerformanceSample[] {
   try {
-    const raw = storage?.getItem(PERFORMANCE_HISTORY_KEY);
+    const target = storage ?? globalThis.localStorage;
+    const raw = target?.getItem(PERFORMANCE_HISTORY_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];

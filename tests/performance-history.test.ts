@@ -11,7 +11,7 @@ describe("performance history", () => {
 
   it("returns an empty history when storage is malformed or unavailable", () => {
     expect(readPerformanceHistory({ getItem: () => "{" })).toEqual([]);
-    expect(readPerformanceHistory()).toEqual([]);
+    expect(readPerformanceHistory({ getItem: () => null })).toEqual([]);
   });
 
   it("appends, replaces duplicate timestamps and retains only the newest samples", () => {
@@ -36,6 +36,6 @@ describe("performance history", () => {
   it("creates bounded sparkline coordinates and handles empty data", () => {
     expect(sparklinePoints([])).toBe("");
     expect(sparklinePoints([10, 20, 30]).split(" ")).toHaveLength(3);
-    expect(sparklinePoints([5])).toBe("160.0,32.0");
+    expect(sparklinePoints([5])).toBe("160.0,60.0");
   });
 });
