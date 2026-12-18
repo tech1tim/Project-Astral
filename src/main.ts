@@ -2,6 +2,7 @@ import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
 import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
+import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -102,6 +103,8 @@ let performanceHistoryMessage = "History is stored locally on this device. Each 
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
 let monitorSamplingInterval: MonitorSamplingIntervalSeconds = normaliseMonitorSamplingInterval(readLocalSetting("astral-monitor-sampling-interval", "10"));
 let monitorSamplingTimer: number | null = null;
+let processSearchQuery = "";
+let processSortMode: ProcessSortMode = "cpu";
 type PerformanceProfile = "balanced" | "performance" | "power-saver" | "low-resource";
 let performanceProfile: PerformanceProfile = readPerformanceProfile();
 let optimizationMessage = "Temporary interface resources can be released without deleting your files.";
@@ -1533,6 +1536,36 @@ function renderPerformanceHistory(): string {
   html += '</section>';
   return html;
 }
+function renderProcessRows(): string {
+  const processes = filterAndSortProcesses(nativeSnapshot?.processes ?? [], processSearchQuery, processSortMode);
+  if (!processes.length) return '<p class="monitor-note">No processes match this search.</p>';
+  return processes.map(process => '<div class="monitor-process-row"><span><strong>' + escapeHtml(process.name || "Unknown process") + '</strong><small>PID ' + process.pid + ' · ' + escapeHtml(process.status) + '</small></span><span>' + process.cpu_percent.toFixed(1) + '%</span><span>' + formatBytes(process.memory_bytes) + '</span><button class="danger-button" data-action="terminate-process" data-pid="' + process.pid + '" ' + (process.pid === 0 ? "disabled" : "") + '>End</button></div>').join("");
+}
+
+function bindProcessTerminationEvents(): void {
+  app!.querySelectorAll<HTMLButtonElement>('[data-action="terminate-process"]').forEach(button => button.addEventListener("click", async () => {
+    const pid = Number(button.dataset.pid);
+    const process = nativeSnapshot?.processes.find(item => item.pid === pid);
+    if (!process || !Number.isSafeInteger(pid)) return;
+    if (!window.confirm('End process "' + process.name + '" (PID ' + pid + ')? Unsaved work may be lost.')) return;
+    systemBusy = true; systemMessage = "Requesting process termination…"; render();
+    try {
+      await terminateNativeProcess(pid);
+      systemMessage = "Termination request sent to PID " + pid + ".";
+    } catch (error) {
+      systemMessage = error instanceof Error ? error.message : "Could not terminate the process.";
+    }
+    await refreshSystemMonitor();
+  }));
+}
+
+function refreshProcessRows(): void {
+  const container = app!.querySelector<HTMLDivElement>("#monitor-process-rows");
+  if (!container) return;
+  container.innerHTML = renderProcessRows();
+  bindProcessTerminationEvents();
+}
+
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
   const native = nativeSnapshot;
@@ -1562,9 +1595,9 @@ function renderMonitorPage(): string {
         return '<article class="monitor-disk"><div><strong>' + escapeHtml(d.name || d.mount_point) + '</strong><span>' + escapeHtml(d.mount_point) + ' · ' + escapeHtml(d.file_system) + '</span></div><strong>' + formatBytes(used) + ' / ' + formatBytes(d.total_bytes) + '</strong><div class="monitor-track"><i style="width:' + pct.toFixed(1) + '%"></i></div><small>' + formatBytes(d.available_bytes) + ' available</small></article>';
       }).join('') : '<p class="monitor-note">No disk volumes were reported by the operating system.</p>';
       html += '</section><section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Running processes</h2><p>Sorted by CPU activity; memory values are resident process memory. Terminating a process can cause unsaved work to be lost.</p></div>';
-      html += '<div class="monitor-process-list"><div class="monitor-process-head"><span>Process / PID</span><span>CPU</span><span>Memory</span><span>Action</span></div>';
-      html += native.processes.map(p => '<div class="monitor-process-row"><span><strong>' + escapeHtml(p.name || 'Unknown process') + '</strong><small>PID ' + p.pid + ' · ' + escapeHtml(p.status) + '</small></span><span>' + p.cpu_percent.toFixed(1) + '%</span><span>' + formatBytes(p.memory_bytes) + '</span><button class="danger-button" data-action="terminate-process" data-pid="' + p.pid + '" ' + (p.pid === 0 ? 'disabled' : '') + '>End</button></div>').join('');
-      html += '</div></section>';
+      const visibleProcesses = filterAndSortProcesses(native.processes, processSearchQuery, processSortMode);
+      html += '<div class="process-explorer-controls"><input id="monitor-process-search" type="search" value="' + escapeHtml(processSearchQuery) + '" placeholder="Search name, PID or status" aria-label="Search processes"><label>Sort by <select id="monitor-process-sort" aria-label="Sort processes"><option value="cpu" ' + (processSortMode === "cpu" ? "selected" : "") + '>CPU</option><option value="memory" ' + (processSortMode === "memory" ? "selected" : "") + '>Memory</option><option value="name" ' + (processSortMode === "name" ? "selected" : "") + '>Name</option></select></label><small>Showing ' + visibleProcesses.length + ' of ' + native.processes.length + ' available processes (top 40).</small></div>';
+      html += '<div class="monitor-process-list"><div class="monitor-process-head"><span>Process / PID</span><span>CPU</span><span>Memory</span><span>Action</span></div><div id="monitor-process-rows">' + renderProcessRows() + '</div></div></section>';
       html += renderPerformanceHistory();
     } else if (nativeMonitorError) {
       html += '<section class="monitor-limitations"><strong>Native monitor unavailable</strong><p>' + escapeHtml(nativeMonitorError) + '</p></section>';
@@ -1762,6 +1795,15 @@ function render(): void {
   if (activeSection === "monitor") {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
+    app!.querySelector<HTMLInputElement>("#monitor-process-search")?.addEventListener("input", event => {
+      processSearchQuery = (event.currentTarget as HTMLInputElement).value;
+      refreshProcessRows();
+    });
+    app!.querySelector<HTMLSelectElement>("#monitor-process-sort")?.addEventListener("change", event => {
+      processSortMode = normaliseProcessSortMode((event.currentTarget as HTMLSelectElement).value);
+      refreshProcessRows();
+    });
+    bindProcessTerminationEvents();
     app!.querySelector<HTMLButtonElement>('[data-action="toggle-monitor-sampling"]')?.addEventListener("click", () => setMonitorSamplingEnabled(!monitorSamplingEnabled));
     app!.querySelector<HTMLSelectElement>("[data-monitor-interval]")?.addEventListener("change", (event) => {
       monitorSamplingInterval = normaliseMonitorSamplingInterval((event.currentTarget as HTMLSelectElement).value);
@@ -1783,18 +1825,7 @@ function render(): void {
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     });
   }
-    app!.querySelectorAll<HTMLButtonElement>('[data-action="terminate-process"]').forEach((button) => button.addEventListener("click", async () => {
-      const pid = Number(button.dataset.pid);
-      const process = nativeSnapshot?.processes.find((item) => item.pid === pid);
-      if (!process || !Number.isSafeInteger(pid)) return;
-      if (!window.confirm('End process "' + process.name + '" (PID ' + pid + ')? Unsaved work may be lost.')) return;
-      systemBusy = true; systemMessage = 'Requesting process termination…'; render();
-      try {
-        const ended = await terminateNativeProcess(pid);
-        systemMessage = ended ? 'Termination signal sent to PID ' + pid + '.' : 'The operating system did not terminate PID ' + pid + '.';
-      } catch (error) { systemMessage = error instanceof Error ? error.message : 'Could not terminate the process.'; }
-      await refreshSystemMonitor();
-    }));
+
 
   if (activeSection === "tools") {
     app!.querySelector<HTMLButtonElement>('[data-action="run-code-intelligence"]')?.addEventListener("click", async () => {
