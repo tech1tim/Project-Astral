@@ -20,6 +20,7 @@ import { advancedIncidentIntelligenceMarkdown, analyseAdvancedIncidentIntelligen
 import { analyseChangeIntelligence, appendOperationalChange, appendPreventiveAction, changeIntelligenceMarkdown, createOperationalChange, createPreventiveAction, operationalChangesJson, preventiveActionsJson, readOperationalChanges, readPreventiveActions, updateOperationalChangeStatus, updatePreventiveAction, type ChangeCategory, type ChangeStatus, type PreventiveActionStatus } from "./incident-prevention-intelligence";
 import { addNetworkEndpoint, createNetworkEndpoint, networkEndpointHistoriesJson, networkEndpointsJson, networkFleetStatus, readNetworkEndpointHistories, readNetworkEndpoints, removeNetworkEndpoint, setNetworkEndpointDependencies, setNetworkEndpointEnabled, type NetworkEndpoint, type NetworkEndpointHistories } from "./network-endpoints";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
+import { analysePredictiveMaintenance, predictiveMaintenanceMarkdown } from "./predictive-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
 import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
@@ -1733,6 +1734,7 @@ function renderNetworkDiagnosticsPanel(): string {
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
   const native = nativeSnapshot;
+  const maintenanceReport = analysePredictiveMaintenance(hardwareHealthHistory, Date.now());
   const storagePct = snap && snap.storageUsed !== null && snap.storageQuota ? Math.min(100, snap.storageUsed / snap.storageQuota * 100) : null;
   const heapPct = snap && snap.jsHeapUsed !== null && snap.jsHeapLimit ? Math.min(100, snap.jsHeapUsed / snap.jsHeapLimit * 100) : null;
   const metric = (label: string, value: string, detail: string) =>
@@ -1767,11 +1769,14 @@ function renderMonitorPage(): string {
     html += '</section>';
     html += '<section class="settings-section monitor-section hardware-history-panel"><div class="settings-section-heading"><h2>Health history</h2><p>' + hardwareHealthHistory.length + ' of 120 local checks retained. History stays on this device.</p></div>';
     if (hardwareHealthAlertsNow.length) html += '<div class="hardware-alert" role="status">' + hardwareHealthAlertsNow.map(alert => '<p>' + escapeHtml(alert) + '</p>').join("") + '</div>';
-    html += '<div class="dependency-audit-actions"><button class="secondary-button" data-action="export-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Export CSV</button><button class="secondary-button" data-action="clear-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Clear history</button></div>';
+    html += '<div class="dependency-audit-actions"><button class="secondary-button" data-action="export-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Export CSV</button><button class="secondary-button" data-action="export-predictive-maintenance" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Export maintenance report</button><button class="secondary-button" data-action="clear-hardware-health-history" ' + (hardwareHealthHistory.length ? "" : "disabled") + '>Clear history</button></div>';
     if (hardwareHealthHistory.length) {
       const historyRows = hardwareHealthHistory.slice(-8).reverse().map(item => '<tr><td>' + escapeHtml(new Date(item.capturedAt).toLocaleString()) + '</td><td>' + (item.batteryPresent && item.chargePercent !== null ? item.chargePercent.toFixed(0) + "%" : "—") + '</td><td>' + (item.healthPercent === null ? "—" : item.healthPercent.toFixed(1) + "%") + '</td><td>' + (item.cycleCount === null ? "—" : String(item.cycleCount)) + '</td><td>' + escapeHtml(item.smartDevices.map(device => device.device + ": " + device.status).join("; ") || "No SMART data") + '</td></tr>').join("");
       html += '<div class="dependency-table-wrap"><table class="dependency-table"><thead><tr><th>Checked</th><th>Charge</th><th>Battery health</th><th>Cycles</th><th>SMART</th></tr></thead><tbody>' + historyRows + '</tbody></table></div>';
     } else html += '<p class="monitor-note">No history yet. Run the battery &amp; SMART check to save the first local sample.</p>';
+    const maintenanceFindings = maintenanceReport.findings.map(item => '<article class="maintenance-finding"><div><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.subject) + ' · ' + item.confidence.toUpperCase() + ' confidence</small><p>' + escapeHtml(item.evidence) + '</p><p>' + escapeHtml(item.recommendation) + '</p></div><span class="hardware-health-status status-' + (item.severity === 'critical' ? 'critical' : item.severity === 'warning' ? 'warning' : item.severity === 'info' ? 'normal' : 'unknown') + '">' + item.severity.toUpperCase() + '</span></article>').join('');
+    const maintenanceTrends = maintenanceReport.trends.map(item => '<div class="maintenance-trend-row"><strong>' + escapeHtml(item.subject) + ' · ' + escapeHtml(item.metric) + '</strong><span>' + item.firstValue.toFixed(1) + ' → ' + item.latestValue.toFixed(1) + ' (' + (item.change > 0 ? '+' : '') + item.change.toFixed(1) + ')</span><small>' + item.observations + ' samples · ' + item.spanDays.toFixed(1) + ' days · ' + (item.estimatedDaysToThreshold === null ? 'No threshold estimate' : 'rough threshold estimate: ' + item.estimatedDaysToThreshold + ' days') + '</small></div>').join('');
+    html += '<section class="predictive-maintenance-panel"><div class="settings-section-heading"><div><h3>Advanced Predictive Maintenance</h3><p>' + escapeHtml(maintenanceReport.summary) + '</p></div><span class="hardware-health-status status-' + (maintenanceReport.findings.some(item => item.severity === 'critical') ? 'critical' : maintenanceReport.findings.some(item => item.severity === 'warning') ? 'warning' : 'normal') + '">' + maintenanceReport.findings.filter(item => item.severity === 'critical').length + ' critical · ' + maintenanceReport.findings.filter(item => item.severity === 'warning').length + ' warnings</span></div><div class="maintenance-trend-list">' + (maintenanceTrends || '<p class="monitor-note">Trend analysis needs at least three observations spanning seven days for the same metric.</p>') + '</div><h4>Maintenance findings</h4><div class="maintenance-finding-list">' + (maintenanceFindings || '<p class="monitor-note">No current screening findings.</p>') + '</div><p class="monitor-note">' + maintenanceReport.sampleCount + ' retained samples · ' + maintenanceReport.coverageDays.toFixed(1) + ' days of history. Linear trends are advisory extrapolations, not calibrated failure predictions. Follow device-specific manufacturer guidance. No tests, repairs or maintenance actions are performed.</p></section>';
     html += '</section>';
     if (native) {
       html += '<div class="monitor-grid">';
@@ -2326,6 +2331,11 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="export-hardware-health-history"]')?.addEventListener("click", () => {
       const blob = new Blob([hardwareHealthHistoryCsv(hardwareHealthHistory)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-hardware-health-history.csv"; link.click(); URL.revokeObjectURL(url);
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-predictive-maintenance"]')?.addEventListener("click", () => {
+      const report = analysePredictiveMaintenance(hardwareHealthHistory, Date.now());
+      const blob = new Blob([predictiveMaintenanceMarkdown(report)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-predictive-maintenance.md"; link.click(); URL.revokeObjectURL(url);
     });
     app!.querySelector<HTMLButtonElement>('[data-action="clear-hardware-health-history"]')?.addEventListener("click", () => {
       if (!window.confirm("Clear all locally stored battery and SMART health history?")) return;
