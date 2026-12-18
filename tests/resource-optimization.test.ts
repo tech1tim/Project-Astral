@@ -1,0 +1,15 @@
+import {describe,expect,it} from "vitest";
+import {analyseResourceOptimization,resourceOptimizationMarkdown} from "../src/resource-optimization";
+import type {NativeSystemSnapshot} from "../src/native-monitor";
+import type {PerformanceSample} from "../src/performance-history";
+const sample=(timestamp:number,cpuPercent:number,memoryPercent:number,swapPercent=0):PerformanceSample=>({timestamp,cpuPercent,memoryUsedBytes:memoryPercent*1024,memoryTotalBytes:100*1024,swapUsedBytes:swapPercent*1024,swapTotalBytes:100*1024,processCount:10});
+const snapshot=(overrides:Partial<NativeSystemSnapshot>={}):NativeSystemSnapshot=>({platform:"linux",os_name:"Linux",os_version:"1",kernel_version:"1",host_name:"host",uptime_seconds:100, cpu_usage_percent:20,logical_processors:8,total_memory_bytes:16*1024**3,used_memory_bytes:8*1024**3,total_swap_bytes:2*1024**3,used_swap_bytes:0,processes:[{pid:1,name:"worker",cpu_percent:45,memory_bytes:5*1024**3,status:"Run"}],disks:[],temperatures:[],captured_at_unix_ms:1_000_000,...overrides});
+describe("resource optimization",()=>{
+ it("suggests low-resource mode on small devices",()=>{const report=analyseResourceOptimization(snapshot({total_memory_bytes:4*1024**3,logical_processors:2}),[],"balanced",1_000_000);expect(report.suggestedProfile).toBe("low-resource");});
+ it("detects high memory and swap pressure",()=>{const report=analyseResourceOptimization(snapshot({used_memory_bytes:97*1024**3,total_memory_bytes:100*1024**3,used_swap_bytes:90*1024**2,total_swap_bytes:100*1024**2}),[],"balanced",1_000_000);expect(report.severity).toBe("critical");expect(report.findings.map(x=>x.id)).toContain("swap-high");});
+ it("requires several recent samples for sustained CPU warning",()=>{const history=[sample(900_000,90,60),sample(950_000,90,60),sample(999_000,90,60)];const report=analyseResourceOptimization(snapshot(),history,"balanced",1_000_000);expect(report.findings.map(x=>x.id)).toContain("cpu-sustained");expect(report.averageCpuPercent).toBe(90);});
+ it("ignores future and stale performance samples",()=>{const report=analyseResourceOptimization(null,[sample(1_000_001,99,99),sample(1,99,99)],"balanced",1_000_000);expect(report.sampleCount).toBe(0);expect(report.severity).toBe("unknown");});
+ it("reports top process but never recommends automatic termination",()=>{const report=analyseResourceOptimization(snapshot(),[],"balanced",1_000_000);expect(report.topCpuProcess).toBe("worker");expect(report.findings.find(x=>x.id==="top-cpu-process")?.recommendation).toContain("will not terminate");});
+ it("exports a readable advisory report",()=>{const report=analyseResourceOptimization(snapshot(),[sample(999_000,90,90,80)],"balanced",1_000_000);const markdown=resourceOptimizationMarkdown(report);expect(markdown).toContain("Suggested profile");expect(markdown).toContain("no process is terminated");});
+ it("marks unavailable browser-only telemetry as unknown",()=>{const report=analyseResourceOptimization(null,[]);expect(report.severity).toBe("unknown");expect(report.summary).toContain("Native resource telemetry is unavailable");});
+});
