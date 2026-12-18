@@ -1,0 +1,62 @@
+name: Rust lockfile bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: rust-lockfile-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  generate-lockfile:
+    name: Generate and propose Cargo.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Generate Cargo.lock
+        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+      - name: Validate resolved dependency graph
+        run: cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml > cargo-metadata.json
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: Generate RustSec report
+        run: cargo audit --file src-tauri/Cargo.lock --json > cargo-audit-bootstrap.json || true
+      - name: Upload lockfile and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lockfile-bootstrap-${{ github.run_id }}
+          path: |
+            src-tauri/Cargo.lock
+            cargo-metadata.json
+            cargo-audit-bootstrap.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Open lockfile pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/cargo-lockfile-bootstrap
+          delete-branch: true
+          add-paths: src-tauri/Cargo.lock
+          commit-message: 'chore: add Rust dependency lockfile'
+          title: 'chore: add Rust dependency lockfile'
+          body: |
+            ## Reproducible Rust dependency resolution
+
+            This pull request contains `src-tauri/Cargo.lock`, generated with the stable Rust toolchain.
+
+            - The lockfile was validated with `cargo metadata --locked`.
+            - A RustSec JSON advisory report is attached to the bootstrap workflow run; review it before merging.
+            - After merging, native CI uses `cargo check --locked` and the scheduled RustSec audit uses the committed dependency graph.
+
+            Please review the resolved versions and audit report before merging.
