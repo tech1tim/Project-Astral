@@ -371,3 +371,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Stage 69 — archived project items and reusable task templates */
 .code-github-project-tools #github-project-archive-filter{min-width:140px}.code-github-project-tools #github-task-template-select{min-width:180px;flex:1 1 180px}.code-github-project-tools textarea#github-task-template-body{min-width:180px;flex:2 1 260px;resize:vertical}.code-github-project-tools #github-task-template-name,.code-github-project-tools #github-task-template-title,.code-github-project-tools #github-task-template-priority{min-width:140px;flex:1 1 150px}.code-github-project-card>[data-action="github-project-archive"],.code-github-roadmap-item>[data-action="github-project-archive"]{align-self:flex-start;margin-top:8px}.code-github-project-table td:last-child{white-space:nowrap}
+
+/* Stage 70 — portable task-template management */
+.code-github-template-import{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--border-color,rgba(128,128,128,.3));border-radius:8px;font-size:12px;cursor:pointer}.code-github-template-import input{max-width:190px;font-size:11px}.code-github-project-tools [data-action="github-task-template-delete"]{border-color:rgba(190,80,80,.35)}
