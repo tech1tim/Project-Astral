@@ -1302,8 +1302,8 @@ Require the dependency audit check only after a committed lockfile exists and th
 - The project declares Node.js 20 or newer in `package.json`.
 - CI checks for a committed npm lockfile. When `package-lock.json` exists, web and native jobs use `npm ci`; until the bootstrap PR is merged, CI clearly reports that it is temporarily using `npm install`.
 - A manually triggered **Dependency lockfile bootstrap** workflow resolves the declared dependency graph using Node.js 20, validates the generated lockfile, and opens a dedicated pull request. Review and merge that PR to make subsequent CI installs deterministic.
-- The dependency audit job installs only the locked dependency tree with lifecycle scripts disabled, uploads the complete JSON audit report, and fails on high or critical npm advisories.
-- Lockfile absence is explicitly reported as an unavailable audit, never as a clean security result.
+- The dependency audit job creates a temporary lockfile in the runner when the repository lockfile is absent, installs that exact resolved tree with lifecycle scripts disabled, uploads the complete JSON audit report, and fails on high or critical npm advisories.
+- If the repository lockfile is absent, the audit summary explicitly says that the temporary resolution was audited but repeatable builds are not yet enabled. The reviewed lockfile PR is still required to make CI deterministic.
 
 ### Generate and commit the npm lockfile
 
