@@ -1290,41 +1290,6 @@ export async function listAccessibleGitHubRepositories(): Promise<Array<{ full_n
   return api<Array<{ full_name: string; private: boolean; default_branch: string; html_url: string }>>("/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member");
 }
 
-/** Read recent Actions runs for the selected repository. */
-export async function listRecentGitHubActionsRuns(slug: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }>> {
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
-  const result = await api<{ workflow_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; html_url: string; head_branch: string; created_at: string }> }>("/repos/" + slug + "/actions/runs?per_page=20");
-  return result.workflow_runs ?? [];
-}
-
-async function loadGitHubActionsCenter(slug: string): Promise<void> {
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) throw new Error("Enter a repository as owner/name.");
-  const [workflowResult, runResult] = await Promise.all([
-    api<{ workflows: GitHubActionsWorkflow[] }>("/repos/" + slug + "/actions/workflows?per_page=100"),
-    api<{ workflow_runs: GitHubActionsRun[] }>("/repos/" + slug + "/actions/runs?per_page=30"),
-  ]);
-  githubActionsWorkflows = workflowResult.workflows ?? [];
-  githubActionsRuns = runResult.workflow_runs ?? [];
-  if (githubActionsSelectedWorkflow !== "all" && !githubActionsWorkflows.some((workflow) => String(workflow.id) === githubActionsSelectedWorkflow)) githubActionsSelectedWorkflow = "all";
-  if (!githubActionsRuns.some((run) => run.id === githubActionsSelectedRun)) { githubActionsSelectedRun = 0; githubActionsJobs = []; githubActionsLogJob = 0; githubActionsLogText = ""; }
-}
-function renderGitHubActionsCenter(): string {
-  const filtered = githubActionsRuns.filter((run) => (githubActionsSelectedWorkflow === "all" || String(run.workflow_id) === githubActionsSelectedWorkflow) && (githubActionsStatusFilter === "all" || (githubActionsStatusFilter === "completed" ? run.status === "completed" : githubActionsStatusFilter === "in_progress" ? run.status === "in_progress" || run.status === "queued" || run.status === "waiting" : run.conclusion === githubActionsStatusFilter)));
-  const selected = githubActionsRuns.find((run) => run.id === githubActionsSelectedRun);
-  const workflows = githubActionsWorkflows.length ? githubActionsWorkflows.map((workflow) => `<article class="code-actions-workflow"><div><strong>${escapeHtml(workflow.name)}</strong><small>${escapeHtml(workflow.path)} · ${escapeHtml(workflow.state)}</small></div><a href="${escapeHtml(workflow.html_url)}" target="_blank" rel="noopener noreferrer">Workflow file</a></article>`).join("") : `<small class="code-git-hint">No workflows loaded. Refresh Actions to load the repository workflows.</small>`;
-  const runs = filtered.length ? filtered.map((run) => `<article class="code-actions-run ${run.id === githubActionsSelectedRun ? "selected" : ""}"><button type="button" class="code-actions-run-select" data-action="github-actions-run" data-run-id="${run.id}"><strong>${escapeHtml(run.name)} #${run.run_number}</strong><small>${escapeHtml(run.head_branch)} · ${escapeHtml(run.event)} · ${escapeHtml(new Date(run.created_at).toLocaleString())}</small><span class="code-actions-status" data-status="${escapeHtml(run.conclusion || run.status)}">${escapeHtml(run.conclusion || run.status)}</span></button><a href="${escapeHtml(run.html_url)}" target="_blank" rel="noopener noreferrer">Open run</a></article>`).join("") : `<small class="code-git-hint">No runs match the selected filters.</small>`;
-  const jobs = githubActionsJobs.length ? githubActionsJobs.map((job) => `<article class="code-actions-job"><div><strong>${escapeHtml(job.name)}</strong><small>${escapeHtml(job.conclusion || job.status)}${job.steps?.length ? " · " + job.steps.filter((step) => step.conclusion === "success").length + "/" + job.steps.length + " steps passed" : ""}</small></div><button type="button" class="small-action" data-action="github-actions-log" data-job-id="${job.id}">View logs</button>${(job.conclusion === "failure" || job.conclusion === "cancelled") ? `<button type="button" class="small-action" data-action="github-actions-rerun-job" data-job-id="${job.id}">Rerun job</button>` : ""}<a href="${escapeHtml(job.html_url)}" target="_blank" rel="noopener noreferrer">GitHub</a></article>`).join("") : `<small class="code-git-hint">Select a workflow run to inspect its jobs and steps.</small>`;
-  const failedButton = selected?.status === "completed" && selected.conclusion === "failure" ? `<button type="button" class="small-action" data-action="github-actions-rerun-failed" data-run-id="${selected.id}">Rerun failed jobs</button>` : "";
-  const logs = githubActionsLogText ? `<section class="code-actions-log"><div><strong>Job log · #${githubActionsLogJob}</strong><button type="button" class="small-action" data-action="github-actions-log-clear">Close log</button></div><pre>${escapeHtml(githubActionsLogText)}</pre></section>` : "";
-  return `<section class="code-github-form code-github-actions-center"><div class="code-github-release-heading"><strong>GitHub Actions · CI/CD Control Center</strong><button type="button" class="small-action" data-action="github-actions-refresh" ${busy || !authenticatedUser ? "disabled" : ""}>Refresh workflows & history</button></div><p class="code-git-hint">Inspect workflow runs, job results and logs. Reruns are explicit and require Actions write permission.</p><div class="code-actions-workflows">${workflows}</div><div class="code-actions-toolbar"><label>Workflow<select id="github-actions-workflow-filter"><option value="all">All workflows</option>${githubActionsWorkflows.map((workflow) => `<option value="${workflow.id}" ${githubActionsSelectedWorkflow === String(workflow.id) ? "selected" : ""}>${escapeHtml(workflow.name)}</option>`).join("")}</select></label><label>Status<select id="github-actions-status-filter"><option value="all" ${githubActionsStatusFilter === "all" ? "selected" : ""}>All statuses</option><option value="in_progress" ${githubActionsStatusFilter === "in_progress" ? "selected" : ""}>Queued / running</option><option value="success" ${githubActionsStatusFilter === "success" ? "selected" : ""}>Success</option><option value="failure" ${githubActionsStatusFilter === "failure" ? "selected" : ""}>Failure</option><option value="cancelled" ${githubActionsStatusFilter === "cancelled" ? "selected" : ""}>Cancelled</option><option value="completed" ${githubActionsStatusFilter === "completed" ? "selected" : ""}>Completed</option></select></label></div><div class="code-actions-history"><strong>Recent runs (${filtered.length})</strong>${runs}</div><div class="code-actions-job-list"><div><strong>${selected ? "Jobs · " + escapeHtml(selected.name) + " #" + selected.run_number : "Run details"}</strong>${failedButton}</div>${jobs}</div>${logs}</section>`;
-}
-async function fetchGitHubActionsJobLogs(slug: string, jobId: number): Promise<string> {
-  if (!Number.isSafeInteger(jobId) || jobId < 1) throw new Error("Invalid GitHub Actions job ID.");
-  const response = await fetch("https://api.github.com/repos/" + slug + "/actions/jobs/" + jobId + "/logs", { headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + accessToken, "X-GitHub-Api-Version": "2022-11-28" } });
-  if (!response.ok) { const message = await response.text().catch(() => ""); throw new Error(message || "GitHub could not return this job log. Open the job on GitHub instead."); }
-  const content = await response.text();
-  return content.length > 120000 ? content.slice(0, 120000) + "\n\n[Log truncated at 120,000 characters. Open the job on GitHub for the complete log.]" : content;
-}
 /** Fetch top-level conversation comments for a pull request. */
 export async function fetchPullRequestConversation(slug: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string }; created_at?: string }>> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) || !Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid repository and pull request number.");
