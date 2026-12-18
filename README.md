@@ -848,3 +848,11 @@ Astral Code now renders a contextual, unified-style diff for working-tree files:
 - The current implementation compares the working tree against `HEAD`; staged/index-only changes are not separately represented yet.
 
 The Git panel colors added, removed and hunk-header lines. This is a focused working-tree diff, not yet a complete Git history graph or merge-conflict editor. Conflict resolution, rebase and cherry-pick remain deferred until dedicated recovery behavior and tests are available.
+
+
+## Git commit comparison and restore (Stage 53)
+
+- Compare a text file between two selected commits in the local repository. The LCS diff is limited to 250,000 line pairs; binary files are not supported.
+- Restore a single file from the selected commit after confirmation. The operation is blocked if staged or unstaged changes exist, preventing accidental loss of user work.
+- Contextual working-tree diff normalizes CRLF line endings.
+- Cherry-pick and reset/undo are not part of this stage.
