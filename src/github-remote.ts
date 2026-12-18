@@ -87,9 +87,6 @@ function projectFieldValue(card: ProjectCard, fieldName: string): string {
   return String(value?.name ?? value?.title ?? value?.date ?? value?.text ?? value?.number ?? value?.users?.nodes?.map((user) => user.login).join(", ") ?? "");
 }
 
-type ProjectTaskTemplate = { id: string; name: string; title: string; body: string; priority: string; dueDate: string };
-let projectTaskTemplates: ProjectTaskTemplate[] = [];
-let projectArchiveFilter: "active" | "archived" = "active";
 function loadProjectTaskTemplates(): void {
   if (typeof localStorage === "undefined" || !selectedProjectId) { projectTaskTemplates = []; return; }
   const key = "astral:github-project-task-templates:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
