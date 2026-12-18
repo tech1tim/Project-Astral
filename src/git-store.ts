@@ -5,6 +5,7 @@
 import http from "isomorphic-git/http/web";
 import git from "isomorphic-git";
 import { fs } from "./git-fs";
+import { getGitHubAuth } from "./github-remote";
 
 // lightning-fs doesn't have rm or recursive mkdir. Implement them manually.
 async function rmrf(fsImpl: typeof fs, path: string): Promise<void> {
@@ -298,4 +299,94 @@ export async function getFileDiff(repoId: string, filepath: string): Promise<str
   for (const line of before.split("\n").slice(0, 300)) output.push("- " + line);
   for (const line of after.split("\n").slice(0, 300)) output.push("+ " + line);
   return output.join("\n");
+}
+
+
+// -- Remote synchronization ----------------------------------------------------
+
+export interface GitRemoteSummary {
+  name: string;
+  url: string;
+}
+
+async function ensureOrigin(repoId: string): Promise<void> {
+  const dir = "/git/" + repoId;
+  const repo = await getClonedRepo(repoId);
+  if (!repo) throw new Error("The selected repository is not cloned locally.");
+  const remotes = await git.listRemotes({ fs, dir });
+  const origin = remotes.find((remote) => remote.remote === "origin");
+  if (!origin) {
+    await git.addRemote({ fs, dir, remote: "origin", url: repo.url });
+  } else if (origin.url !== repo.url) {
+    await git.setConfig({ fs, dir, path: "remote.origin.url", value: repo.url });
+  }
+}
+
+function authOptions(): { onAuth?: () => { username: string; password: string } } {
+  const credentials = getGitHubAuth();
+  return credentials ? { onAuth: () => credentials } : {};
+}
+
+export async function getGitRemotes(repoId: string): Promise<GitRemoteSummary[]> {
+  const dir = "/git/" + repoId;
+  return (await git.listRemotes({ fs, dir })).map((remote) => ({ name: remote.remote, url: remote.url }));
+}
+
+export async function getRemoteBranches(repoId: string, remote = "origin"): Promise<string[]> {
+  const dir = "/git/" + repoId;
+  await ensureOrigin(repoId);
+  return git.listBranches({ fs, dir, remote }).catch(() => [] as string[]);
+}
+
+export async function fetchRemote(repoId: string): Promise<{ branches: string[]; fetched: string[] }> {
+  const dir = "/git/" + repoId;
+  await ensureOrigin(repoId);
+  const result = await git.fetch({ fs, http, dir, remote: "origin", prune: true, ...authOptions() });
+  const branches = await git.listBranches({ fs, dir, remote: "origin" });
+  const fetched = Object.keys(result.fetchHead ?? {});
+  return { branches, fetched };
+}
+
+export async function pushRemote(repoId: string): Promise<{ branch: string; ok: boolean }> {
+  const dir = "/git/" + repoId;
+  await ensureOrigin(repoId);
+  const credentials = getGitHubAuth();
+  if (!credentials) throw new Error("Connect GitHub with a token that has Contents: read/write permission before pushing.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("A branch must be checked out before pushing.");
+  const result = await git.push({
+    fs, http, dir, remote: "origin", ref: branch, remoteRef: branch,
+    force: false, onAuth: () => credentials,
+  });
+  const ok = !result.refs?.heads || result.refs.heads[branch] !== "[rejected]";
+  if (!ok) throw new Error("GitHub rejected the push. Fetch first and check whether the remote branch has new commits.");
+  await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
+  await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
+  return { branch, ok: true };
+}
+
+export async function pullRemote(
+  repoId: string,
+  author: { name: string; email: string },
+): Promise<{ branch: string; oid: string }> {
+  const dir = "/git/" + repoId;
+  await ensureOrigin(repoId);
+  if (!getGitHubAuth()) throw new Error("Connect GitHub with a token that has Contents: read permission before pulling.");
+  if (!author.name.trim() || !author.email.trim()) throw new Error("Enter your Git author name and email before pulling.");
+  const changes = await getWorkingTreeStatus(repoId);
+  if (changes.length) throw new Error("Commit or discard local changes before pulling. The working tree must be clean.");
+  const branch = await git.currentBranch({ fs, dir, fullname: false });
+  if (!branch) throw new Error("A branch must be checked out before pulling.");
+  const branches = await git.listBranches({ fs, dir, remote: "origin" });
+  if (!branches.includes(branch)) throw new Error("The remote branch '" + branch + "' does not exist. Fetch and select a branch that exists remotely.");
+  const result = await git.pull({
+    fs, http, dir, remote: "origin", ref: branch, singleBranch: true,
+    fastForward: true,
+    author: { name: author.name.trim(), email: author.email.trim() },
+    onAuth: () => getGitHubAuth()!,
+  });
+  const oid = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  await git.setConfig({ fs, dir, path: "branch." + branch + ".remote", value: "origin" });
+  await git.setConfig({ fs, dir, path: "branch." + branch + ".merge", value: "refs/heads/" + branch });
+  return { branch, oid: result?.oid ?? oid };
 }
