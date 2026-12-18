@@ -1495,3 +1495,10 @@ System Monitor includes an advisory root-cause analysis based on the locally ret
 - Exports a Markdown report for incident review.
 
 A dependency-sequence match is a candidate explanation, not proof of causation. Correlated failures without a directional dependency sequence are explicitly left without an identified cause. The analysis uses a bounded seven-day window by default and makes no additional network requests or automatic changes. Results depend on check retention, CORS/browser visibility and the accuracy of manually configured dependencies.
+
+
+## Automated Incident Response Planning (Stage 114)
+
+System Monitor can generate local response plans from current root-cause findings and active incident records. Plans include a priority (P1–P3), suspected cause and confidence, affected services, a rationale, and ordered human-reviewed steps for impact verification, dependency/network inspection, evidence preservation, owner coordination, containment review, recovery approval and post-recovery verification.
+
+Operators can track each step as Pending, In progress, Completed or Skipped. The app retains up to 50 plans locally and exports the plan history as Markdown. Plans are advisory checklists, not executable runbooks. The app does not run shell commands, change configuration, restart services or carry out recovery. Medium/high-risk containment and recovery steps are explicitly flagged for approval by an authorised operator and must follow the organisation's runbook and rollback process.
