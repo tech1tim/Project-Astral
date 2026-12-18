@@ -775,3 +775,22 @@ Astral Code now includes a local Git workflow powered by isomorphic-git and the 
 - Browse recent commit history and inspect a basic text comparison for changed files.
 
 Repository data stays in the local browser profile. This stage does not implement authenticated private-repository access, push, pull, remote branch publishing, or standard contextual unified diffs (the current preview shows full old/new text with added/removed prefixes). Git operations may require network access for clone; local status, branch switching and commit operations work on-device after cloning.
+
+## GitHub Remote Workspace (Stage 48)
+
+Astral Code now has an optional GitHub remote workspace alongside the local Git tools:
+
+- Connect with a GitHub fine-grained personal access token and validate it against the GitHub account endpoint.
+- View open pull requests and issues for an entered `owner/repository`.
+- Create remote branches from the repository's default branch.
+- Open pull requests by supplying a title, head branch and base branch.
+- Create GitHub issues with a title and description.
+- Open listed pull requests and issues on GitHub in a new tab.
+
+### Token safety and permissions
+
+The token is held only in the JavaScript module's memory. Astral does not write it to localStorage, IndexedDB, project files or logs; disconnecting clears the in-memory value. Reloading or closing the app clears it as well. Use a fine-grained token restricted to the repositories you need. For these features, grant repository **Metadata: read**, **Pull requests: read/write**, and **Issues: read/write**. The app also reads the authenticated user's profile. Do not paste a token into a shared/public computer, and revoke it from GitHub if it may have been exposed.
+
+### Current limitations
+
+This stage does not yet synchronize local working-tree commits with GitHub: Git push, pull, remote commit publishing, merge conflict resolution and OAuth/device authorization are not implemented. Creating a remote branch does not automatically create the same branch in the local Lightning FS repository. The feature requires network access and a valid token with sufficient repository permissions. The browser or desktop webview must allow requests to `https://api.github.com`.
