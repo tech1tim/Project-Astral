@@ -1245,3 +1245,21 @@ The Software Quality Center includes a local source-graph and regression-analysi
 - Paste a CI failure log to rank changed files when their path or filename appears in the diagnostics. Export the result as Markdown.
 
 **Limitations:** all analysis runs locally on user-selected files. Import extraction is regex-based and does not fully resolve aliases, TypeScript path mappings, package imports, generated files, or all syntax forms. A missing file in the selected set can make an import appear unresolved. Regression scores are simple correlations, not probabilities or proof of causation; they do not run tests, fetch GitHub commits, or automatically edit source code. Use the same relative folder layout when comparing snapshots.
+
+
+## Automated Regression Testing (Stage 89)
+
+The Software Quality Center can now:
+
+- Identify likely impacted test files from the source dependency graph and common `*.test.*`, `*.spec.*`, `tests/` and `__tests__/` naming conventions.
+- Compare imported baseline and current JUnit XML or Vitest/Jest JSON reports by normalized test name.
+- Highlight newly failing, recovered, persistent-failing, removed and newly added tests.
+- Produce an explainable low/medium/high regression-risk score and export a Markdown report.
+- Keep analysis local to the selected files and imported reports.
+
+### Stage 89 limitations
+
+- This is test selection and report comparison, not test execution. Astral does not run shell commands, invoke the TypeScript compiler, or automatically block commits.
+- Impact selection depends on the supplied source snapshot, relative-import graph and filename conventions. Aliases, dynamic imports, generated tests and framework-specific mappings may be missed.
+- Both baseline and current test reports must be supplied for outcome comparison. Missing reports are explicitly treated as unverified.
+- Risk scores are transparent heuristics, not probabilities or proof that a code change caused a failure. Review the selected tests and run the project test/build commands in your normal development environment or CI.
