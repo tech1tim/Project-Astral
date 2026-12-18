@@ -1071,3 +1071,16 @@ Task templates can now be managed across browsers and project workspaces:
 - Templates remain browser-local and scoped to the connected GitHub login and selected project; importing/exporting is the manual portability path.
 
 This stage also repairs two TypeScript syntax errors that prevented the application build: nested template literals in the local Git merge/conflict panel and an extra closing parenthesis in the Projects task-template event handler. The existing unit tests passed on the previous Stage 69 CI run, but the build did not; rerun CI on this stage to verify the fixes.
+
+## Project activity and overdue automation (Stage 71)
+
+- Project activity history records status changes, custom-field edits, archive/restore actions, dependency changes, bulk updates, and overdue-automation updates.
+- History is stored locally in the browser, scoped to the authenticated GitHub login and selected Project. It is limited to the latest 200 events and displays up to 30 matching entries. It is not a GitHub audit log and does not synchronize across browsers.
+- Search the local activity list or clear it without changing GitHub project data.
+- Run the overdue automation manually: choose a Priority option and apply it to active, non-archived items whose Due date / Target date / Deadline is before today. Closed items and items already at the selected priority are skipped.
+- Automation updates GitHub Project fields sequentially. If a request fails partway through, earlier updates remain; the activity log records each successful update. This is not a background scheduler and does not run while Astral is closed.
+
+### Stage 71 build repairs
+- Remove an unused conflict-resolver parameter and an unused sprint helper.
+- Use `isomorphic-git`'s annotated-tag API for message-bearing release tags.
+- Narrow the personal/organization project-owner GraphQL result before reading the corresponding ID.
