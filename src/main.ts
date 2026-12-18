@@ -26,6 +26,7 @@ import { AdaptiveWorkloadScheduler, workloadSchedulerMarkdown, type WorkloadPrio
 import { automationMarkdown, createAutomationPlan, dueAutomationPlans, readAutomationPlans, recordAutomationRun, writeAutomationPlans, type AutomationFrequency } from "./background-automation";
 import { IntelligentTaskOrchestrator } from "./task-orchestrator";
 import { WorkflowPipelineManager, pipelineHistoryMarkdown, type PipelineStep } from "./workflow-pipelines";
+import { addDesignerNode, connectDesignerNodes, createDesignerDraft, designerToPipelineSteps, moveDesignerNode, parseDesignerDraft, readDesignerDraft, removeDesignerNode, serializeDesignerDraft, updateDesignerNode, validateDesignerDraft, writeDesignerDraft, type DesignerNode, type WorkflowDesignerDraft } from "./workflow-designer";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -176,6 +177,7 @@ const workflowPipelines = new WorkflowPipelineManager(localStorage, {
     const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-workflow-report.md"; link.click(); URL.revokeObjectURL(url);
   }
 }, () => { if (activeSection === "monitor") render(); });
+let workflowDesignerDraft: WorkflowDesignerDraft = readDesignerDraft(localStorage);
 const runningAutomationIds = new Set<string>();
 let knowledgeDocuments: KnowledgeDocument[] = [];
 let graphDocuments: KnowledgeDocument[] = [];
