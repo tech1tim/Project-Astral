@@ -1,0 +1,7 @@
+import { describe, expect, it } from "vitest";
+import { analyzeQualityFiles, qualityReportMarkdown } from "../src/quality-audit";
+describe("software quality audit",()=>{
+ it("finds markers and large files while excluding generated paths",()=>{const long=Array.from({length:510},(_,i)=>i===2?"// FIXME: replace":"const value"+i+" = "+i+";").join("\n");const r=analyzeQualityFiles([{name:"src/large.ts",text:long},{name:"dist/out.js",text:"TODO"}]);expect(r.files).toBe(1);expect(r.findings.some(x=>x.category==="Large file")).toBe(true);expect(r.findings.some(x=>x.category==="FIXME")).toBe(true);});
+ it("detects branch density and repeated lines heuristically",()=>{const fn="function complex() {\n"+Array.from({length:15},(_,i)=>"if (a"+i+" && b) { doWork(); }").join("\n")+"\n}\n";const line="const shared = aVeryLongExpressionWithEnoughCharactersToBeCompared;\n";const r=analyzeQualityFiles([{name:"src/app.ts",text:fn+line.repeat(3)}]);expect(r.findings.some(x=>x.category==="Complexity heuristic")).toBe(true);expect(r.findings.some(x=>x.category==="Repeated line heuristic")).toBe(true);});
+ it("reads LCOV coverage and exports limitations",()=>{const r=analyzeQualityFiles([{name:"src/a.ts",text:"export const x=1"}],"SF:a.ts\nLF:2\nLH:1");expect(r.coverage?.percent).toBe(50);expect(qualityReportMarkdown(r)).toContain("50%");expect(qualityReportMarkdown(r)).toContain("not an AST parser");});
+});
