@@ -1557,3 +1557,16 @@ The desktop System Monitor extends its read-only battery and SMART history with 
 - Shows evidence, confidence labels, practical backup/inspection recommendations and exports a Markdown maintenance report. The CSV history export now includes the detailed SMART fields.
 
 This is advisory maintenance intelligence, not machine-learning failure prediction, a calibrated failure probability or a warranty assessment. SMART attributes and safe operating limits vary by device, firmware and controller. Follow the manufacturer's documentation. The analysis uses manually initiated snapshots, is bounded by the 120-sample local history and does not continuously inspect hardware. No SMART self-tests, stress tests, repair, replacement, automatic maintenance or system configuration changes are performed. Battery and storage history remains in local browser/webview storage; exported reports may contain device identifiers, so review them before sharing.
+
+
+## Hardware Maintenance Management (Stage 119)
+
+The desktop System Monitor includes an operator-managed hardware service register:
+
+- Record inspections, cleaning, battery or storage replacement, firmware updates, thermal service, repairs and other work.
+- Keep device/component, service date, notes, optional replacement part and cost in a bounded local history (up to 200 events).
+- Create one-time or recurring maintenance plans, pause/resume them, and mark work complete to calculate the next due date.
+- Highlight overdue plans and tasks due within 30 days; export service history as CSV and the full register as Markdown.
+- Persist up to 100 plans and 200 service events in local browser/desktop-webview storage.
+
+Records are entered by the operator; Astral does not verify that service occurred or that a schedule is required by the manufacturer. Due dates are reminders only. No automatic repairs, hardware writes, telemetry uploads or background scans are performed. Keep independent backups because clearing site data or resetting the desktop webview may remove local records.
