@@ -119,13 +119,16 @@ fn parse_ata_raw_value(output: &str, id: &str) -> Option<f32> {
         values.get(raw_index).and_then(|value| parse_first_number(value))
     })
 }
+fn parse_ata_named_raw_value(output: &str, id: &str, name: &str) -> Option<f32> {
+    output.lines().find(|line| line.split_whitespace().next() == Some(id) && line.contains(name)).and_then(|line| parse_ata_raw_value(line, id))
+}
 fn parse_smart_metrics(output: &str) -> (Option<f32>, Option<u64>, Option<f32>, Option<f32>, Option<u64>, Option<f32>, Option<u64>) {
     let temperature = parse_labeled_number(output, "Temperature:").or_else(|| parse_ata_raw_value(output, "194")).or_else(|| parse_ata_raw_value(output, "190"));
     let power_hours = parse_labeled_number(output, "Power On Hours:").or_else(|| parse_ata_raw_value(output, "9")).map(|value| value as u64);
     let percentage_used = parse_labeled_number(output, "Percentage Used:");
     let spare = parse_labeled_number(output, "Available Spare:");
     let reallocated = parse_ata_raw_value(output, "5").map(|value| value as u64);
-    let life_remaining = parse_ata_raw_value(output, "202").or_else(|| parse_ata_raw_value(output, "231")).or_else(|| parse_ata_raw_value(output, "233")).map(|value| value.clamp(0.0, 100.0)).or_else(|| percentage_used.map(|value| (100.0 - value).clamp(0.0, 100.0)));
+    let life_remaining = parse_ata_named_raw_value(output, "202", "Percent_Lifetime_Remain").or_else(|| parse_ata_named_raw_value(output, "231", "SSD_Life_Left")).or_else(|| parse_ata_named_raw_value(output, "233", "Media_Wearout_Indicator")).map(|value| value.clamp(0.0, 100.0)).or_else(|| percentage_used.map(|value| (100.0 - value).clamp(0.0, 100.0)));
     let data_written = parse_labeled_number(output, "Data Units Written:").map(|value| value as u64);
     (temperature.filter(|value| *value <= 150.0), power_hours, percentage_used.filter(|value| *value <= 1000.0), spare.filter(|value| *value <= 100.0), reallocated, life_remaining, data_written)
 }
@@ -162,10 +165,25 @@ pub fn get_storage_battery_snapshot() -> StorageBatterySnapshot {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_field_number, parse_key_number, parse_percent, ratio_percent, smart_status};
+    use super::{parse_field_number, parse_key_number, parse_percent, parse_smart_metrics, ratio_percent, smart_status};
     #[test] fn parses_percent_from_pmset_output() { assert_eq!(parse_percent("Now drawing from Battery Power\n -InternalBattery-0 84%; discharging"), Some(84.0)); }
     #[test] fn parses_windows_cim_fields() { assert_eq!(parse_field_number("PRESENT=1;PERCENT=73;STATUS=6", "PERCENT"), Some(73.0)); }
     #[test] fn parses_iokit_numeric_fields() { assert_eq!(parse_key_number("\"CycleCount\" = 321", "CycleCount"), Some(321.0)); }
     #[test] fn computes_battery_health_safely() { assert_eq!(ratio_percent(Some(80.0), Some(100.0)), Some(80.0)); assert_eq!(ratio_percent(Some(80.0), Some(0.0)), None); }
     #[test] fn recognises_smart_pass_fail_and_unknown() { assert_eq!(smart_status("SMART overall-health self-assessment test result: PASSED", true).0, "PASSED"); assert_eq!(smart_status("SMART overall-health self-assessment test result: FAILED", false).0, "FAILED"); assert_eq!(smart_status("no health data", true).0, "UNKNOWN"); }
+    #[test] fn parses_nvme_smart_metrics() {
+        let output = "Temperature: 34 Celsius\nAvailable Spare: 100%\nPercentage Used: 7%\nPower On Hours: 1234\nData Units Written: 5678";
+        let metrics = parse_smart_metrics(output);
+        assert_eq!(metrics.0, Some(34.0)); assert_eq!(metrics.1, Some(1234)); assert_eq!(metrics.2, Some(7.0)); assert_eq!(metrics.3, Some(100.0)); assert_eq!(metrics.6, Some(5678));
+        assert_eq!(metrics.5, Some(93.0));
+    }
+    #[test] fn parses_ata_smart_attributes() {
+        let output = "5 Reallocated_Sector_Ct 0x0033 100 100 010 Pre-fail Always - 2\n9 Power_On_Hours 0x0032 099 099 000 Old_age Always - 4567\n194 Temperature_Celsius 0x0022 066 066 000 Old_age Always - 38 (Min/Max 20/48)\n202 Percent_Lifetime_Remain 0x0030 099 099 001 Old_age Offline - 91";
+        let metrics = parse_smart_metrics(output);
+        assert_eq!(metrics.0, Some(38.0)); assert_eq!(metrics.1, Some(4567)); assert_eq!(metrics.4, Some(2)); assert_eq!(metrics.5, Some(91.0));
+    }
+    #[test] fn ignores_unrelated_raw_attribute_ids_for_ssd_life() {
+        let output = "202 Some_Unrelated_Counter 0x0030 099 099 001 Old_age Offline - 91";
+        assert_eq!(parse_smart_metrics(output).5, None);
+    }
 }
