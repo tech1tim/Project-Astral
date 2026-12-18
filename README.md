@@ -1104,3 +1104,14 @@ This stage also repairs two TypeScript syntax errors that prevented the applicat
 - **Risk assessment:** ranks up to eight active tasks using a transparent heuristic: overdue date (+40), due within three days (+25), blockers (+15 each, capped at +30), High priority (+15), or Critical/Urgent priority (+20). Scores are capped at 100 and grouped into Low, Moderate, High, and Critical bands. These are planning indicators, not predictive guarantees.
 - **Export:** download a JSON snapshot of loaded active tasks, including status, priority, due date, assignees, and blockers.
 - GitHub project loading currently retrieves up to 100 items per project and up to 10 assignees per issue/PR. Dashboard results are limited to this loaded data; no background synchronization or workload capacity limits are inferred.
+
+
+## Stage 74 — Team management and smart recommendations
+
+- Configure a project-local team roster with GitHub usernames, a default task capacity, and per-person capacity overrides.
+- Compare active assigned workload with each person's capacity and highlight overloaded or near-capacity members.
+- Recommend an assignee for unassigned repository Issues and Pull Requests using the lowest workload-to-capacity ratio among configured or already observed team members. Assignment is explicit and uses GitHub's assignable mutation; Draft Issues are not assignable by this feature.
+- Add heuristic priority guidance for overdue or blocked tasks without changing priority automatically.
+- Show 7-day and 30-day counts of activity entries recorded by Astral locally.
+- Team roster and capacity settings are stored in browser local storage, scoped to the signed-in GitHub login and selected project. They are not synchronized across devices and do not enforce GitHub-side workload limits.
+- Reports and recommendations use only the project items currently loaded by the GitHub integration (up to 100). Activity counts include only actions recorded by Astral in this browser, not the complete GitHub audit history. Assignment requires a token with permission to read users and update the relevant Issue/PR.

@@ -10,10 +10,12 @@ type ProjectSingleSelectField = { id: string; name: string; options: ProjectFiel
 type ProjectDependency = { id: string; number: number; title: string; url: string; repository?: { nameWithOwner?: string } };
 type ProjectTaskTemplate = { id: string; name: string; title: string; body: string; priority: string; dueDate: string };
 type ProjectActivityEntry = { id: string; at: string; itemId: string; title: string; action: string; details: string };
+type ProjectTeamSettings = { members: string[]; defaultCapacity: number; capacities: Record<string, number> };
 type ProjectWorkflowRule = { id: string; name: string; enabled: boolean; condition: "overdue" | "due-soon" | "priority-is"; days: number; matchPriority: string; priorityOptionId: string; statusOptionId: string; assigneeLogin: string };
 type ProjectRecurringTask = { id: string; title: string; body: string; cadence: "daily" | "weekly" | "monthly"; nextDate: string; priorityOptionId: string };
 let projectTaskTemplates: ProjectTaskTemplate[] = [];
 let projectActivity: ProjectActivityEntry[] = [];
+let projectTeamSettings: ProjectTeamSettings = { members: [], defaultCapacity: 5, capacities: {} };
 let projectActivityFilter = "";
 let projectWorkflowRules: ProjectWorkflowRule[] = [];
 let projectRecurringTasks: ProjectRecurringTask[] = [];
@@ -107,6 +109,26 @@ function loadProjectTaskTemplates(): void {
     projectTaskTemplates = Array.isArray(parsed) ? parsed.filter((item): item is ProjectTaskTemplate => !!item && typeof item.id === "string" && typeof item.name === "string" && typeof item.title === "string" && typeof item.body === "string" && typeof item.priority === "string" && typeof item.dueDate === "string") : [];
   } catch { projectTaskTemplates = []; }
 }
+function projectTeamStorageKey(): string {
+  return "astral:github-project-team:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
+}
+function loadProjectTeamSettings(): void {
+  const fallback: ProjectTeamSettings = { members: [], defaultCapacity: 5, capacities: {} };
+  if (typeof localStorage === "undefined" || !selectedProjectId) { projectTeamSettings = fallback; return; }
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(projectTeamStorageKey()) ?? "null");
+    if (!raw || typeof raw !== "object") { projectTeamSettings = fallback; return; }
+    const value = raw as Partial<ProjectTeamSettings>;
+    const members = Array.isArray(value.members) ? [...new Set(value.members.filter((name): name is string => typeof name === "string" && /^[A-Za-z0-9-]{1,39}$/.test(name.trim())).map((name) => name.trim()))].slice(0, 50) : [];
+    const capacities: Record<string, number> = {};
+    if (value.capacities && typeof value.capacities === "object") for (const [login, capacity] of Object.entries(value.capacities)) if (/^[A-Za-z0-9-]{1,39}$/.test(login) && typeof capacity === "number" && Number.isFinite(capacity)) capacities[login.toLowerCase()] = Math.max(1, Math.min(500, Math.round(capacity)));
+    const defaultCapacity = typeof value.defaultCapacity === "number" && Number.isFinite(value.defaultCapacity) ? Math.max(1, Math.min(500, Math.round(value.defaultCapacity))) : 5;
+    projectTeamSettings = { members, defaultCapacity, capacities };
+  } catch { projectTeamSettings = fallback; }
+}
+function persistProjectTeamSettings(): boolean {
+  try { if (!selectedProjectId || typeof localStorage === "undefined") return false; localStorage.setItem(projectTeamStorageKey(), JSON.stringify(projectTeamSettings)); return true; } catch { return false; }
+}
 function projectActivityStorageKey(): string {
   return "astral:github-project-activity:" + (authenticatedUser?.login ?? "anonymous") + ":" + selectedProjectId;
 }
@@ -155,15 +177,15 @@ function renderProjectIntelligence(): string {
   if (!project) return "";
   const dueField = project.fields.nodes.find((field) => /due date|target date|deadline/i.test(field.name));
   const active = project.items.nodes.filter((item) => !item.isArchived && item.content?.title && (item.content.state ?? "OPEN") !== "CLOSED");
-  const today = new Date(); today.setUTCHours(0,0,0,0); const todayText = today.toISOString().slice(0,10);
+  const today = new Date(); today.setUTCHours(0,0,0,0);
   const dateFor = (item: ProjectCard): string => dueField ? projectFieldValue(item, dueField.name).slice(0,10) : "";
-  const assigneesFor = (item: ProjectCard): string[] => {
-    const names = [...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))];
-    return [...new Set(names)];
-  };
+  const assigneesFor = (item: ProjectCard): string[] => [...new Set([...(item.content?.assignees?.nodes ?? []).map((person) => person.login), ...project.fields.nodes.filter((field) => /assignee/i.test(field.name)).flatMap((field) => projectFieldValue(item, field.name).split(",").map((name) => name.trim()).filter(Boolean))])];
   const workload = new Map<string, number>();
-  for (const item of active) { const people = assigneesFor(item); if (!people.length) workload.set("Unassigned", (workload.get("Unassigned") ?? 0) + 1); else for (const person of people) workload.set(person, (workload.get(person) ?? 0) + 1); }
-  const workloadRows = [...workload.entries()].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
+  for (const item of active) for (const person of assigneesFor(item)) workload.set(person.toLowerCase(), (workload.get(person.toLowerCase()) ?? 0) + 1);
+  const roster = [...new Set([...projectTeamSettings.members, ...workload.keys()])];
+  const capacityFor = (login: string): number => projectTeamSettings.capacities[login.toLowerCase()] ?? projectTeamSettings.defaultCapacity;
+  const workloadRows = roster.map((login) => ({ login, count: workload.get(login.toLowerCase()) ?? 0, capacity: capacityFor(login) })).sort((a,b) => b.count/a.capacity-a.count/b.capacity || b.count-a.count || a.login.localeCompare(b.login));
+  const overloaded = workloadRows.filter((row) => row.count > row.capacity);
   const dueGroups = new Map<string, ProjectCard[]>();
   for (const item of active) { const due = dateFor(item); if (/^\d{4}-\d{2}-\d{2}$/.test(due)) dueGroups.set(due, [...(dueGroups.get(due) ?? []), item]); }
   const conflicts = [...dueGroups.entries()].filter(([,items]) => items.length > 1).sort((a,b) => a[0].localeCompare(b[0]));
@@ -173,12 +195,21 @@ function renderProjectIntelligence(): string {
     const priority = projectFieldValue(item, "Priority").toLowerCase(); const blockers = item.content?.blockedBy?.nodes?.length ?? 0;
     const overdue = days !== null && days < 0; const urgent = days !== null && days >= 0 && days <= 3;
     const score = Math.min(100, (overdue ? 40 : 0) + (urgent ? 25 : 0) + Math.min(30, blockers * 15) + (/critical|urgent/.test(priority) ? 20 : /high/.test(priority) ? 15 : 0));
-    return { item, due, days, blockers, score, level: score >= 60 ? "Critical" : score >= 40 ? "High" : score >= 20 ? "Moderate" : "Low" };
+    const recommendation = overdue || blockers >= 2 ? "Critical" : blockers > 0 || urgent ? "High" : "";
+    return { item, due, days, blockers, score, level: score >= 60 ? "Critical" : score >= 40 ? "High" : score >= 20 ? "Moderate" : "Low", recommendation };
   }).sort((a,b) => b.score-a.score || (a.days ?? 9999)-(b.days ?? 9999)).slice(0,8);
-  const riskHtml = riskRows.length ? riskRows.map((entry) => `<div class="code-github-risk-row"><span class="code-github-risk-score risk-${entry.level.toLowerCase()}">${entry.score}</span><div><strong>${escapeHtml(entry.item.content?.title ?? "Task")}</strong><small>${escapeHtml(entry.level)} risk · ${entry.due ? "Due " + escapeHtml(entry.due) : "No due date"} · ${entry.blockers} blocker(s)</small></div></div>`).join("") : `<small class="code-git-hint">No active tasks to assess.</small>`;
-  const workloadHtml = workloadRows.length ? workloadRows.slice(0,12).map(([person,count]) => `<div class="code-github-workload-row"><span>${escapeHtml(person)}</span><div class="code-github-workload-track"><i style="width:${Math.round(count / Math.max(1,...workloadRows.map((entry) => entry[1])) * 100)}%"></i></div><strong>${count}</strong></div>`).join("") : `<small class="code-git-hint">No assignee information found.</small>`;
+  const riskHtml = riskRows.length ? riskRows.map((entry) => `<div class="code-github-risk-row"><span class="code-github-risk-score risk-${entry.level.toLowerCase()}">${entry.score}</span><div><strong>${escapeHtml(entry.item.content?.title ?? "Task")}</strong><small>${escapeHtml(entry.level)} risk · ${entry.due ? "Due " + escapeHtml(entry.due) : "No due date"} · ${entry.blockers} blocker(s)${entry.recommendation ? " · Consider " + entry.recommendation + " priority" : ""}</small></div></div>`).join("") : `<small class="code-git-hint">No active tasks to assess.</small>`;
+  const workloadHtml = workloadRows.length ? workloadRows.slice(0,16).map((row) => `<div class="code-github-workload-row"><span>@${escapeHtml(row.login)}</span><div class="code-github-workload-track"><i style="width:${Math.min(100,Math.round(row.count / Math.max(1,row.capacity) * 100))}%"></i></div><strong>${row.count}/${row.capacity}</strong></div>`).join("") : `<small class="code-git-hint">Add team members below to configure capacity.</small>`;
   const conflictHtml = conflicts.length ? conflicts.slice(0,8).map(([date,items]) => `<div class="code-github-conflict"><strong>${escapeHtml(date)} · ${items.length} tasks</strong><ul>${items.slice(0,5).map((item) => `<li>${escapeHtml(item.content?.title ?? "Task")}</li>`).join("")}${items.length > 5 ? `<li>and ${items.length - 5} more</li>` : ""}</ul></div>`).join("") : `<small class="code-git-hint">No duplicate due dates detected.</small>`;
-  return `<section class="code-github-intelligence"><div class="code-github-intelligence-heading"><div><strong>Project intelligence</strong><small>Risk, team workload and deadline collisions from loaded active items</small></div><button type="button" class="small-action" data-action="github-project-intelligence-export">Export report</button></div><div class="code-github-intelligence-stats"><article><strong>${active.length}</strong><small>Active tasks</small></article><article><strong>${blocked.length}</strong><small>Blocked tasks</small></article><article><strong>${conflicts.length}</strong><small>Deadline conflicts</small></article><article><strong>${riskRows.filter((entry) => entry.score >= 40).length}</strong><small>High-risk tasks in top 8</small></article></div><div class="code-github-intelligence-grid"><section><strong>Team workload</strong>${workloadHtml}</section><section><strong>Deadline conflicts</strong>${conflictHtml}</section><section><strong>Risk assessment · top 8</strong>${riskHtml}</section></div><small class="code-git-hint">Risk scores are heuristic indicators, not predictions. Workload counts each task per assignee; unassigned tasks are shown separately. Results are limited to the project items currently loaded by GitHub.</small></section>`;
+  const teamRows = workloadRows.map((row) => `<label class="code-github-capacity-row"><span>@${escapeHtml(row.login)}</span><input type="number" min="1" max="500" value="${row.capacity}" data-team-capacity="${escapeHtml(row.login)}" aria-label="Capacity for ${escapeHtml(row.login)}"><small>${row.count > row.capacity ? "Over capacity" : row.count === row.capacity ? "At capacity" : row.count >= row.capacity * .8 ? "Near capacity" : "Available"}</small></label>`).join("");
+  const recommendations = active.filter((item) => !assigneesFor(item).length && (item.content?.__typename === "Issue" || item.content?.__typename === "PullRequest")).map((item) => { const candidates = workloadRows.filter((row) => row.count < row.capacity).sort((a,b) => a.count/a.capacity-b.count/b.capacity || a.count-b.count); return { item, candidate: candidates[0] }; }).filter((entry) => entry.candidate).slice(0,8);
+  const recommendationHtml = recommendations.length ? recommendations.map(({item,candidate}) => `<div class="code-github-recommendation"><div><strong>${escapeHtml(item.content?.title ?? "Task")}</strong><small>Suggested: @${escapeHtml(candidate!.login)} · ${candidate!.count}/${candidate!.capacity} tasks</small></div><button type="button" class="small-action" data-action="github-team-assign" data-item-id="${escapeHtml(item.id)}" data-login="${escapeHtml(candidate!.login)}">Assign</button></div>`).join("") : `<small class="code-git-hint">No unassigned repository Issues/PRs with available capacity. Draft Issues cannot be assigned through this action.</small>`;
+  const now = Date.now(); const weekCount = projectActivity.filter((entry) => now - Date.parse(entry.at) <= 7*86400000 && Date.parse(entry.at) <= now).length; const monthCount = projectActivity.filter((entry) => now - Date.parse(entry.at) <= 30*86400000 && Date.parse(entry.at) <= now).length;
+  return `<section class="code-github-intelligence"><div class="code-github-intelligence-heading"><div><strong>Project intelligence</strong><small>Team capacity, workload balance, recommendations and deadlines</small></div><button type="button" class="small-action" data-action="github-project-intelligence-export">Export report</button></div><div class="code-github-intelligence-stats"><article><strong>${active.length}</strong><small>Active tasks</small></article><article><strong>${blocked.length}</strong><small>Blocked tasks</small></article><article><strong>${conflicts.length}</strong><small>Deadline conflicts</small></article><article><strong>${overloaded.length}</strong><small>Overloaded members</small></article></div>
+  <section class="code-github-team-settings"><strong>Team roster & capacity</strong><div class="code-github-team-form"><input id="github-team-members" value="${escapeHtml(projectTeamSettings.members.join(", "))}" placeholder="GitHub usernames, comma-separated" aria-label="Team GitHub usernames"><label>Default task capacity <input id="github-team-default-capacity" type="number" min="1" max="500" value="${projectTeamSettings.defaultCapacity}"></label><button type="button" class="small-action" data-action="github-team-save">Save team</button></div><div class="code-github-capacity-list">${teamRows}</div><small class="code-git-hint">Capacity is a local planning target per person, not a GitHub-enforced limit. Existing assignees are included automatically.</small></section>
+  <div class="code-github-intelligence-grid"><section><strong>Workload & capacity</strong>${workloadHtml}</section><section><strong>Smart assignment suggestions</strong>${recommendationHtml}</section><section><strong>Deadline conflicts</strong>${conflictHtml}</section><section><strong>Risk assessment · top 8</strong>${riskHtml}</section></div>
+  <section class="code-github-team-history"><strong>Local activity summary</strong><div><article><b>${weekCount}</b><small>Recorded actions · 7 days</small></article><article><b>${monthCount}</b><small>Recorded actions · 30 days</small></article></div><small class="code-git-hint">Counts only actions recorded by Astral in this browser; this is not a complete GitHub audit log or a measure of individual performance.</small></section>
+  <small class="code-git-hint">Assignment suggestions use the lowest workload-to-capacity ratio among configured/observed team members. Only loaded active items are considered (up to 100). Risk recommendations are heuristic, not predictions; review before changing priority.</small></section>`;
 }
 function exportProjectIntelligenceReport(): void {
   const project = githubProjects.find((entry) => entry.id === selectedProjectId); if (!project) return;
@@ -230,6 +261,7 @@ function repoPath(): string {
 export function renderGitHubRemotePanel(): string {
   loadProjectTaskTemplates();
   loadProjectActivity();
+  loadProjectTeamSettings();
   loadProjectWorkflowData();
   return `<section class="code-github-remote">
     <div class="code-git-heading"><div><strong>GitHub · Remote workspace</strong><small>Remote branches · pull requests · issues</small></div>
@@ -349,6 +381,27 @@ export function renderGitHubRemotePanel(): string {
 
 function bindProjectStatusEvents(root: HTMLElement, render: () => void): void {
   root.querySelector<HTMLButtonElement>('[data-action="github-project-intelligence-export"]')?.addEventListener("click", () => exportProjectIntelligenceReport());
+  root.querySelector<HTMLButtonElement>('[data-action="github-team-save"]')?.addEventListener("click", () => {
+    const rawMembers = root.querySelector<HTMLInputElement>("#github-team-members")?.value ?? "";
+    const members = [...new Set(rawMembers.split(",").map((name) => name.trim()).filter((name) => /^[A-Za-z0-9-]{1,39}$/.test(name)))].slice(0,50);
+    const rawDefault = Number(root.querySelector<HTMLInputElement>("#github-team-default-capacity")?.value ?? 5);
+    if (!Number.isFinite(rawDefault) || rawDefault < 1 || rawDefault > 500) { statusMessage = "Default capacity must be between 1 and 500 tasks."; render(); return; }
+    const capacities: Record<string, number> = { ...projectTeamSettings.capacities };
+    root.querySelectorAll<HTMLInputElement>("[data-team-capacity]").forEach((input) => { const login = input.dataset.teamCapacity ?? ""; const value = Number(input.value); if (/^[A-Za-z0-9-]{1,39}$/.test(login) && Number.isFinite(value) && value >= 1 && value <= 500) capacities[login.toLowerCase()] = Math.round(value); });
+    projectTeamSettings = { members, defaultCapacity: Math.round(rawDefault), capacities };
+    statusMessage = persistProjectTeamSettings() ? "Saved project team roster and capacity targets locally." : "Could not save team settings in browser storage."; render();
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-team-assign"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const itemId = button.dataset.itemId ?? ""; const login = button.dataset.login ?? "";
+    const project = githubProjects.find((entry) => entry.id === selectedProjectId); const item = project?.items.nodes.find((entry) => entry.id === itemId);
+    if (!item?.content?.id || (item.content.__typename !== "Issue" && item.content.__typename !== "PullRequest")) throw new Error("Only loaded repository Issues and Pull Requests can be assigned.");
+    if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new Error("Invalid GitHub username.");
+    const user = await githubGraphQL<{ user?: { id?: string } | null }>("query($login:String!){user(login:$login){id}}", { login });
+    if (!user.user?.id) throw new Error("GitHub user @" + login + " was not found.");
+    await githubGraphQL("mutation($item:ID!,$assignee:ID!){addAssigneesToAssignable(input:{assignableId:$item,assigneeIds:[$assignee]}){assignable{id}}}", { item: item.content.id, assignee: user.user.id });
+    recordProjectActivity(item.id, item.content.title ?? "Task", "Assignee added", "Assigned to @" + login + " from a workload recommendation.");
+    await loadGitHubProjects(); statusMessage = "Assigned task to @" + login + ".";
+  })));
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".code-github-project-field-value").forEach((control) => control.addEventListener("change", () => void withBusy(render, async () => {
     const value = control.value;
     const projectId = control.dataset.projectId ?? "";
