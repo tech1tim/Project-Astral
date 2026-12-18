@@ -56,7 +56,7 @@ export function assessRegressionRisk(changes: SnapshotChange[], impactedTests: I
   if (comparison?.newFailures.length) { score += 55; reasons.push(comparison.newFailures.length + " newly failing test(s) detected in imported reports."); }
   if (comparison?.persistentFailures.length) { score += 15; reasons.push(comparison.persistentFailures.length + " persistent failing test(s) remain."); }
   if (changes.some(change => change.kind === "removed")) { score += 10; reasons.push("One or more files were removed."); }
-  if (changes.length && !impactedTests.length) { score += 10; reasons.push("No related test files were identified; coverage may be incomplete."); }
+  if (changes.length && !impactedTests.length) { score += 25; reasons.push("No related test files were identified; coverage may be incomplete."); }
   if (!comparison) reasons.push("No before/after test reports were supplied; regression outcomes are unverified.");
   score = Math.min(100, score);
   return { score, level: score >= 60 ? "high" : score >= 25 ? "medium" : "low", reasons: reasons.length ? reasons : ["No source changes were supplied."] };
