@@ -86,7 +86,7 @@ function renderItems(items: RemoteItem[], empty: string): string {
   ).join("") : `<small class="code-git-hint">${escapeHtml(empty)}</small>`;
 }
 
-async function withBusy(root: HTMLElement, render: () => void, action: () => Promise<void>): Promise<void> {
+async function withBusy(render: () => void, action: () => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
   try { await action(); }
@@ -98,7 +98,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
-  root.querySelector<HTMLButtonElement>('[data-action="github-connect"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
+  root.querySelector<HTMLButtonElement>('[data-action="github-connect"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const token = root.querySelector<HTMLInputElement>("#github-token")?.value.trim() ?? "";
     if (!token) throw new Error("Paste a fine-grained GitHub token.");
     accessToken = token;
@@ -119,7 +119,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     statusMessage = "Disconnected. The in-memory token has been cleared.";
     render();
   });
-  root.querySelector<HTMLButtonElement>('[data-action="github-load"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
+  root.querySelector<HTMLButtonElement>('[data-action="github-load"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const [prs, issues] = await Promise.all([
       api<RemoteItem[]>(`/repos/${slug}/pulls?state=open&per_page=20`),
@@ -129,7 +129,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     openIssues = issues.filter((item) => !("pull_request" in (item as object)));
     statusMessage = `Loaded ${openPullRequests.length} pull request(s) and ${openIssues.length} issue(s) from ${slug}.`;
   }));
-  root.querySelector<HTMLButtonElement>('[data-action="github-branch"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
+  root.querySelector<HTMLButtonElement>('[data-action="github-branch"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const branchName = root.querySelector<HTMLInputElement>("#github-branch-name")?.value.trim() ?? "";
     if (!/^[A-Za-z0-9._/-]+$/.test(branchName) || branchName.startsWith("/") || branchName.endsWith("/") || branchName.includes("..")) {
@@ -140,7 +140,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     await api(`/repos/${slug}/git/refs`, { method: "POST", body: JSON.stringify({ ref: "refs/heads/" + branchName, sha: ref.object.sha }) });
     statusMessage = "Created remote branch " + branchName + ".";
   }));
-  root.querySelector<HTMLButtonElement>('[data-action="github-pr"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
+  root.querySelector<HTMLButtonElement>('[data-action="github-pr"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const title = root.querySelector<HTMLInputElement>("#github-pr-title")?.value.trim() ?? "";
     const head = root.querySelector<HTMLInputElement>("#github-pr-head")?.value.trim() ?? "";
@@ -150,7 +150,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     const pr = await api<RemoteItem>(`/repos/${slug}/pulls`, { method: "POST", body: JSON.stringify({ title, head, base, body }) });
     statusMessage = "Created pull request #" + pr.number + ".";
   }));
-  root.querySelector<HTMLButtonElement>('[data-action="github-issue"]')?.addEventListener("click", () => void withBusy(root, render, async () => {
+  root.querySelector<HTMLButtonElement>('[data-action="github-issue"]')?.addEventListener("click", () => void withBusy(render, async () => {
     const slug = repoPath();
     const title = root.querySelector<HTMLInputElement>("#github-issue-title")?.value.trim() ?? "";
     const body = root.querySelector<HTMLTextAreaElement>("#github-issue-body")?.value ?? "";
