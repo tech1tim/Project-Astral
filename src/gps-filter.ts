@@ -9,5 +9,5 @@ export function smoothGpsFix(input:{latitude:number;longitude:number;accuracy:nu
  if(previous){const elapsed=(timestamp-previous.timestamp)/1000;if(elapsed<=0)return null;const moved=distance([previous.latitude,previous.longitude],[latitude,longitude]);const allowed=Math.max(accuracy*2,Math.max(0,speed??0)*elapsed*2+accuracy);if(moved>Math.max(allowed,elapsed*80))return null;}
  const weight=previous?Math.max(.15,Math.min(.8,30/(30+accuracy))):1;
  const next=previous?{latitude:previous.latitude+(latitude-previous.latitude)*weight,longitude:previous.longitude+(longitude-previous.longitude)*weight}:{latitude,longitude};
- return {fix:{...next,accuracy,timestamp,speed:Number.isFinite(speed)?speed:null},state:{...next,timestamp}};
+ return {fix:{...next,accuracy,timestamp,speed:speed!==undefined&&Number.isFinite(speed)?speed:null},state:{...next,timestamp}};
 }
