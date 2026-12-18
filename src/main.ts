@@ -1,6 +1,6 @@
 import "./style.css";
 import { readSystemSnapshot, probeLocalOllama, type SystemSnapshot, type ServiceProbe } from "./system-monitor";
-import { getNativeSystemSnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot } from "./native-monitor";
+import { getNativeSystemSnapshot, getStorageBatterySnapshot, terminateNativeProcess, isNativeDesktop, type NativeSystemSnapshot, type NativeStorageBatterySnapshot } from "./native-monitor";
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
@@ -99,6 +99,9 @@ let systemMessage = "Run a local diagnostics scan to inspect available resource 
 let ollamaProbe: ServiceProbe | null = null;
 let nativeSnapshot: NativeSystemSnapshot | null = null;
 let nativeMonitorError = "";
+let storageBatterySnapshot: NativeStorageBatterySnapshot | null = null;
+let storageBatteryBusy = false;
+let storageBatteryMessage = "Run a separate read-only battery and SMART check when you need it.";
 let performanceHistory: PerformanceSample[] = readPerformanceHistory();
 let performanceHistoryMessage = "History is stored locally on this device. Each diagnostics scan adds one sample.";
 let monitorSamplingEnabled = readLocalSetting("astral-monitor-live-sampling", "false") === "true";
