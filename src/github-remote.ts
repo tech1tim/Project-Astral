@@ -2,8 +2,8 @@
 type GitHubUser = { login: string; name?: string | null };
 type RemoteItem = { number: number; title: string; html_url: string; state: string; user?: { login?: string } };
 type RemoteIssue = RemoteItem & { body?: string | null; labels?: Array<{ name: string }>; assignees?: Array<{ login: string }>; milestone?: { number: number; title: string } | null };
-type RepoLabel = { name: string; color?: string };
-type RepoMilestone = { number: number; title: string; state: string };
+type RepoLabel = { name: string; color?: string; description?: string | null };
+type RepoMilestone = { number: number; title: string; state: string; description?: string | null; due_on?: string | null; open_issues?: number; closed_issues?: number };
 
 let accessToken = "";
 let authenticatedUser: GitHubUser | null = null;
@@ -106,6 +106,15 @@ export function renderGitHubRemotePanel(): string {
       <select id="github-edit-issue-state"><option value="">Keep current state</option><option value="open">Open</option><option value="closed">Close</option></select>
       <button type="button" class="small-action" data-action="github-issue-update">Save issue changes</button>
     </div>
+    <div class="code-github-form code-github-management">
+      <strong>Milestones & labels</strong>
+      <div class="code-github-issue-filters"><button type="button" class="small-action" data-action="github-metadata-refresh">Refresh milestones & labels</button></div>
+      <div class="code-github-management-grid">
+        <section><strong>Milestones</strong><input id="github-milestone-title" placeholder="Milestone title"><textarea id="github-milestone-description" rows="2" placeholder="Description (optional)"></textarea><input id="github-milestone-due" type="date" aria-label="Milestone due date"><button type="button" class="small-action" data-action="github-milestone-create">Create milestone</button><div id="github-milestone-list" class="code-github-list">${renderMilestoneItems()}</div></section>
+        <section><strong>Labels</strong><input id="github-label-name" placeholder="Label name"><input id="github-label-color" value="ededed" maxlength="6" placeholder="Hex color (without #)"><input id="github-label-description" placeholder="Description (optional)"><button type="button" class="small-action" data-action="github-label-create">Create label</button><div id="github-repo-label-list" class="code-github-list">${renderRepoLabels()}</div></section>
+      </div>
+      <div class="code-github-form"><strong>Attach / detach issue milestone</strong><input id="github-milestone-issue-number" type="number" min="1" placeholder="Issue number"><select id="github-milestone-issue-select"><option value="">No milestone (detach)</option>${issueMilestones.map((m) => `<option value="${m.number}">#${m.number} · ${escapeHtml(m.title)}</option>`).join("")}</select><button type="button" class="small-action" data-action="github-milestone-assign">Save issue milestone</button></div>
+    </div>
     <div class="code-github-form"><strong>GitHub notifications</strong><button type="button" class="small-action" data-action="github-notifications-load">Refresh notifications</button><label class="code-git-hint"><input id="github-notifications-unread" type="checkbox" ${unreadNotificationsOnly ? "checked" : ""}> Unread only</label><div id="github-notifications-list" class="code-github-list">${renderNotifications()}</div></div>
     <div class="code-github-form"><strong>Inline review threads</strong><input id="github-thread-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-threads-load">Load review threads</button><div id="github-threads-list" class="code-github-list">${renderReviewThreads()}</div></div>
     <div class="code-github-form"><strong>Pull request discussion & review</strong><input id="github-discussion-number" type="number" min="1" step="1" placeholder="Pull request number"><button type="button" class="small-action" data-action="github-discussion-load">Load comments</button><div id="github-discussion-list" class="code-github-list">${renderDiscussionComments()}</div><textarea id="github-comment-body" rows="2" placeholder="Write a comment"></textarea><button type="button" class="small-action" data-action="github-comment-post">Post comment</button><textarea id="github-review-body" rows="2" placeholder="Review summary"></textarea><select id="github-review-event"><option value="COMMENT">Comment</option><option value="APPROVE">Approve</option><option value="REQUEST_CHANGES">Request changes</option></select><button type="button" class="small-action" data-action="github-review-post">Submit review</button></div>
@@ -113,6 +122,17 @@ export function renderGitHubRemotePanel(): string {
   </section>`;
 }
 
+function renderMilestoneItems(): string {
+  return issueMilestones.length ? issueMilestones.map((item) => {
+    const total = (item.open_issues ?? 0) + (item.closed_issues ?? 0);
+    const percent = total ? Math.round((item.closed_issues ?? 0) / total * 100) : 0;
+    return `<article class="code-github-item"><strong>#${item.number} · ${escapeHtml(item.title)}</strong><small>${escapeHtml(item.state)} · ${item.closed_issues ?? 0}/${total} closed · ${percent}% complete${item.due_on ? " · Due " + escapeHtml(item.due_on.slice(0, 10)) : ""}</small><div class="code-github-issue-filters"><button type="button" class="small-action" data-action="github-milestone-edit" data-number="${item.number}">Edit</button><button type="button" class="small-action" data-action="github-milestone-toggle" data-number="${item.number}" data-state="${item.state}">${item.state === "open" ? "Close" : "Reopen"}</button><button type="button" class="small-action" data-action="github-milestone-delete" data-number="${item.number}">Delete</button></div></article>`;
+  }).join("") : `<small class="code-git-hint">No milestones loaded. Refresh repository metadata.</small>`;
+}
+
+function renderRepoLabels(): string {
+  return issueLabels.length ? issueLabels.map((item) => `<article class="code-github-item"><strong><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#${escapeHtml(item.color ?? "ededed")}"></span> ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.description ?? "No description")}</small><div class="code-github-issue-filters"><button type="button" class="small-action" data-action="github-label-edit" data-name="${escapeHtml(item.name)}">Edit</button><button type="button" class="small-action" data-action="github-label-delete" data-name="${escapeHtml(item.name)}">Delete</button></div></article>`).join("") : `<small class="code-git-hint">No labels loaded. Refresh repository metadata.</small>`;
+}
 function renderDiscussionComments(): string {
   return discussionComments.length ? discussionComments.map((comment) => `<article class="code-github-item"><strong>${escapeHtml(comment.user?.login ?? "Unknown")} · ${escapeHtml(comment.created_at ?? "")}</strong><p>${escapeHtml(comment.body)}</p></article>`).join("") : `<small class="code-git-hint">Load a pull request to view its conversation.</small>`;
 }
@@ -200,6 +220,96 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     await submitPullRequestReview(repoPath(), getDiscussionNumber(), event, body);
     statusMessage = "Review submitted for PR #" + getDiscussionNumber() + ".";
   }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-metadata-refresh"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const slug = repoPath();
+    const [milestones, labels] = await Promise.all([
+      api<RepoMilestone[]>(`/repos/${slug}/milestones?state=all&per_page=100`),
+      api<RepoLabel[]>(`/repos/${slug}/labels?per_page=100`),
+    ]);
+    issueMilestones = milestones;
+    issueLabels = labels;
+    statusMessage = `Loaded ${milestones.length} milestone(s) and ${labels.length} label(s).`;
+  }));
+  root.querySelector<HTMLButtonElement>('[data-action="github-milestone-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const title = root.querySelector<HTMLInputElement>("#github-milestone-title")?.value.trim() ?? "";
+    const description = root.querySelector<HTMLTextAreaElement>("#github-milestone-description")?.value ?? "";
+    const due = root.querySelector<HTMLInputElement>("#github-milestone-due")?.value ?? "";
+    if (!title) throw new Error("Milestone title is required.");
+    const created = await api<RepoMilestone>("/repos/" + repoPath() + "/milestones", { method: "POST", body: JSON.stringify({ title, description, due_on: due ? new Date(due + "T23:59:59Z").toISOString() : null }) });
+    issueMilestones = [created, ...issueMilestones];
+    statusMessage = "Created milestone #" + created.number + ".";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-milestone-edit"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(button.dataset.number);
+    const current = issueMilestones.find((item) => item.number === number);
+    if (!current) throw new Error("Milestone is no longer loaded.");
+    const title = window.prompt("Milestone title", current.title);
+    if (title === null) return;
+    if (!title.trim()) throw new Error("Milestone title cannot be empty.");
+    const description = window.prompt("Milestone description", current.description ?? "");
+    if (description === null) return;
+    const due = window.prompt("Due date (YYYY-MM-DD), or leave blank", current.due_on?.slice(0, 10) ?? "");
+    if (due === null) return;
+    const payload: Record<string, unknown> = { title: title.trim(), description };
+    if (due.trim()) { if (!/^\d{4}-\d{2}-\d{2}$/.test(due.trim()) || Number.isNaN(Date.parse(due.trim()))) throw new Error("Use a valid YYYY-MM-DD due date."); payload.due_on = new Date(due.trim() + "T23:59:59Z").toISOString(); } else payload.due_on = null;
+    const updated = await api<RepoMilestone>("/repos/" + repoPath() + "/milestones/" + number, { method: "PATCH", body: JSON.stringify(payload) });
+    issueMilestones = issueMilestones.map((item) => item.number === number ? updated : item);
+    statusMessage = "Updated milestone #" + number + ".";
+  })));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-milestone-toggle"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(button.dataset.number);
+    const state = button.dataset.state === "open" ? "closed" : "open";
+    const updated = await api<RepoMilestone>("/repos/" + repoPath() + "/milestones/" + number, { method: "PATCH", body: JSON.stringify({ state }) });
+    issueMilestones = issueMilestones.map((item) => item.number === number ? updated : item);
+    statusMessage = "Milestone #" + number + " " + state + ".";
+  })));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-milestone-delete"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(button.dataset.number);
+    if (!window.confirm("Delete milestone #" + number + "? Issues assigned to it will become unassigned.")) return;
+    await api("/repos/" + repoPath() + "/milestones/" + number, { method: "DELETE" });
+    issueMilestones = issueMilestones.filter((item) => item.number !== number);
+    statusMessage = "Deleted milestone #" + number + ".";
+  })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-label-create"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const name = root.querySelector<HTMLInputElement>("#github-label-name")?.value.trim() ?? "";
+    const color = (root.querySelector<HTMLInputElement>("#github-label-color")?.value.trim() ?? "ededed").replace(/^#/, "");
+    const description = root.querySelector<HTMLInputElement>("#github-label-description")?.value ?? "";
+    if (!name) throw new Error("Label name is required.");
+    if (!/^[0-9a-fA-F]{6}$/.test(color)) throw new Error("Label color must be six hexadecimal characters.");
+    const created = await api<RepoLabel>("/repos/" + repoPath() + "/labels", { method: "POST", body: JSON.stringify({ name, color, description }) });
+    issueLabels = [...issueLabels.filter((item) => item.name !== created.name), created];
+    statusMessage = "Created label " + created.name + ".";
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-label-edit"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const oldName = button.dataset.name ?? "";
+    const current = issueLabels.find((item) => item.name === oldName);
+    if (!current) throw new Error("Label is no longer loaded.");
+    const name = window.prompt("Label name", current.name);
+    if (name === null) return;
+    if (!name.trim()) throw new Error("Label name cannot be empty.");
+    const color = window.prompt("Six-digit hex color (without #)", current.color ?? "ededed");
+    if (color === null) return;
+    if (!/^[0-9a-fA-F]{6}$/.test(color.trim())) throw new Error("Label color must be six hexadecimal characters.");
+    const description = window.prompt("Label description", current.description ?? "");
+    if (description === null) return;
+    const updated = await api<RepoLabel>("/repos/" + repoPath() + "/labels/" + encodeURIComponent(oldName), { method: "PATCH", body: JSON.stringify({ new_name: name.trim(), color: color.trim(), description }) });
+    issueLabels = [...issueLabels.filter((item) => item.name !== oldName && item.name !== updated.name), updated];
+    statusMessage = "Updated label " + updated.name + ".";
+  })));
+  root.querySelectorAll<HTMLButtonElement>('[data-action="github-label-delete"]').forEach((button) => button.addEventListener("click", () => void withBusy(render, async () => {
+    const name = button.dataset.name ?? "";
+    if (!window.confirm("Delete label “" + name + "” from this repository?")) return;
+    await api("/repos/" + repoPath() + "/labels/" + encodeURIComponent(name), { method: "DELETE" });
+    issueLabels = issueLabels.filter((item) => item.name !== name);
+    statusMessage = "Deleted label " + name + ".";
+  })));
+  root.querySelector<HTMLButtonElement>('[data-action="github-milestone-assign"]')?.addEventListener("click", () => void withBusy(render, async () => {
+    const number = Number(root.querySelector<HTMLInputElement>("#github-milestone-issue-number")?.value);
+    const milestoneValue = root.querySelector<HTMLSelectElement>("#github-milestone-issue-select")?.value ?? "";
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("Enter a valid issue number.");
+    await api("/repos/" + repoPath() + "/issues/" + number, { method: "PATCH", body: JSON.stringify({ milestone: milestoneValue ? Number(milestoneValue) : null }) });
+    statusMessage = milestoneValue ? "Assigned issue #" + number + " to milestone #" + milestoneValue + "." : "Detached issue #" + number + " from its milestone.";
+  }));
   root.querySelector<HTMLInputElement>("#github-repository")?.addEventListener("input", (event) => {
     repository = (event.currentTarget as HTMLInputElement).value;
   });
@@ -236,7 +346,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
       api<RemoteItem[]>(`/repos/${slug}/pulls?state=open&per_page=20`),
       api<RemoteIssue[]>(`/repos/${slug}/issues?state=${issueFilterState}&per_page=100`),
       api<RepoLabel[]>(`/repos/${slug}/labels?per_page=100`),
-      api<RepoMilestone[]>(`/repos/${slug}/milestones?state=open&per_page=100`),
+      api<RepoMilestone[]>(`/repos/${slug}/milestones?state=all&per_page=100`),
     ]);
     openPullRequests = prs;
     openIssues = issues.filter((item) => !(item as RemoteIssue & { pull_request?: unknown }).pull_request);
@@ -287,7 +397,7 @@ export function bindGitHubRemotePanelEvents(root: HTMLElement, render: () => voi
     if (title) payload.title = title; if (body) payload.body = body;
     if (labels?.trim()) payload.labels = labels.trim() === "-" ? [] : labels.split(",").map((v) => v.trim()).filter(Boolean);
     if (assignees?.trim()) payload.assignees = assignees.trim() === "-" ? [] : assignees.split(",").map((v) => v.trim().replace(/^@/, "")).filter(Boolean);
-    if (milestone) payload.milestone = Number(milestone); if (state) payload.state = state;
+    if (milestone?.trim()) payload.milestone = milestone.trim() === "-" ? null : Number(milestone); if (state) payload.state = state;
     if (!Object.keys(payload).length) throw new Error("Enter at least one field to update.");
     await api("/repos/" + repoPath() + "/issues/" + number, { method: "PATCH", body: JSON.stringify(payload) });
     statusMessage = "Updated issue #" + number + ".";
