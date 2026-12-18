@@ -1452,3 +1452,13 @@ The multi-endpoint monitor now supports a manually configured dependency graph: 
 The multi-endpoint monitor now maintains a local incident lifecycle. By default, an availability incident opens after two consecutive confirmed failed checks; a latency warning opens when a successful endpoint response meets or exceeds 1,500 ms. Both thresholds are configurable in System Monitor. Availability severity escalates to Critical for HTTP service errors or three or more consecutive failures; latency becomes Critical at twice the configured latency threshold. Repeated checks update the active incident instead of creating duplicate entries. A successful check records recovery; unknown observations neither open nor resolve incidents.
 
 In-app incident tracking is always available. Optional browser notifications are off by default and require the user to enable them and grant browser permission. New and escalated incidents can trigger a notification; repeated observations do not repeatedly notify. Up to 200 incident records are retained locally and can be exported as Markdown. The feature is advisory: it does not restart services, alter network configuration or attempt automatic remediation. Detection depends on the opt-in monitor or a manual check and is not a continuous external uptime service.
+
+## Network Operations Center (Stage 110)
+
+System Monitor includes a consolidated Network Operations Center overview built from the endpoint observations and incident records already stored locally:
+- Service counts for healthy, slow, failed and unknown endpoints.
+- An advisory health indicator that gives reachable services full weight and slow services partial weight; unknown endpoints are excluded from its denominator.
+- Active critical/warning incident counts, recoveries observed in the previous 24 hours and potential correlated failure clusters.
+- A consolidated status of healthy, degraded, critical, unknown or empty.
+
+The indicator is not an SLA, uptime calculation or service guarantee. It reflects only the latest retained endpoint observation and local incident history. Correlated failures do not prove a common root cause. No new telemetry is uploaded, and this dashboard does not automatically remediate services.
