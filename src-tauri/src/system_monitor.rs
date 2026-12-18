@@ -99,7 +99,7 @@ pub fn get_native_system_snapshot() -> Result<NativeSystemSnapshot, String> {
         }).collect())
         .unwrap_or_default();
 
-    NativeSystemSnapshot {
+    Ok(NativeSystemSnapshot {
         platform: std::env::consts::OS.to_owned(),
         os_name: System::name().ok(),
         os_version: System::os_version().ok(),
