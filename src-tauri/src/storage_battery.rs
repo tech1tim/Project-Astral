@@ -69,7 +69,7 @@ fn read_battery() -> BatteryHealth {
     if text.contains("PRESENT=0") { return unknown_battery("Windows CIM", "Windows did not report a battery. This is normal on desktop computers.") }
     let charge = parse_field_number(&text, "PERCENT");
     let code = parse_field_number(&text, "STATUS").map(|v| v as u32);
-    let status = code.map(|v| match v { 1 => "Discharging", 2 => "Connected / idle", 3 => "Fully charged", 4 => "Low", 5 => "Critical", 6 => "Charging", 7 => "Charging / high", _ => "Status unknown" }.to_owned());
+    let status = code.map(|v| match v { 1 => "Other", 2 => "Unknown", 3 => "Fully charged", 4 => "Low", 5 => "Critical", 6 => "Charging", 7 => "Charging / high", 8 => "Charging / low", 9 => "Charging / critical", 10 => "Undefined", 11 => "Partially charged", _ => "Status unknown" }.to_owned());
     BatteryHealth { present: charge.is_some() || status.is_some(), status, charge_percent: charge.filter(|v| *v <= 100.0), health_percent: None, cycle_count: None, source: "Windows CIM".to_owned(), detail: "Windows standard battery class does not expose design health or cycle count on every device.".to_owned() }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
