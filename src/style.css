@@ -309,3 +309,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .code-github-issue-filters input{flex:1 1 180px;min-width:0}
 .code-github-issue-filters select{min-width:100px}
 .code-github-remote .code-github-form input,.code-github-remote .code-github-form select,.code-github-remote .code-github-form textarea{max-width:100%}
+
+/* Stage 63: GitHub milestone and label management */
+.code-github-management{margin-top:12px}
+.code-github-management-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+.code-github-management-grid>section{display:grid;align-content:start;gap:8px;min-width:0}
+.code-github-management .code-github-item{min-width:0;overflow-wrap:anywhere}
+.code-github-management .code-github-issue-filters{margin-top:6px}
+@media(max-width:640px){.code-github-management-grid{grid-template-columns:minmax(0,1fr)}}
