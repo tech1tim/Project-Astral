@@ -4,6 +4,7 @@ import { getNativeSystemSnapshot, getStorageBatterySnapshot, terminateNativeProc
 import { readPerformanceHistory, appendPerformanceSample, performanceHistoryCsv, sparklinePoints, normaliseMonitorSamplingInterval, type PerformanceSample, type MonitorSamplingIntervalSeconds } from "./performance-history";
 import { filterAndSortProcesses, normaliseProcessSortMode, type ProcessSortMode } from "./process-explorer";
 import { analyseHardwareDiagnostics, diagnosticLevelLabel } from "./hardware-diagnostics";
+import { createSystemDiagnosticReport, systemDiagnosticReportJson, systemDiagnosticReportMarkdown } from "./system-diagnostics";
 import { appendHardwareHealthSample, hardwareHealthAlerts, hardwareHealthHistoryCsv, readHardwareHealthHistory, type HardwareHealthHistorySample } from "./hardware-health-history";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import L from "leaflet";
@@ -1575,6 +1576,37 @@ function refreshProcessRows(): void {
   bindProcessTerminationEvents();
 }
 
+function currentSystemDiagnosticReport() {
+  const hardware = nativeSnapshot ? analyseHardwareDiagnostics({
+    cpuPercent: nativeSnapshot.cpu_usage_percent,
+    usedMemoryBytes: nativeSnapshot.used_memory_bytes,
+    totalMemoryBytes: nativeSnapshot.total_memory_bytes,
+    usedSwapBytes: nativeSnapshot.used_swap_bytes,
+    totalSwapBytes: nativeSnapshot.total_swap_bytes,
+    temperatures: nativeSnapshot.temperatures,
+    disks: nativeSnapshot.disks,
+  }) : [];
+  const battery = storageBatterySnapshot?.battery;
+  return createSystemDiagnosticReport({
+    hardware,
+    networkOnline: systemSnapshot ? systemSnapshot.online : null,
+    battery: battery ? { present: battery.present, chargePercent: battery.charge_percent, charging: battery.status ? battery.status.toLowerCase().includes("charg") : null, healthPercent: battery.health_percent } : null,
+    smartDevices: storageBatterySnapshot?.smart_devices.map(device => ({ device: device.device, status: device.status })) ?? [],
+    processCount: nativeSnapshot?.processes.length ?? null,
+    capturedAt: nativeSnapshot?.captured_at_unix_ms ?? systemSnapshot?.capturedAt ?? Date.now(),
+  });
+}
+function renderSystemDiagnosticsCenter(): string {
+  const report = currentSystemDiagnosticReport();
+  const counts = [
+    ["Critical", report.summary.critical, "critical"],
+    ["Warnings", report.summary.warning, "warning"],
+    ["Normal", report.summary.normal, "normal"],
+    ["Unavailable", report.summary.unknown, "unknown"],
+  ];
+  const findings = report.findings.map(item => '<article class="system-diagnostic-finding"><div class="system-diagnostic-finding-heading"><strong>' + escapeHtml(item.title) + '</strong><span class="hardware-health-status status-' + item.severity + '">' + item.severity.toUpperCase() + '</span></div><div class="system-diagnostic-value">' + escapeHtml(item.value) + '</div><p>' + escapeHtml(item.explanation) + '</p><small><strong>Suggested action:</strong> ' + escapeHtml(item.recommendation) + '</small></article>').join("");
+  return '<section class="settings-section system-diagnostics-center"><div class="settings-section-heading"><div><h2>Advanced Diagnostics &amp; Repair Center</h2><p>Rule-based checks, practical next steps and exportable reports. No automatic repair actions.</p></div><div class="system-diagnostics-actions"><button class="secondary-button" data-action="export-system-diagnostics-md">Export Markdown</button><button class="secondary-button" data-action="export-system-diagnostics-json">Export JSON</button></div></div><div class="system-diagnostics-summary">' + counts.map(([label, count, kind]) => '<div class="system-diagnostic-count status-' + kind + '"><strong>' + count + '</strong><span>' + label + '</span></div>').join("") + '</div><p class="monitor-note">Report time: ' + escapeHtml(new Date(report.generatedAt).toLocaleString()) + '. Recommendations are advisory; verify with your device manufacturer before changing system settings.</p><div class="system-diagnostics-list">' + findings + '</div></section>';
+}
 function renderMonitorPage(): string {
   const snap = systemSnapshot;
   const native = nativeSnapshot;
@@ -1674,6 +1706,7 @@ function renderMonitorPage(): string {
       html += '<div class="status-line"><span>Persistent site storage</span><strong>' + (snap.storagePersisted === null ? 'Not exposed' : snap.storagePersisted ? 'Granted' : 'Not granted') + '</strong></div></section>';
     }
   }
+  html += renderSystemDiagnosticsCenter();
   html += '<section class="settings-section monitor-section"><div class="settings-section-heading"><h2>Local services</h2><p>Optional services stay on this device.</p></div><div class="status-line"><span>Ollama · ' + escapeHtml(ollamaBaseUrl) + '</span><strong class="' + (ollamaProbe && ollamaProbe.reachable ? 'ready' : '') + '">' + (ollamaProbe ? escapeHtml(ollamaProbe.detail) : 'Not tested') + '</strong></div><button class="secondary-button" data-action="probe-ollama" ' + (systemBusy ? 'disabled' : '') + '>Test local Ollama connection</button></section>';
   html += '<section class="monitor-limitations"><strong>Safety and platform notes</strong><p>Temperature sensors and battery telemetry depend on operating-system and hardware support. The process list is read-only until you explicitly choose End and confirm. Process termination may lose unsaved work. Browser mode cannot access native process or hardware telemetry.</p></section>';
   return html;
@@ -1871,6 +1904,16 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="refresh-monitor"]')?.addEventListener("click", () => void refreshSystemMonitor());
     app!.querySelector<HTMLButtonElement>('[data-action="scan-storage-battery"]')?.addEventListener("click", () => void refreshStorageBatteryDiagnostics());
     app!.querySelector<HTMLButtonElement>('[data-action="probe-ollama"]')?.addEventListener("click", () => void runOllamaProbe());
+    app!.querySelector<HTMLButtonElement>('[data-action="export-system-diagnostics-md"]')?.addEventListener("click", () => {
+      const report = currentSystemDiagnosticReport();
+      const blob = new Blob([systemDiagnosticReportMarkdown(report)], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-system-diagnostics.md"; link.click(); URL.revokeObjectURL(url);
+    });
+    app!.querySelector<HTMLButtonElement>('[data-action="export-system-diagnostics-json"]')?.addEventListener("click", () => {
+      const report = currentSystemDiagnosticReport();
+      const blob = new Blob([systemDiagnosticReportJson(report)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "project-astral-system-diagnostics.json"; link.click(); URL.revokeObjectURL(url);
+    });
     app!.querySelector<HTMLInputElement>("#monitor-process-search")?.addEventListener("input", event => {
       processSearchQuery = (event.currentTarget as HTMLInputElement).value;
       refreshProcessRows();
