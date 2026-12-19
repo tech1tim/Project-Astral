@@ -1,3 +1,7 @@
+declare const __ASTRAL_HAS_MAPS__: boolean;
+declare const __ASTRAL_HAS_LOCAL_AI__: boolean;
+declare const __ASTRAL_HAS_KNOWLEDGE_GRAPH__: boolean;
+
 import "./style.css";
 import { ACTIVE_ASTRAL_EDITION } from "./product-editions";
 import { hasEditionCapability, type AstralCapability } from "./edition-capabilities";
@@ -85,6 +89,7 @@ const L = new Proxy({} as typeof LeafletDefault, {
 });
 let offlineMapApi: typeof import("./offline-maps") | null = null;
 async function loadOfflineMapApi(): Promise<typeof import("./offline-maps")> {
+  if (!__ASTRAL_HAS_MAPS__) throw new Error("Offline maps are not included in this Astral edition.");
   if (!offlineMapApi) {
     const [leafletModule, mapModule] = await Promise.all([import("leaflet"), import("./offline-maps")]);
     leafletRuntime = leafletModule.default;
@@ -596,6 +601,7 @@ function renderKnowledgeGraphPage(): string {
     </section><p class="graph-disclaimer">Topic links are inferred from shared terms, tags and collections, not verified factual relationships. Semantic search requires a separately installed local Ollama embedding model.</p>${renderReader()}`;
 }
 async function refreshKnowledgeGraph(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   try {
     graphDocuments = await listKnowledgeDocuments();
     const [{ buildKnowledgeGraph, searchKnowledgeGraph }, vectorIndex] = await Promise.all([
@@ -614,6 +620,7 @@ async function refreshKnowledgeGraph(): Promise<void> {
   if (activeSection === "graph") render();
 }
 async function runGraphSearch(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   graphQuery = app!.querySelector<HTMLInputElement>("#graph-search")?.value ?? graphQuery;
   const semantic = app!.querySelector<HTMLInputElement>("#semantic-search")?.checked ?? false;
   const status = app!.querySelector<HTMLDivElement>("#graph-search-status");
@@ -647,6 +654,7 @@ async function runGraphSearch(): Promise<void> {
   bindGraphResultButtons();
 }
 async function buildSemanticIndex(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   embeddingModel = app!.querySelector<HTMLInputElement>("#embedding-model")?.value.trim() || embeddingModel;
   try { localStorage.setItem("astral-embedding-model", embeddingModel); } catch { /* Optional preference. */ }
   if (!embeddingModel) { vectorStatus = "Enter an Ollama embedding model name."; render(); return; }
@@ -1380,6 +1388,7 @@ function renderAssistantPage(): string {
     </section>`;
 }
 async function connectOllama(): Promise<void> {
+  if (!__ASTRAL_HAS_LOCAL_AI__) { ollamaStatus = "Local AI is not included in this Astral edition."; render(); return; }
   const input = app!.querySelector<HTMLInputElement>("#ollama-url");
   ollamaBaseUrl = input?.value.trim() || ollamaBaseUrl;
   try { localStorage.setItem("astral-ollama-url", ollamaBaseUrl); } catch { /* Optional setting. */ }
@@ -1398,6 +1407,12 @@ async function connectOllama(): Promise<void> {
   } finally { ollamaBusy = false; render(); }
 }
 async function buildKnowledgeContext(question: string): Promise<string> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) {
+    const documents = await listKnowledgeDocuments();
+    const terms = question.toLowerCase().split(/\\W+/).filter((term) => term.length > 2);
+    const matches = documents.map((document) => ({ document, score: terms.filter((term) => document.textContent.toLowerCase().includes(term)).length })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
+    return matches.map(({ document }, index) => `[Source ${index + 1}: ${document.name}]\\n${document.textContent.slice(0, 3200)}`).join("\\n\\n") || "No relevant local document excerpts matched this question.";
+  }
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
   const documentLimit = performanceProfile === "low-resource" ? 1 : performanceProfile === "power-saver" ? 2 : 4;
@@ -1429,6 +1444,7 @@ async function buildKnowledgeContext(question: string): Promise<string> {
   }).join("\n\n---\n\n").slice(0, contextLimit);
 }
 async function submitChat(prompt: string): Promise<void> {
+  if (!__ASTRAL_HAS_LOCAL_AI__) { ollamaStatus = "Local AI is not included in this Astral edition."; render(); return; }
   const question = prompt.trim();
   if (!question || ollamaBusy) return;
   if (!selectedOllamaModel) { ollamaStatus = "Connect Ollama and select an installed model first."; render(); return; }
