@@ -321,8 +321,8 @@ jobs:
           if ($process.ExitCode -notin @(0, 3010)) { throw "MSI installation failed with exit code $($process.ExitCode)." }
           if (-not (Test-Path $installRoot)) { throw "Expected installation directory was not created: $installRoot" }
           Copy-Item -Path (Join-Path $installRoot '*') -Destination $appRoot -Recurse -Force
-          Set-Content -Path (Join-Path $dataRoot 'profile.json') -Value '{"ciProfile":true,"edition":"\${{ matrix.edition }}"}' -Encoding utf8
-          node scripts/check-installed-footprint.mjs --edition "\${{ matrix.edition }}" --app-path "$appRoot" --data-path "$dataRoot"
+          Set-Content -Path (Join-Path $dataRoot 'profile.json') -Value '{"ciProfile":true,"edition":"${{ matrix.edition }}"}' -Encoding utf8
+          node scripts/check-installed-footprint.mjs --edition "${{ matrix.edition }}" --app-path "$appRoot" --data-path "$dataRoot"
       - name: Mount DMG and audit installed payload
         if: runner.os == 'macOS'
         shell: bash
@@ -341,8 +341,8 @@ jobs:
           app_bundle="$(find "$mount_root" -maxdepth 3 -type d -name '*.app' -print -quit)"
           test -n "$app_bundle"
           ditto "$app_bundle" "$app_root/$(basename "$app_bundle")"
-          printf '{"ciProfile":true,"edition":"%s"}\n' "\${{ matrix.edition }}" > "$data_root/profile.json"
-          node scripts/check-installed-footprint.mjs --edition "\${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
+          printf '{"ciProfile":true,"edition":"%s"}\n' "${{ matrix.edition }}" > "$data_root/profile.json"
+          node scripts/check-installed-footprint.mjs --edition "${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
       - name: Upload desktop installer artifact
         uses: actions/upload-artifact@v7
         with:
