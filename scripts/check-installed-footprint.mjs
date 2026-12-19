@@ -3,6 +3,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const EDITION_STORAGE_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+
+export function evaluateFootprint(edition, applicationBytes, userDataBytes) {
+  const limitBytes = EDITION_STORAGE_LIMITS[edition];
+  if (!limitBytes) throw new Error(`Unknown edition: ${edition}`);
+  for (const [label, value] of [["application", applicationBytes], ["user data", userDataBytes]]) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${label} size must be a non-negative safe integer.`);
+  }
+  const totalBytes = applicationBytes + userDataBytes;
+  if (!Number.isSafeInteger(totalBytes)) throw new Error("Combined installed footprint exceeds JavaScript's safe integer range.");
+  return { totalBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - totalBytes), withinBudget: totalBytes <= limitBytes };
+}
 const overlaps = (a, b) => { const r = path.relative(a, b); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
 
 export async function measureTree(root) {
@@ -31,9 +42,7 @@ export async function auditInstalledFootprint(edition, appPath, dataPath) {
   const appRoot = await realpath(path.resolve(appPath)), dataRoot = await realpath(path.resolve(dataPath));
   if (overlaps(appRoot, dataRoot) || overlaps(dataRoot, appRoot)) throw new Error("Application and user-data paths must be separate, non-overlapping directories.");
   const [application, userData] = await Promise.all([measureTree(appRoot), measureTree(dataRoot)]);
-  const totalBytes = application.bytes + userData.bytes;
-  if (!Number.isSafeInteger(totalBytes)) throw new Error("Combined installed footprint exceeds JavaScript's safe integer range.");
-  return { edition, application, userData, totalBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - totalBytes), withinBudget: totalBytes <= limitBytes };
+  return { edition, application, userData, ...evaluateFootprint(edition, application.bytes, userData.bytes) };
 }
 
 export function parseFootprintArgs(args) {
@@ -53,7 +62,7 @@ export function parseFootprintArgs(args) {
 export async function runInstalledFootprintAudit(args = process.argv.slice(2)) {
   const o = parseFootprintArgs(args), r = await auditInstalledFootprint(o.edition, o.appPath, o.dataPath);
   const gb = n => (n / 1_000_000_000).toFixed(3) + " GB";
-  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Edition limit: ${gb(r.limitBytes)}`, `Remaining: ${gb(r.remainingBytes)}`].join("\\n"));
+  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Edition limit: ${gb(r.limitBytes)}`, `Remaining: ${gb(r.remainingBytes)}`].join("\n"));
   if (!r.withinBudget) throw new Error(`${r.edition} installed application and user data exceed the ${gb(r.limitBytes)} edition limit.`);
   return r;
 }
