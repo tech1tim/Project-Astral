@@ -235,3 +235,8 @@ The designer stores a bounded local draft containing at most 20 nodes and 19 con
 ## Advanced workflow engine (Stage 126)
 
 Advanced workflows are validated directed acyclic graphs limited to 30 nodes and 90 edges. Nodes accept only the registered `system-diagnostics` and `export-report` operations; repeated execution is bounded to ten invocations per node. Branches use explicit edge rules (`always`, success/failure, true/false); no expressions, dynamic code, shell commands, or arbitrary plugins are evaluated. Independent nodes may execute concurrently, while joins wait for all predecessor nodes to reach a terminal state. Data passed between steps is JSON-serialized and bounded to 16 KB per result. Local checkpoints are capped at 64 KB and are bound to a fingerprint of the exact graph; they contain statuses and JSON outputs only, never callbacks or executable code. A checkpoint must be reviewed as local application data and is not encrypted by this feature. The Stage 125 visual editor remains a sequential-path editor until a later UI integration stage.
+
+
+## Visual DAG editor (Stage 127)
+
+The advanced editor stores at most 64 KB of local graph metadata. Execution uses the Stage 126 validator and built-in handler allowlist; no user-provided code is evaluated. Breakpoints are editor markers for manual inspection, not executable hooks. Single-step mode advances one node using the engine's bounded execution budget. Run outputs and errors are rendered as escaped text. The editor keeps local drafts and checkpoints in browser storage; this feature does not introduce cloud synchronization or remote workflow execution.
