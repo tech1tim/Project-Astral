@@ -240,3 +240,8 @@ Advanced workflows are validated directed acyclic graphs limited to 30 nodes and
 ## Visual DAG editor (Stage 127)
 
 The advanced editor stores at most 64 KB of local graph metadata. Execution uses the Stage 126 validator and built-in handler allowlist; no user-provided code is evaluated. Breakpoints are editor markers for manual inspection, not executable hooks. Single-step mode advances one node using the engine's bounded execution budget. Run outputs and errors are rendered as escaped text. The editor keeps local drafts and checkpoints in browser storage; this feature does not introduce cloud synchronization or remote workflow execution.
+
+
+## Workflow debugger and history
+
+Workflow debug history is stored locally and is bounded to 50 runs and 256 KB. Event outputs and errors may contain operational information; review exported logs before sharing them. Local browser/webview storage is not encrypted by this feature. Timeline navigation does not reverse actions. Restarting from a selected node can repeat that node and downstream operations; operators must assess possible side effects before doing so. Breakpoints pause before a node and require explicit continuation. The debugger does not enable arbitrary scripts, shell commands or remote execution.
