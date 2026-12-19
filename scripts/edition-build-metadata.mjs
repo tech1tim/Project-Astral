@@ -15,6 +15,14 @@ export function forbiddenEditionModules(edition, moduleIds) {
   }
   return forbidden;
 }
+export function assertEditionArtifactWithinCeiling(edition, measuredBytes) {
+  const profile = EDITION_BUILD_PROFILES[edition];
+  if (!profile) throw new Error("Unknown Astral edition: " + edition);
+  if (!Number.isSafeInteger(measuredBytes) || measuredBytes < 0) throw new Error("Measured artifact size must be a non-negative safe integer.");
+  if (measuredBytes > profile.storageCeilingBytes) throw new Error(edition + " build exceeds its " + profile.storageCeilingBytes + " byte artifact ceiling.");
+  return { edition, measuredBytes, limitBytes: profile.storageCeilingBytes, withinBudget: true };
+}
+
 export function createEditionBuildManifest(edition, bundle) {
   const profile = EDITION_BUILD_PROFILES[edition];
   if (!profile) throw new Error(`Unknown Astral edition: ${edition}`);
@@ -30,6 +38,6 @@ export function createEditionBuildManifest(edition, bundle) {
   const forbiddenModules = forbiddenEditionModules(edition, moduleIds);
   if (forbiddenModules.length) throw new Error(edition + " edition contains excluded feature modules: " + forbiddenModules.join(", "));
   const totalBytes = assets.reduce((sum, item) => sum + item.bytes, 0);
-  if (totalBytes > profile.storageCeilingBytes) throw new Error(edition + " web build exceeds its " + profile.storageCeilingBytes + " byte artifact ceiling.");
+  assertEditionArtifactWithinCeiling(edition, totalBytes);
   return { schemaVersion: 1, edition: profile.id, displayName: profile.displayName, storageCeilingBytes: profile.storageCeilingBytes, includedCapabilities: [...profile.includedCapabilities], optionalDownloads: [...profile.optionalDownloads], buildArtifact: { totalBytes, withinEditionCeiling: totalBytes <= profile.storageCeilingBytes, assetCount: assets.length, assets } };
 }
