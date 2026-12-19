@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import ts from "typescript";
 import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules, assertEditionArtifactWithinCeiling } from "./edition-build-metadata.mjs";
 
 test("all edition profiles use the requested decimal storage ceilings", () => {
@@ -59,10 +60,32 @@ test("optional edition engines stay dynamically imported from the application en
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../src/main.ts", import.meta.url), "utf8");
 
-  for (const modulePath of ["./offline-maps", "./ollama-client", "./knowledge-graph", "./vector-index"]) {
-    const escaped = modulePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.doesNotMatch(source, new RegExp("^\\s*import(?!\\s+type\\b)\\s+(?!\\()(?:(?:[\\s\\S]*?from\\s+)?)[\"']" + escaped + "[\"']", "m"));
-    assert.match(source, new RegExp("import\\([\"']" + escaped + "[\"']\\)"));
+  const sourceFile = ts.createSourceFile("main.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const expectedModules = new Set(["./offline-maps", "./ollama-client", "./knowledge-graph", "./vector-index"]);
+  const staticRuntimeImports = sourceFile.statements
+    .filter(ts.isImportDeclaration)
+    .filter((declaration) => !declaration.importClause?.isTypeOnly)
+    .map((declaration) => declaration.moduleSpecifier)
+    .filter(ts.isStringLiteral)
+    .map((moduleSpecifier) => moduleSpecifier.text);
+  const dynamicImports = new Set();
+
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      dynamicImports.add(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+
+  for (const modulePath of expectedModules) {
+    assert.equal(staticRuntimeImports.includes(modulePath), false, `${modulePath} must not be statically imported`);
+    assert.equal(dynamicImports.has(modulePath), true, `${modulePath} must remain dynamically imported`);
   }
 
   assert.match(source, /if \(!__ASTRAL_HAS_MAPS__\) throw/);
