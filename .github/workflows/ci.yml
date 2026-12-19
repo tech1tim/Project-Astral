@@ -143,8 +143,10 @@ jobs:
       - name: Explain temporary lockfile
         if: steps.lockfile.outputs.generated == 'true'
         run: |
-          echo "## Reproducibility follow-up required" >> "$GITHUB_STEP_SUMMARY"
-          echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Reproducibility follow-up required"
+            echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   native-desktop-build:
     name: Desktop installer (${{ matrix.os }} / ${{ matrix.edition }})
@@ -241,8 +243,10 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Rust reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
-            echo "src-tauri/Cargo.lock is not committed yet; cargo check will resolve dependencies without --locked. Run the manual Rust lockfile bootstrap workflow and merge its reviewed PR to enable locked checks." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Rust reproducibility notice"
+              echo "src-tauri/Cargo.lock is not committed yet; cargo check will resolve dependencies without --locked. Run the manual Rust lockfile bootstrap workflow and merge its reviewed PR to enable locked checks."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Check Rust backend with locked dependencies
         if: steps.cargo-lockfile.outputs.available == 'true'
