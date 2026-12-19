@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { AdaptiveWorkloadScheduler, workloadConcurrency, workloadSchedulerMarkdown } from "../src/workload-scheduler";
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)); };
+const waitFor = async (predicate: () => boolean, timeoutMs = 2_000): Promise<void> => { const deadline = Date.now() + timeoutMs; while (!predicate()) { if (Date.now() >= deadline) throw new Error("Timed out waiting for workload tasks to settle."); await new Promise(resolve => setTimeout(resolve, 10)); } };
 describe("adaptive workload scheduler", () => {
   it("selects concurrency from the Astral profile", () => { expect(workloadConcurrency("performance")).toBe(3); expect(workloadConcurrency("balanced")).toBe(2); expect(workloadConcurrency("power-saver")).toBe(1); expect(workloadConcurrency("low-resource")).toBe(1); });
   it("respects the concurrency limit and drains the queue", async () => {
     let active = 0, peak = 0; const scheduler = new AdaptiveWorkloadScheduler("balanced");
     const job = () => new Promise<void>(resolve => { active++; peak = Math.max(peak, active); setTimeout(() => { active--; resolve(); }, 5); });
     for (let i = 0; i < 5; i++) scheduler.enqueue({ id: "job-" + i, label: "Job " + i, priority: "normal", run: job });
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await waitFor(() => scheduler.snapshot().tasks.length === 5 && scheduler.snapshot().tasks.every(task => task.status === "completed"));
     expect(peak).toBeLessThanOrEqual(2); expect(scheduler.snapshot().queuedCount).toBe(0); expect(scheduler.snapshot().tasks.every(task => task.status === "completed")).toBe(true);
   });
   it("pauses dispatch and resumes queued work", async () => {
