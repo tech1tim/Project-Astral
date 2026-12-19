@@ -1670,8 +1670,20 @@ The Advanced Visual DAG Editor includes three built-in starting templates (syste
 This stage does not add a persistent OS-level scheduler for DAG templates. Existing Background Task Automation remains limited to the built-in System Monitor diagnostics task and runs only after the user explicitly dispatches due tasks while Astral is open. A future scheduler integration must preserve the same built-in operation allowlist and explicit local execution model.
 
 
-## Stage 131 — bounded DAG scheduler and 25 GiB storage policy
+## Stage 131 — bounded DAG scheduler
+
+## Stage 132 — Lite, Standard and Full editions
 
 The Advanced Visual DAG Editor can schedule saved workflow templates hourly, daily or weekly. Schedules can be paused, resumed, deleted and manually dispatched when due. Each dispatch processes at most three due workflows; each workflow can retry up to three times. The local run journal retains at most 100 records. Schedules are evaluated only while Astral is open and the user opens the scheduler or selects **Run due now**; there is no always-on background daemon, OS wake timer or execution after app exit. Missed intervals are coalesced rather than replayed as a burst. Only the validated built-in DAG task handlers are available.
 
-Project Astral has a hard product target of **25 GiB maximum total disk footprint**. `src/storage-budget.ts` defines the 25 GiB application ceiling and reserves 2 GiB of that allowance as headroom, leaving a 23 GiB managed-data budget. Storage allocation helpers reject requests that would cross either limit. These helpers are a shared policy primitive; they do not yet measure every operating-system cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before claiming that a particular installer fits. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting; no large runtime dependency is introduced by this stage.
+Project Astral now has exactly three product editions, replacing the earlier single 25 GiB target:
+
+| Edition | Maximum target footprint | Reserved headroom | Managed-data allowance |
+| --- | ---: | ---: | ---: |
+| **Astral Lite** | 5 GiB | 0.5 GiB | 4.5 GiB |
+| **Astral Standard** | 15 GiB | 1 GiB | 14 GiB |
+| **Astral Full** | 30 GiB | 2 GiB | 28 GiB |
+
+`src/product-editions.ts` is the source of truth for edition metadata. The default development/production build is Standard. Build the web frontend with `npm run build:lite`, `npm run build:standard` or `npm run build:full`. Build desktop installers with `npm run tauri:build:lite`, `npm run tauri:build:standard` or `npm run tauri:build:full`; each uses a distinct Tauri product name and application identifier. The edition budget helper applies the selected profile when callers request storage allocations.
+
+The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds currently share the application source and dependencies; edition-specific payload exclusion and end-to-end storage metering remain follow-up work.
