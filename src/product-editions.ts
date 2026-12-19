@@ -2,7 +2,7 @@ export type AstralEditionId = "lite" | "standard" | "full";
 export interface AstralEditionProfile {
   id: AstralEditionId;
   name: string;
-  maxDiskGiB: 5 | 15 | 30;
+  maxDiskGB: 5 | 15 | 30;
   maxDiskBytes: number;
   reservedBytes: number;
   managedDataBudgetBytes: number;
@@ -10,11 +10,11 @@ export interface AstralEditionProfile {
   includedCapabilities: readonly string[];
   optionalDownloads: readonly string[];
 }
-const GiB = 1024 ** 3;
-function profile(id: AstralEditionId, maxDiskGiB: 5 | 15 | 30, reservedGiB: number, summary: string, includedCapabilities: string[], optionalDownloads: string[]): AstralEditionProfile {
-  const maxDiskBytes = maxDiskGiB * GiB;
+const GB = 1_000_000_000;
+function profile(id: AstralEditionId, maxDiskGB: 5 | 15 | 30, reservedGiB: number, summary: string, includedCapabilities: string[], optionalDownloads: string[]): AstralEditionProfile {
+  const maxDiskBytes = maxDiskGB * GB;
   const reservedBytes = reservedGiB * GiB;
-  return Object.freeze({ id, name: id === "lite" ? "Lite" : id === "standard" ? "Standard" : "Full", maxDiskGiB, maxDiskBytes, reservedBytes, managedDataBudgetBytes: maxDiskBytes - reservedBytes, summary, includedCapabilities: Object.freeze(includedCapabilities), optionalDownloads: Object.freeze(optionalDownloads) });
+  return Object.freeze({ id, name: id === "lite" ? "Lite" : id === "standard" ? "Standard" : "Full", maxDiskGB, maxDiskBytes, reservedBytes, managedDataBudgetBytes: maxDiskBytes - reservedBytes, summary, includedCapabilities: Object.freeze(includedCapabilities), optionalDownloads: Object.freeze(optionalDownloads) });
 }
 export const ASTRAL_EDITIONS: Readonly<Record<AstralEditionId, AstralEditionProfile>> = Object.freeze({
   lite: profile("lite", 5, 0.5, "Essential offline knowledge and core utilities for smaller devices.", ["Core workspace", "Local document library", "Basic search and utilities"], ["Offline map packs", "Local AI models", "Large reference collections"]),
