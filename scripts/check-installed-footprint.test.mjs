@@ -31,7 +31,7 @@ test("reports exact remaining space for measured app and data", async () => {
   const f = await fixture(); try {
     await writeFile(path.join(f.app, "app.bin"), "123456"); await writeFile(path.join(f.data, "data.bin"), "12345678");
     const r = await auditInstalledFootprint("lite", f.app, f.data);
-    assert.equal(r.withinBudget, true); assert.equal(r.remainingBytes, 4_999_999_982);
+    assert.equal(r.withinBudget, true); assert.equal(r.remainingBytes, 4_999_999_986);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
