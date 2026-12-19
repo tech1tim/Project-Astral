@@ -1661,3 +1661,10 @@ The advanced DAG engine emits structured, timestamped node lifecycle events and 
 ## Debugger UI integration (Stage 129)
 
 The System Monitor DAG editor now shows the recorded event timeline with previous/next selection, event input/output/error inspection, a searchable local run history, side-by-side run comparison summaries, Markdown log export, and an explicit Continue breakpoint control. Breakpoints pause before a node; continuing skips that one breakpoint check for that node and resumes the saved checkpoint. Starting a fresh full run creates a fresh checkpoint, while one-step and breakpoint continuation reuse the current checkpoint. History remains local and bounded. Timeline navigation is read-only and does not reverse side effects.
+
+
+## DAG workflow template library (Stage 130)
+
+The Advanced Visual DAG Editor includes three built-in starting templates (system health check, parallel diagnostics review, and failure-aware report) plus a local library for user templates. Save the current valid graph, load a template into the editor, clone or delete user templates, and import/export versioned JSON bundles. The library is capped at 50 user templates; imports are limited to 64 KB and graphs are validated against the current engine before saving. Built-in templates cannot be deleted. Template bundles contain graph metadata only and do not include executable callbacks or scripts.
+
+This stage does not add a persistent OS-level scheduler for DAG templates. Existing Background Task Automation remains limited to the built-in System Monitor diagnostics task and runs only after the user explicitly dispatches due tasks while Astral is open. A future scheduler integration must preserve the same built-in operation allowlist and explicit local execution model.
