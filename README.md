@@ -1651,3 +1651,8 @@ The workflow engine adds a validated directed acyclic graph (DAG) runner with co
 ## Visual DAG Editor Integration (Stage 127)
 
 System Monitor now includes a separate advanced DAG editor. It supports multiple conditional outgoing routes, convergence/merge nodes, node operation and repeat settings, local graph drafts, breakpoint markers, live execution status/output/error inspection, single-node stepping, full runs and run reset. The editor executes through the Stage 126 allowlisted engine and its built-in diagnostics/report handlers. Draft editing permits incomplete graphs, while saving and execution require a valid acyclic graph with exactly one start node. The earlier Stage 125 sequential editor remains available for existing pipeline templates.
+
+
+## Workflow debugger and execution history (Stage 128)
+
+The advanced DAG engine emits structured, timestamped node lifecycle events and can pause before configured breakpoint nodes. The debugger keeps a bounded local history (up to 50 runs / 256 KB, with at most 500 events per run), supports event-timeline inspection, run comparison helpers, and a Markdown execution-log export. Continuing past a breakpoint is explicit. Restart-from-node resets that node and its downstream descendants in the checkpoint; it does not rewind external side effects. Back/forward timeline navigation is inspection-only. Run history and checkpoints remain in browser/webview local storage and are not encrypted or synchronized. Only the registered built-in workflow operations remain executable.
