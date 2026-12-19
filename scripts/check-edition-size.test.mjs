@@ -3,7 +3,22 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { checkEditionBudget, measureDirectory, EDITION_LIMITS } from "./check-edition-size.mjs";
+import { checkEditionBudget, measureDirectory, EDITION_LIMITS, parseArgs } from "./check-edition-size.mjs";
+
+
+test("size audit CLI accepts both separated and equals-form options", () => {
+  assert.deepEqual(parseArgs(["--edition=lite", "--path=dist", "--extensions=.deb,.AppImage", "--exclude-directories=tools"]), {
+    edition: "lite",
+    path: "dist",
+    extensions: [".deb", ".AppImage"],
+    excludeDirectories: ["tools"],
+  });
+  assert.deepEqual(parseArgs(["--edition", "standard", "--path", "bundle", "--extensions", ".dmg"]), {
+    edition: "standard",
+    path: "bundle",
+    extensions: [".dmg"],
+  });
+});
 
 test("edition budgets use exact decimal GB limits", () => {
   assert.equal(EDITION_LIMITS.lite, 5_000_000_000);
