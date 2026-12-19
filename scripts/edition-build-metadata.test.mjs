@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEditionBuildManifest, EDITION_BUILD_PROFILES } from "./edition-build-metadata.mjs";
+import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules } from "./edition-build-metadata.mjs";
 
 test("all edition profiles use the requested decimal storage ceilings", () => {
   assert.equal(EDITION_BUILD_PROFILES.lite.storageCeilingBytes, 5_000_000_000);
@@ -20,3 +20,30 @@ test("manifest records emitted assets, sizes and dynamic imports", () => {
 });
 
 test("manifest rejects unknown editions", () => { assert.throws(() => createEditionBuildManifest("enterprise", {}), /Unknown Astral edition/); });
+
+test("Lite excludes optional map, AI and graph engine modules", () => {
+  assert.deepEqual(forbiddenEditionModules("lite", [
+    "/src/offline-maps.ts", "/node_modules/leaflet/dist/leaflet-src.js",
+    "/src/ollama-client.ts", "/src/knowledge-graph.ts", "/src/vector-index.ts"
+  ]), [
+    "/src/offline-maps.ts", "/node_modules/leaflet/dist/leaflet-src.js",
+    "/src/ollama-client.ts", "/src/knowledge-graph.ts", "/src/vector-index.ts"
+  ]);
+});
+test("Standard excludes graph and vector engines but retains maps and local AI", () => {
+  assert.deepEqual(forbiddenEditionModules("standard", [
+    "/src/offline-maps.ts", "/src/ollama-client.ts",
+    "/src/knowledge-graph.ts", "/src/vector-index.ts"
+  ]), ["/src/knowledge-graph.ts", "/src/vector-index.ts"]);
+});
+test("Full may include every optional engine", () => {
+  assert.deepEqual(forbiddenEditionModules("full", [
+    "/src/offline-maps.ts", "/src/ollama-client.ts",
+    "/src/knowledge-graph.ts", "/src/vector-index.ts"
+  ]), []);
+});
+test("manifest rejects a Lite bundle that contains a forbidden engine", () => {
+  assert.throws(() => createEditionBuildManifest("lite", {
+    "index.js": { type: "chunk", fileName: "index.js", code: "x", imports: [], dynamicImports: [], modules: { "/src/ollama-client.ts": {} } }
+  }), /contains excluded feature modules/);
+});
