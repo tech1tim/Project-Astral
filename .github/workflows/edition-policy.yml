@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: 22.13.0
       - name: Install TypeScript parser used by boundary tests
-        run: npm install --no-save --ignore-scripts --no-audit --no-fund typescript@^5.7.0
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund --legacy-peer-deps typescript@^5.7.0
       - name: Test edition manifest and module boundaries
         run: node --test scripts/edition-build-metadata.test.mjs
       - name: Test installed and installer size budget boundaries
