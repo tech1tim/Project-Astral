@@ -1,0 +1,67 @@
+import { readdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const EDITION_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+
+export async function measureDirectory(root) {
+  const absoluteRoot = path.resolve(root);
+  const rootStat = await stat(absoluteRoot);
+  if (!rootStat.isDirectory()) throw new Error(`Size audit path is not a directory: ${absoluteRoot}`);
+  let bytes = 0;
+  let fileCount = 0;
+  const files = [];
+  async function walk(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const fullPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) await walk(fullPath);
+      else if (entry.isFile()) {
+        const info = await stat(fullPath);
+        bytes += info.size;
+        fileCount += 1;
+        files.push({ path: path.relative(absoluteRoot, fullPath), bytes: info.size });
+      }
+    }
+  }
+  await walk(absoluteRoot);
+  if (fileCount === 0) throw new Error(`No regular files found under size audit path: ${absoluteRoot}`);
+  files.sort((a, b) => b.bytes - a.bytes);
+  return { root: absoluteRoot, bytes, fileCount, files };
+}
+
+export function checkEditionBudget(edition, measuredBytes) {
+  if (!(edition in EDITION_LIMITS)) throw new Error(`Unknown edition: ${edition}`);
+  if (!Number.isSafeInteger(measuredBytes) || measuredBytes < 0) throw new Error("Measured size must be a non-negative safe integer.");
+  const limitBytes = EDITION_LIMITS[edition];
+  return { edition, measuredBytes, limitBytes, withinBudget: measuredBytes <= limitBytes, remainingBytes: Math.max(0, limitBytes - measuredBytes) };
+}
+
+function parseArgs(args) {
+  const options = {};
+  for (let index = 0; index < args.length; index += 1) {
+    const key = args[index];
+    if (key === "--edition" || key === "--path") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error(`Missing value for ${key}`);
+      options[key.slice(2)] = value;
+      index += 1;
+    } else throw new Error(`Unknown argument: ${key}`);
+  }
+  if (!options.edition || !options.path) throw new Error("Usage: node scripts/check-edition-size.mjs --edition lite|standard|full --path <directory>");
+  return options;
+}
+
+export async function runSizeAudit(args = process.argv.slice(2)) {
+  const options = parseArgs(args);
+  const measured = await measureDirectory(options.path);
+  const result = checkEditionBudget(options.edition, measured.bytes);
+  const gb = value => (value / 1_000_000_000).toFixed(3) + " GB";
+  console.log(`Edition: ${result.edition}\nPath: ${measured.root}\nFiles: ${measured.fileCount}\nMeasured artifact footprint: ${gb(result.measuredBytes)}\nEdition ceiling: ${gb(result.limitBytes)}\nRemaining: ${gb(result.remainingBytes)}`);
+  for (const file of measured.files.slice(0, 5)) console.log(`Largest: ${file.path} — ${gb(file.bytes)}`);
+  if (!result.withinBudget) throw new Error(`${result.edition} artifact exceeds its ${gb(result.limitBytes)} budget.`);
+  return { ...result, fileCount: measured.fileCount };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runSizeAudit().catch(error => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; });
+}
