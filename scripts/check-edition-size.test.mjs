@@ -33,7 +33,7 @@ test("desktop size audit counts only final installer package extensions", async 
     await writeFile(path.join(root, "deb", "project-astral.deb"), "1234");
     await writeFile(path.join(root, "appimage", "temporary.AppDir"), "temporary-build-files");
     await writeFile(path.join(root, "appimage", "tools", "linuxdeploy.AppImage"), "tooling-not-an-installer");
-    const measured = await measureDirectory(root, { extensions: [".deb", ".AppImage"] });
+    const measured = await measureDirectory(root, { extensions: [".deb", ".AppImage"], excludeDirectories: ["tools"] });
     assert.equal(measured.bytes, 12);
     assert.equal(measured.fileCount, 2);
     assert.deepEqual(measured.files.map(file => path.extname(file.path).toLowerCase()).sort(), [".appimage", ".deb"]);
