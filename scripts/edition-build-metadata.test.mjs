@@ -54,3 +54,18 @@ test("Full artifact ceiling accepts 30 GB and rejects one byte above", () => {
   });
   assert.throws(() => assertEditionArtifactWithinCeiling("full", 30_000_000_001), /full build exceeds/);
 });
+
+test("optional edition engines stay dynamically imported from the application entry point", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/main.ts", import.meta.url), "utf8");
+
+  for (const modulePath of ["./offline-maps", "./ollama-client", "./knowledge-graph", "./vector-index"]) {
+    const escaped = modulePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.doesNotMatch(source, new RegExp('^\\s*import\\s+(?!\\()(?:(?:type\\s+)?[\\s\\S]*?from\\s+)?["\\']' + escaped + '["\\']', "m"));
+    assert.match(source, new RegExp('import\\(["\\']' + escaped + '["\\']\\)'));
+  }
+
+  assert.match(source, /if \(!__ASTRAL_HAS_MAPS__\) throw/);
+  assert.match(source, /if \(!__ASTRAL_HAS_LOCAL_AI__\)/);
+  assert.match(source, /if \(!__ASTRAL_HAS_KNOWLEDGE_GRAPH__\)/);
+});
