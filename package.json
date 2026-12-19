@@ -26,7 +26,8 @@
     "check:size:desktop:lite": "node scripts/check-edition-size.mjs --edition lite --path src-tauri/target/release/bundle",
     "check:size:desktop:standard": "node scripts/check-edition-size.mjs --edition standard --path src-tauri/target/release/bundle",
     "check:size:desktop:full": "node scripts/check-edition-size.mjs --edition full --path src-tauri/target/release/bundle",
-    "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs"
+    "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs",
+    "test:lazy-loading": "node --test scripts/lazy-map-loading.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

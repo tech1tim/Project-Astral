@@ -36,8 +36,26 @@ import { WorkflowPipelineManager, pipelineHistoryMarkdown, type PipelineStep } f
 import { addDesignerNode, connectDesignerNodes, createDesignerDraft, designerToPipelineSteps, moveDesignerNode, parseDesignerDraft, readDesignerDraft, removeDesignerNode, serializeDesignerDraft, updateDesignerNode, validateDesignerDraft, writeDesignerDraft, type DesignerNode, type WorkflowDesignerDraft } from "./workflow-designer";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
-import L from "leaflet";
-import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
+import type * as Leaflet from "leaflet";
+import type { OfflineMapHandle, RouteProfile, RoutePreference } from "./offline-maps";
+let leafletRuntime: typeof import("leaflet")["default"] | null = null;
+const L = new Proxy({} as typeof import("leaflet")["default"], {
+  get(_target, property) {
+    if (!leafletRuntime) throw new Error("The map engine has not been loaded yet.");
+    const value = Reflect.get(leafletRuntime, property, leafletRuntime) as unknown;
+    return typeof value === "function" ? value.bind(leafletRuntime) : value;
+  }
+});
+let offlineMapApi: typeof import("./offline-maps") | null = null;
+async function loadOfflineMapApi(): Promise<typeof import("./offline-maps")> {
+  if (!offlineMapApi) {
+    const [leafletModule, mapModule] = await Promise.all([import("leaflet"), import("./offline-maps")]);
+    leafletRuntime = leafletModule.default;
+    offlineMapApi = mapModule;
+  }
+  return offlineMapApi;
+}
+
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
 import { createTripRecord, tripToGpx } from "./trip-recorder";
 import { analyseTrip, parseGpxTrip, tripToCsv, tripToJson, type ActivityType } from "./trip-analytics";
@@ -246,38 +264,38 @@ let activeMapPackageId = "";
 let mapStatus = "Choose an MBTiles package or use the online OpenStreetMap layer.";
 let mapBusy = false;
 let mapServiceUrl = readLocalSetting("astral-routing-url", "http://127.0.0.1:5000");
-let routeLine: L.Polyline | null = null;
-let mapMarkers: L.Marker[] = [];
+let routeLine: Leaflet.Polyline | null = null;
+let mapMarkers: Leaflet.Marker[] = [];
 let geoPlaceCount = 0;
 let geoSearchResults: GeoPlace[] = [];
 let geoSearchSequence = 0;
 let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
-let geoResultMarker: L.Marker | null = null;
-let mapOverlayLayers: Array<{ id: string; name: string; layer: L.GeoJSON }> = [];
+let geoResultMarker: Leaflet.Marker | null = null;
+let mapOverlayLayers: Array<{ id: string; name: string; layer: Leaflet.GeoJSON }> = [];
 let storedMapOverlays: StoredMapOverlay[] = [];
 let savedRoutes: SavedRoute[] = [];
 let savedTrips: TripRecord[] = [];
 let offlinePOIs: OfflinePOI[] = [];
 const announcedNavigationPOIs = new Map<string, number>();
 let lastNavigationPOIAlert = "No nearby-place alerts yet.";
-let poiMarkers: L.Marker[] = [];
+let poiMarkers: Leaflet.Marker[] = [];
 let geofences: StoredGeofence[] = [];
 let safetyAlerts: SafetyAlert[] = [];
-let geofenceLayers: L.Circle[] = [];
+let geofenceLayers: Leaflet.Circle[] = [];
 let lastGpsFix: GeoFix | null = null;
 let gpsFilterState: GpsFilterState | null = null;
 const safetyAlertThrottle = new Map<string, number>();
 let browserNotificationsEnabled = readLocalSetting("astral-safety-notifications","false")==="true";
-let heatLayer: L.LayerGroup | null = null;
+let heatLayer: Leaflet.LayerGroup | null = null;
 let replayTimer: number | null = null;
-let replayMarker: L.CircleMarker | null = null;
+let replayMarker: Leaflet.CircleMarker | null = null;
 let replayTripId: string | null = null;
 let tripRecording = false;
 let tripStartedAt = 0;
 let tripTrackPoints: TrackPoint[] = [];
 let comparedTripIds: string[] = [];
-let manualRoutePoints: L.LatLng[] = [];
-let manualRouteLine: L.Polyline | null = null;
+let manualRoutePoints: Leaflet.LatLng[] = [];
+let manualRouteLine: Leaflet.Polyline | null = null;
 let manualRouteMode = false;
 let gpsWatchId: number | null = null;
 let lastCalculatedRoute: Awaited<ReturnType<typeof requestLocalRoute>> | null = null;
@@ -298,10 +316,10 @@ let offRouteSamples = 0;
 let rerouteInProgress = false;
 let lastSpokenStep = -1;
 let currentHeading: number | null = null;
-let navigationGpsMarker: L.CircleMarker | null = null;
+let navigationGpsMarker: Leaflet.CircleMarker | null = null;
 let mapMeasurementMode: "distance" | "area" | null = null;
-let mapMeasurementPoints: L.LatLng[] = [];
-let mapMeasurementLayer: L.LayerGroup | null = null;
+let mapMeasurementPoints: Leaflet.LatLng[] = [];
+let mapMeasurementLayer: Leaflet.LayerGroup | null = null;
 let mapLayerVisibility = { overlays: readLocalSetting("astral-layer-overlays","true")==="true", pois: readLocalSetting("astral-layer-pois","true")==="true", geofences: readLocalSetting("astral-layer-geofences","true")==="true", heatmap: readLocalSetting("astral-layer-heatmap","true")==="true", route: readLocalSetting("astral-layer-route","true")==="true" };
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -704,11 +722,12 @@ async function initialiseMap(): Promise<void> {
   const container = app!.querySelector<HTMLDivElement>("#astral-map");
   if (!container) return;
   try {
-    mapHandle = await createOfflineMap(container);
+    const mapApi = await loadOfflineMapApi();
+    mapHandle = await mapApi.createOfflineMap(container);
     mapHandle.map.on("zoomend moveend",renderPOIMarkers);
     renderPOIMarkers();
     renderGeofenceLayers();
-    mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
+    mapHandle.map.on("click", (event: Leaflet.LeafletMouseEvent) => {
       if (mapMeasurementMode) { addMapMeasurementPoint(event.latlng); return; }
       if (manualRouteMode) { addManualRoutePoint(event.latlng); return; }
       const lat = app!.querySelector<HTMLInputElement>("#place-lat");
@@ -840,7 +859,7 @@ function renderPOIMarkers():void{
  const map=mapHandle.map,zoom=map.getZoom(),groups=new Map<string,OfflinePOI[]>();
  for(const poi of offlinePOIs){const point=map.latLngToLayerPoint([poi.latitude,poi.longitude]),cell=zoom>=15?poi.id:Math.floor(point.x/72)+":"+Math.floor(point.y/72);const group=groups.get(cell)??[];group.push(poi);groups.set(cell,group);}
  for(const group of groups.values()){
-  if(group.length>1&&zoom<15){const bounds=L.latLngBounds(group.map(p=>[p.latitude,p.longitude] as L.LatLngTuple)),centre=bounds.getCenter();const cluster=L.marker(centre,{draggable:false,icon:L.divIcon({className:"astral-poi-cluster",html:'<span>'+group.length+'</span>',iconSize:[38,38],iconAnchor:[19,19]})}).bindTooltip(group.length+" places");cluster.on("click",()=>map.fitBounds(bounds.pad(.25),{maxZoom:16}));if(mapLayerVisibility.pois)cluster.addTo(map);poiMarkers.push(cluster);continue;}
+  if(group.length>1&&zoom<15){const bounds=L.latLngBounds(group.map(p=>[p.latitude,p.longitude] as Leaflet.LatLngTuple)),centre=bounds.getCenter();const cluster=L.marker(centre,{draggable:false,icon:L.divIcon({className:"astral-poi-cluster",html:'<span>'+group.length+'</span>',iconSize:[38,38],iconAnchor:[19,19]})}).bindTooltip(group.length+" places");cluster.on("click",()=>map.fitBounds(bounds.pad(.25),{maxZoom:16}));if(mapLayerVisibility.pois)cluster.addTo(map);poiMarkers.push(cluster);continue;}
   const poi=group[0],color=validPoiColor(poi.color),iconText=(poi.icon||"📍").slice(0,8);const marker=L.marker([poi.latitude,poi.longitude],{draggable:true,icon:L.divIcon({className:"astral-poi-marker",html:'<span style="--poi-marker-color:'+color+'">'+escapeHtml(iconText)+'</span>',iconSize:[30,36],iconAnchor:[15,32],popupAnchor:[0,-30]})}).bindPopup("<strong>"+escapeHtml(poi.name)+"</strong><br>"+escapeHtml(poi.category));
   marker.on("dragend",async()=>{const position=marker.getLatLng(),updated={...poi,latitude:position.lat,longitude:position.lng};try{await saveOfflinePOIs([updated]);offlinePOIs=offlinePOIs.map(item=>item.id===poi.id?updated:item);renderOfflinePOIs();setMapStatus("Moved "+poi.name+" and saved its new coordinates.");}catch(error){marker.setLatLng([poi.latitude,poi.longitude]);setMapStatus(error instanceof Error?error.message:"Could not save the moved place.");}});
   if(mapLayerVisibility.pois)marker.addTo(map);poiMarkers.push(marker);
@@ -890,7 +909,7 @@ function renderSavedRouteList(): void {
   }
   if (!savedRoutes.length) { const empty=document.createElement("p"); empty.className="helper-copy"; empty.textContent="No saved routes yet."; container.append(empty); }
 }
-function addManualRoutePoint(point: L.LatLng): void {
+function addManualRoutePoint(point: Leaflet.LatLng): void {
   manualRoutePoints.push(point);
   const coordinates=manualRoutePoints.map(item=>[item.lat,item.lng] as [number,number]);
   manualRouteLine?.remove();
@@ -973,7 +992,7 @@ function setMapMeasurementMode(mode: "distance" | "area" | null): void {
   if (clear) clear.disabled = true;
   setMapStatus(mode ? `Measurement mode: ${mode}. Click points on the map.` : "Map measurement cleared.");
 }
-function addMapMeasurementPoint(point: L.LatLng): void {
+function addMapMeasurementPoint(point: Leaflet.LatLng): void {
   if (!mapHandle || !mapMeasurementLayer || !mapMeasurementMode) return;
   mapMeasurementPoints.push(point);
   mapMeasurementLayer.clearLayers();
@@ -1024,7 +1043,7 @@ function renderMapMarkers(): void {
 async function importMbtiles(file: File): Promise<void> {
   mapBusy = true; setMapStatus("Inspecting MBTiles database…");
   try {
-    const inspected = await inspectMbtiles(file);
+    const inspected = await (await loadOfflineMapApi()).inspectMbtiles(file);
     const id = createDocumentId();
     const item: MapPackage = { id, name: file.name, size: file.size, importedAt: Date.now(), blob: file.slice(0, file.size, "application/vnd.sqlite3"), metadata: inspected.metadata };
     await saveMapPackage(item);
@@ -1269,7 +1288,7 @@ function bindMapEvents(): void {
       if(navigationMode && mapHandle && lastCalculatedRoute){
         const here=L.latLng(fix.latitude,fix.longitude);
         if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
-        const routePoints=lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate as L.LatLngExpression);return [point.lat,point.lng] as [number,number];});
+        const routePoints=lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate as Leaflet.LatLngExpression);return [point.lat,point.lng] as [number,number];});
         const progress=getNavigationProgress(routePoints,[here.lat,here.lng]);
         const endpoint=lastCalculatedRoute.coordinates[lastCalculatedRoute.coordinates.length-1] as any;
         if(endpoint){const endLat=typeof endpoint.lat==="number"?endpoint.lat:endpoint[0],endLon=typeof endpoint.lng==="number"?endpoint.lng:endpoint[1];const destinationDistance=distanceBetweenCoordinates({latitude:here.lat,longitude:here.lng},{latitude:endLat,longitude:endLon});if(destinationDistance<=35&&!destinationAlerted){destinationAlerted=true;speakNavigation("You have arrived at your destination.");setMapStatus("You have arrived at your destination.");}else if(destinationDistance>75)destinationAlerted=false;}
@@ -1282,7 +1301,7 @@ function bindMapEvents(): void {
           const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
           if(Number.isFinite(destinationLat)&&Number.isFinite(destinationLon)){
             rerouteInProgress=true;speakNavigation("You are off route. Recalculating.");
-            void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;persistActiveRoute(route);routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);if(!mapLayerVisibility.route)routeLine.remove();lastSpokenStep=-1;offRouteSamples=0;lastSpokenStep=-1;navigationDisplay={instruction:route.steps[0]?.instruction||"Continue on the new route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();speakNavigation("A new route is ready.");setMapStatus("Route recalculated · "+formatMapDistance(route.distance));}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed.")).finally(()=>{rerouteInProgress=false;});
+            void loadOfflineMapApi().then(api=>api.requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile)).then(route=>{lastCalculatedRoute=route;persistActiveRoute(route);routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);if(!mapLayerVisibility.route)routeLine.remove();lastSpokenStep=-1;offRouteSamples=0;lastSpokenStep=-1;navigationDisplay={instruction:route.steps[0]?.instruction||"Continue on the new route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();speakNavigation("A new route is ready.");setMapStatus("Route recalculated · "+formatMapDistance(route.distance));}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed.")).finally(()=>{rerouteInProgress=false;});
           }
         }
       } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
@@ -1304,10 +1323,11 @@ function bindMapEvents(): void {
     const button=app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]'),result=app!.querySelector<HTMLParagraphElement>("#route-result");
     if(button)button.disabled=true;if(result)result.textContent="Calculating local route…";
     try{
-      mapServiceUrl=validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value||mapServiceUrl);
+      const mapApi = await loadOfflineMapApi();
+      mapServiceUrl=mapApi.validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value||mapServiceUrl);
       try{localStorage.setItem("astral-routing-url",mapServiceUrl);}catch{/* optional */}
       activeRouteProfile=(app!.querySelector<HTMLSelectElement>("#route-profile")?.value||"driving") as RouteProfile;
-      const routes=waypoints.length?await requestLocalMultiStopRoutes(mapServiceUrl,[start,...waypoints,end],activeRouteProfile,selectedRoutePreference):await requestLocalRoutes(mapServiceUrl,start,end,activeRouteProfile,selectedRoutePreference);calculatedRouteOptions=routes;const route=routes[0];lastCalculatedRoute=route;persistActiveRoute(route);navigationDisplay={instruction:route.steps[0]?.instruction||"Follow the route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();
+      const routes=waypoints.length?await mapApi.requestLocalMultiStopRoutes(mapServiceUrl,[start,...waypoints,end],activeRouteProfile,selectedRoutePreference):await mapApi.requestLocalRoutes(mapServiceUrl,start,end,activeRouteProfile,selectedRoutePreference);calculatedRouteOptions=routes;const route=routes[0];lastCalculatedRoute=route;persistActiveRoute(route);navigationDisplay={instruction:route.steps[0]?.instruction||"Follow the route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();
       if(routeLine)routeLine.remove();
       routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5,opacity:.92}).addTo(mapHandle!.map);
       mapHandle!.map.fitBounds(routeLine.getBounds(),{padding:[28,28]});
@@ -2713,7 +2733,7 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="export-dependency-audit"]')?.addEventListener("click",()=>{if(!dependencyAudit)return;const blob=new Blob([dependencyAuditMarkdown(dependencyAudit)],{type:"text/markdown;charset=utf-8"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="astral-dependency-audit.md";link.click();URL.revokeObjectURL(url);});
   }
   if (activeSection === "assistant") bindAssistantEvents();
-  if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
+  if (activeSection === "maps") { void (async () => { await loadOfflineMapApi(); await initialiseMap(); bindMapEvents(); })(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
 }
 function bindSearchResultClicks(): void {
