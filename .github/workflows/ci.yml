@@ -159,6 +159,12 @@ jobs:
           - os: ubuntu-24.04
             edition: lite
             bundle: deb,appimage
+            artifact_extensions: .deb,.AppImage
+            artifact_glob: "*.{deb,AppImage}"
+            artifact_extensions: .deb,.AppImage
+            artifact_glob: "*.{deb,AppImage}"
+            artifact_extensions: .deb,.AppImage
+            artifact_glob: "*.{deb,AppImage}"
           - os: ubuntu-24.04
             edition: standard
             bundle: deb,appimage
@@ -168,6 +174,12 @@ jobs:
           - os: windows-latest
             edition: lite
             bundle: msi
+            artifact_extensions: .msi
+            artifact_glob: "*.msi"
+            artifact_extensions: .msi
+            artifact_glob: "*.msi"
+            artifact_extensions: .msi
+            artifact_glob: "*.msi"
           - os: windows-latest
             edition: standard
             bundle: msi
@@ -177,6 +189,12 @@ jobs:
           - os: macos-latest
             edition: lite
             bundle: dmg
+            artifact_extensions: .dmg
+            artifact_glob: "*.dmg"
+            artifact_extensions: .dmg
+            artifact_glob: "*.dmg"
+            artifact_extensions: .dmg
+            artifact_glob: "*.dmg"
           - os: macos-latest
             edition: standard
             bundle: dmg
@@ -259,12 +277,12 @@ jobs:
       - name: Build native desktop installer
         run: npm run tauri:build:${{ matrix.edition }} -- --bundles=${{ matrix.bundle }}
       - name: Audit native desktop bundle footprint
-        run: npm run check:size:desktop:${{ matrix.edition }}
+        run: npm run check:size:desktop:${{ matrix.edition }} -- --extensions=${{ matrix.artifact_extensions }}
       - name: Upload desktop installer artifact
         uses: actions/upload-artifact@v7
         with:
           name: project-astral-${{ matrix.edition }}-${{ matrix.os }}
-          path: src-tauri/target/release/bundle/**/*
+          path: src-tauri/target/release/bundle/**/${{ matrix.artifact_glob }}
           if-no-files-found: error
           retention-days: 14
       - name: Desktop job summary
