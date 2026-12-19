@@ -4,20 +4,23 @@ import { fileURLToPath } from "node:url";
 
 export const EDITION_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
 
-export async function measureDirectory(root, { extensions = null } = {}) {
+export async function measureDirectory(root, { extensions = null, excludeDirectories = [] } = {}) {
   const absoluteRoot = path.resolve(root);
   const rootStat = await stat(absoluteRoot);
   if (!rootStat.isDirectory()) throw new Error(`Size audit path is not a directory: ${absoluteRoot}`);
   const allowedExtensions = extensions
     ? new Set(extensions.map(extension => extension.startsWith(".") ? extension.toLowerCase() : `.${extension.toLowerCase()}`))
     : null;
+  const excludedDirectories = new Set(excludeDirectories.map(directory => directory.toLowerCase()));
   let bytes = 0;
   let fileCount = 0;
   const files = [];
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const fullPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) await walk(fullPath);
+      if (entry.isDirectory()) {
+        if (!excludedDirectories.has(entry.name.toLowerCase())) await walk(fullPath);
+      }
       else if (entry.isFile()) {
         if (allowedExtensions && !allowedExtensions.has(path.extname(entry.name).toLowerCase())) continue;
         const info = await stat(fullPath);
@@ -47,12 +50,15 @@ function parseArgs(args) {
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
     const key = args[index];
-    if (key === "--edition" || key === "--path" || key === "--extensions") {
+    if (key === "--edition" || key === "--path" || key === "--extensions" || key === "--exclude-directories") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw new Error(`Missing value for ${key}`);
       if (key === "--extensions") {
         options.extensions = value.split(",").map(extension => extension.trim()).filter(Boolean);
         if (options.extensions.length === 0) throw new Error("--extensions must contain at least one file extension.");
+      } else if (key === "--exclude-directories") {
+        options.excludeDirectories = value.split(",").map(directory => directory.trim()).filter(Boolean);
+        if (options.excludeDirectories.length === 0) throw new Error("--exclude-directories must contain at least one directory name.");
       } else options[key.slice(2)] = value;
       index += 1;
     } else throw new Error(`Unknown argument: ${key}`);
@@ -63,10 +69,10 @@ function parseArgs(args) {
 
 export async function runSizeAudit(args = process.argv.slice(2)) {
   const options = parseArgs(args);
-  const measured = await measureDirectory(options.path, { extensions: options.extensions });
+  const measured = await measureDirectory(options.path, { extensions: options.extensions, excludeDirectories: options.excludeDirectories });
   const result = checkEditionBudget(options.edition, measured.bytes);
   const gb = value => (value / 1_000_000_000).toFixed(3) + " GB";
-  console.log(`Edition: ${result.edition}\nPath: ${measured.root}\nFiles: ${measured.fileCount}${options.extensions ? `\nIncluded extensions: ${options.extensions.join(", ")}` : ""}\nMeasured artifact footprint: ${gb(result.measuredBytes)}\nEdition ceiling: ${gb(result.limitBytes)}\nRemaining: ${gb(result.remainingBytes)}`);
+  console.log(`Edition: ${result.edition}\nPath: ${measured.root}\nFiles: ${measured.fileCount}${options.extensions ? `\nIncluded extensions: ${options.extensions.join(", ")}` : ""}${options.excludeDirectories ? `\nExcluded directories: ${options.excludeDirectories.join(", ")}` : ""}\nMeasured artifact footprint: ${gb(result.measuredBytes)}\nEdition ceiling: ${gb(result.limitBytes)}\nRemaining: ${gb(result.remainingBytes)}`);
   for (const file of measured.files.slice(0, 5)) console.log(`Largest: ${file.path} — ${gb(file.bytes)}`);
   if (!result.withinBudget) throw new Error(`${result.edition} artifact exceeds its ${gb(result.limitBytes)} budget.`);
   return { ...result, fileCount: measured.fileCount };
