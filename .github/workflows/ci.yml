@@ -55,7 +55,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-node-20-${{ github.run_id }}-${{ github.run_attempt }}
+          name: test-results-node-22-${{ github.run_id }}-${{ github.run_attempt }}
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
@@ -123,7 +123,7 @@ jobs:
           echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged." >> "$GITHUB_STEP_SUMMARY"
 
   native-desktop-build:
-    name: Desktop installer (${{ matrix.os }})
+    name: Desktop installer (${{ matrix.os }} / ${{ matrix.edition }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -131,10 +131,31 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
+            edition: lite
+            bundle: deb,appimage
+          - os: ubuntu-24.04
+            edition: standard
+            bundle: deb,appimage
+          - os: ubuntu-24.04
+            edition: full
             bundle: deb,appimage
           - os: windows-latest
+            edition: lite
+            bundle: msi
+          - os: windows-latest
+            edition: standard
+            bundle: msi
+          - os: windows-latest
+            edition: full
             bundle: msi
           - os: macos-latest
+            edition: lite
+            bundle: dmg
+          - os: macos-latest
+            edition: standard
+            bundle: dmg
+          - os: macos-latest
+            edition: full
             bundle: dmg
     steps:
       - name: Check out repository
@@ -167,23 +188,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript type-check
         run: npm run typecheck
-      - name: Prepare test report directory
-        run: |
-          node -e 'require("node:fs").mkdirSync("reports", { recursive: true })'
       - name: Unit tests
-        run: npm test -- --reporter=default --reporter=junit --outputFile=reports/junit.xml
-      - name: Upload JUnit test report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: reports/junit.xml
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Build frontend
-        run: npm run build
-      - name: Generate platform icon assets
-        run: npm run tauri icon src-tauri/icons/icon.svg
+        run: npm test
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -208,18 +214,18 @@ jobs:
         if: steps.cargo-lockfile.outputs.available != 'true'
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build native desktop installer
-        run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+        run: npm run tauri:build:${{ matrix.edition }} -- --bundles ${{ matrix.bundle }}
       - name: Audit native desktop bundle footprint
-        run: npm run check:size:desktop
+        run: npm run check:size:desktop:${{ matrix.edition }}
       - name: Upload desktop installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: project-astral-${{ matrix.os }}
+          name: project-astral-${{ matrix.edition }}-${{ matrix.os }}
           path: src-tauri/target/release/bundle/**/*
           if-no-files-found: error
           retention-days: 14
       - name: Desktop job summary
         if: always()
         run: |
-          echo "## Desktop build — ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript, tests, frontend build, Rust format/check and native bundle are required steps." >> "$GITHUB_STEP_SUMMARY"
+          echo "## Desktop build — ${{ matrix.os }} / ${{ matrix.edition }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TypeScript, tests, Rust format/check and native bundle are required steps." >> "$GITHUB_STEP_SUMMARY"
