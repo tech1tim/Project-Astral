@@ -1409,9 +1409,9 @@ async function connectOllama(): Promise<void> {
 async function buildKnowledgeContext(question: string): Promise<string> {
   if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) {
     const documents = await listKnowledgeDocuments();
-    const terms = question.toLowerCase().split(/\\W+/).filter((term) => term.length > 2);
+    const terms = question.toLowerCase().split(/\W+/).filter((term) => term.length > 2);
     const matches = documents.map((document) => ({ document, score: terms.filter((term) => document.textContent.toLowerCase().includes(term)).length })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
-    return matches.map(({ document }, index) => `[Source ${index + 1}: ${document.name}]\\n${document.textContent.slice(0, 3200)}`).join("\\n\\n") || "No relevant local document excerpts matched this question.";
+    return matches.map(({ document }, index) => `[Source ${index + 1}: ${document.name}]\n${document.textContent.slice(0, 3200)}`).join("\n\n") || "No relevant local document excerpts matched this question.";
   }
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
