@@ -304,6 +304,27 @@ jobs:
           done < <(dpkg-query -L "$package_name")
           printf '{"ciProfile":true,"edition":"%s"}\n' "${{ matrix.edition }}" > "$data_root/profile.json"
           node scripts/check-installed-footprint.mjs --edition "${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
+      - name: Extract AppImage and audit installed payload
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage_file="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          test -n "$appimage_file"
+          audit_root="$RUNNER_TEMP/astral-appimage-audit"
+          extract_root="$audit_root/extraction"
+          app_root="$audit_root/application"
+          data_root="$audit_root/user-data"
+          mkdir -p "$extract_root" "$app_root" "$data_root"
+          chmod +x "$appimage_file"
+          (
+            cd "$extract_root"
+            "$GITHUB_WORKSPACE/$appimage_file" --appimage-extract
+          )
+          test -d "$extract_root/squashfs-root"
+          cp -a "$extract_root/squashfs-root/." "$app_root/"
+          printf '{"ciProfile":true,"edition":"%s","source":"AppImage"}\n' "${{ matrix.edition }}" > "$data_root/profile.json"
+          node scripts/check-installed-footprint.mjs --edition "${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
       - name: Install MSI and audit installed payload
         if: runner.os == 'Windows'
         shell: pwsh
