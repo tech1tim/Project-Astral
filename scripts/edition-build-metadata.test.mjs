@@ -5,7 +5,7 @@ import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionMod
 test("all edition profiles use the requested decimal storage ceilings", () => {
   assert.equal(EDITION_BUILD_PROFILES.lite.storageCeilingBytes, 5_000_000_000);
   assert.equal(EDITION_BUILD_PROFILES.standard.storageCeilingBytes, 15_000_000_000);
-  assert.equal(EDITION_BUILD_PROFILES.full.storageCeilingBytes, 25_000_000_000);
+  assert.equal(EDITION_BUILD_PROFILES.full.storageCeilingBytes, 30_000_000_000);
 });
 
 test("manifest records emitted assets, sizes and dynamic imports", () => {
@@ -48,9 +48,9 @@ test("manifest rejects a Lite bundle that contains a forbidden engine", () => {
   }), /contains excluded feature modules/);
 });
 
-test("Full artifact ceiling accepts 25 GB and rejects one byte above", () => {
-  assert.deepEqual(assertEditionArtifactWithinCeiling("full", 25_000_000_000), {
-    edition: "full", measuredBytes: 25_000_000_000, limitBytes: 25_000_000_000, withinBudget: true
+test("Full artifact ceiling accepts 30 GB and rejects one byte above", () => {
+  assert.deepEqual(assertEditionArtifactWithinCeiling("full", 30_000_000_000), {
+    edition: "full", measuredBytes: 30_000_000_000, limitBytes: 30_000_000_000, withinBudget: true
   });
-  assert.throws(() => assertEditionArtifactWithinCeiling("full", 25_000_000_001), /full build exceeds/);
+  assert.throws(() => assertEditionArtifactWithinCeiling("full", 30_000_000_001), /full build exceeds/);
 });
