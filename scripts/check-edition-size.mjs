@@ -46,7 +46,7 @@ export function checkEditionBudget(edition, measuredBytes) {
   return { edition, measuredBytes, limitBytes, withinBudget: measuredBytes <= limitBytes, remainingBytes: Math.max(0, limitBytes - measuredBytes) };
 }
 
-function parseArgs(args) {
+export function parseArgs(args) {
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
