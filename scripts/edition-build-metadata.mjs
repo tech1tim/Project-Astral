@@ -1,7 +1,7 @@
 export const EDITION_BUILD_PROFILES = Object.freeze({
   lite: Object.freeze({ id: "lite", displayName: "Astral Lite", storageCeilingBytes: 5_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities"]), optionalDownloads: Object.freeze(["offline-map-packs", "local-ai-models", "extended-reference-collections"]) }),
   standard: Object.freeze({ id: "standard", displayName: "Astral Standard", storageCeilingBytes: 15_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation"]), optionalDownloads: Object.freeze(["large-local-ai-models", "extended-offline-datasets"]) }),
-  full: Object.freeze({ id: "full", displayName: "Astral Full", storageCeilingBytes: 30_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation", "knowledge-graph", "advanced-research"]), optionalDownloads: Object.freeze(["additional-ai-models", "regional-map-packs", "extended-reference-collections"]) })
+  full: Object.freeze({ id: "full", displayName: "Astral Full", storageCeilingBytes: 25_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation", "knowledge-graph", "advanced-research"]), optionalDownloads: Object.freeze(["additional-ai-models", "regional-map-packs", "extended-reference-collections"]) })
 });
 
 export function forbiddenEditionModules(edition, moduleIds) {
@@ -15,6 +15,14 @@ export function forbiddenEditionModules(edition, moduleIds) {
   }
   return forbidden;
 }
+export function assertEditionArtifactWithinCeiling(edition, measuredBytes) {
+  const profile = EDITION_BUILD_PROFILES[edition];
+  if (!profile) throw new Error("Unknown Astral edition: " + edition);
+  if (!Number.isSafeInteger(measuredBytes) || measuredBytes < 0) throw new Error("Measured artifact size must be a non-negative safe integer.");
+  if (measuredBytes > profile.storageCeilingBytes) throw new Error(edition + " build exceeds its " + profile.storageCeilingBytes + " byte artifact ceiling.");
+  return { edition, measuredBytes, limitBytes: profile.storageCeilingBytes, withinBudget: true };
+}
+
 export function createEditionBuildManifest(edition, bundle) {
   const profile = EDITION_BUILD_PROFILES[edition];
   if (!profile) throw new Error(`Unknown Astral edition: ${edition}`);
@@ -30,5 +38,6 @@ export function createEditionBuildManifest(edition, bundle) {
   const forbiddenModules = forbiddenEditionModules(edition, moduleIds);
   if (forbiddenModules.length) throw new Error(edition + " edition contains excluded feature modules: " + forbiddenModules.join(", "));
   const totalBytes = assets.reduce((sum, item) => sum + item.bytes, 0);
+  assertEditionArtifactWithinCeiling(edition, totalBytes);
   return { schemaVersion: 1, edition: profile.id, displayName: profile.displayName, storageCeilingBytes: profile.storageCeilingBytes, includedCapabilities: [...profile.includedCapabilities], optionalDownloads: [...profile.optionalDownloads], buildArtifact: { totalBytes, withinEditionCeiling: totalBytes <= profile.storageCeilingBytes, assetCount: assets.length, assets } };
 }

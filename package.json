@@ -29,7 +29,7 @@
     "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs",
     "test:lazy-loading": "node --test scripts/lazy-map-loading.test.mjs",
     "test:lazy-ai-graph": "node --test scripts/lazy-ai-graph-loading.test.mjs",
-    "test:edition-boundaries": "node --test scripts/edition-build-metadata.test.mjs"
+    "test:edition-boundaries": "node --test scripts/edition-build-metadata.test.mjs scripts/check-edition-size.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
