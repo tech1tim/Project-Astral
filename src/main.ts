@@ -37,26 +37,8 @@ import { addDesignerNode, connectDesignerNodes, createDesignerDraft, designerToP
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
 import type * as Leaflet from "leaflet";
-import type L from "leaflet";
+import type LeafletDefault from "leaflet";
 import type { OfflineMapHandle, RouteProfile, RoutePreference } from "./offline-maps";
-let leafletRuntime: typeof L | null = null;
-const L = new Proxy({} as typeof L, {
-  get(_target, property) {
-    if (!leafletRuntime) throw new Error("The map engine has not been loaded yet.");
-    const value = Reflect.get(leafletRuntime, property, leafletRuntime) as unknown;
-    return typeof value === "function" ? value.bind(leafletRuntime) : value;
-  }
-});
-let offlineMapApi: typeof import("./offline-maps") | null = null;
-async function loadOfflineMapApi(): Promise<typeof import("./offline-maps")> {
-  if (!offlineMapApi) {
-    const [leafletModule, mapModule] = await Promise.all([import("leaflet"), import("./offline-maps")]);
-    leafletRuntime = leafletModule.default;
-    offlineMapApi = mapModule;
-  }
-  return offlineMapApi;
-}
-
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
 import { createTripRecord, tripToGpx } from "./trip-recorder";
 import { analyseTrip, parseGpxTrip, tripToCsv, tripToJson, type ActivityType } from "./trip-analytics";
@@ -92,6 +74,24 @@ import {
   searchKnowledgeDocuments,
   type KnowledgeDocument
 } from "./knowledge-store";
+
+let leafletRuntime: typeof LeafletDefault | null = null;
+const L = new Proxy({} as typeof LeafletDefault, {
+  get(_target, property) {
+    if (!leafletRuntime) throw new Error("The map engine has not been loaded yet.");
+    const value = Reflect.get(leafletRuntime, property, leafletRuntime) as unknown;
+    return typeof value === "function" ? value.bind(leafletRuntime) : value;
+  }
+});
+let offlineMapApi: typeof import("./offline-maps") | null = null;
+async function loadOfflineMapApi(): Promise<typeof import("./offline-maps")> {
+  if (!offlineMapApi) {
+    const [leafletModule, mapModule] = await Promise.all([import("leaflet"), import("./offline-maps")]);
+    leafletRuntime = leafletModule.default;
+    offlineMapApi = mapModule;
+  }
+  return offlineMapApi;
+}
 
 type Section = "overview" | "knowledge" | "library" | "graph" | "maps" | "assistant" | "tools" | "monitor" | "settings" | "about";
 type Theme = "dark" | "light";
