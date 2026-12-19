@@ -255,3 +255,10 @@ The debugger UI renders event payloads through HTML escaping and limits visible 
 ## DAG workflow templates (Stage 130)
 
 The template library stores only validated DAG metadata in local browser/webview storage, with a maximum of 50 user templates and a 512 KB serialized storage budget. JSON imports are capped at 64 KB and require the supported format/schema version; graphs are revalidated against the engine's built-in task and edge allowlists. Imported graph IDs are replaced with local IDs. Built-in templates are read-only. Template export may disclose workflow names and structure; review bundles before sharing. No arbitrary code, shell commands, executable callbacks, remote execution, or persistent OS scheduler is introduced. The existing diagnostics automation remains explicit, in-app, and user-dispatched.
+
+
+## Stage 131 — workflow scheduler and storage limits
+
+Workflow schedules are local metadata only. They are evaluated only while the application is open and when the user invokes the scheduler; no persistent OS daemon, wake timer or background execution after app exit is installed. One dispatch processes at most three due schedules, each schedule permits at most three retries, and the local history is capped at 100 entries / 256 KB. Schedules reference validated local templates and can execute only registered built-in workflow handlers. Imported data remains untrusted and is revalidated before execution. The scheduler does not accept shell commands, arbitrary code or external executable paths.
+
+The product disk-footprint ceiling is 25 GiB, with 2 GiB reserved as headroom and a 23 GiB managed-data budget. The shared allocation helper validates requested additions against the budget, but it cannot independently account for every OS-level cache, installer, browser profile or third-party data directory. Release pipelines and platform packaging must measure actual installed footprint; do not claim the 25 GiB ceiling is verified until those measurements are part of CI/release validation. Optional datasets, models and caches must be size-visible, removable and budget-accounted.
