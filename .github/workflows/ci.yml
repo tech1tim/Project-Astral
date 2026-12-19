@@ -257,7 +257,7 @@ jobs:
         if: steps.cargo-lockfile.outputs.available != 'true'
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build native desktop installer
-        run: npm run tauri:build:${{ matrix.edition }} -- --bundles ${{ matrix.bundle }}
+        run: npm run tauri:build:${{ matrix.edition }} -- --bundles=${{ matrix.bundle }}
       - name: Audit native desktop bundle footprint
         run: npm run check:size:desktop:${{ matrix.edition }}
       - name: Upload desktop installer artifact
