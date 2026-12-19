@@ -229,6 +229,8 @@ jobs:
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
+      - name: Build frontend for the selected desktop edition
+        run: npm run build:${{ matrix.edition }}
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
