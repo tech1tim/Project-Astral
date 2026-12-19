@@ -5,7 +5,7 @@ import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionMod
 test("all edition profiles use the requested decimal storage ceilings", () => {
   assert.equal(EDITION_BUILD_PROFILES.lite.storageCeilingBytes, 5_000_000_000);
   assert.equal(EDITION_BUILD_PROFILES.standard.storageCeilingBytes, 15_000_000_000);
-  assert.equal(EDITION_BUILD_PROFILES.full.storageCeilingBytes, 30_000_000_000);
+  assert.equal(EDITION_BUILD_PROFILES.full.storageCeilingBytes, 25_000_000_000);
 });
 
 test("manifest records emitted assets, sizes and dynamic imports", () => {
@@ -46,4 +46,10 @@ test("manifest rejects a Lite bundle that contains a forbidden engine", () => {
   assert.throws(() => createEditionBuildManifest("lite", {
     "index.js": { type: "chunk", fileName: "index.js", code: "x", imports: [], dynamicImports: [], modules: { "/src/ollama-client.ts": {} } }
   }), /contains excluded feature modules/);
+});
+
+test("Full manifest rejects a web artifact above the 25 GB ceiling", () => {
+  assert.throws(() => createEditionBuildManifest("full", {
+    "oversized.js": { type: "chunk", fileName: "oversized.js", code: "x".repeat(1), imports: [], dynamicImports: [], modules: {} }
+  }), /Full web build exceeds/);
 });
