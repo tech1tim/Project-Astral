@@ -62,8 +62,11 @@ export function validateAdvancedWorkflow(value: unknown): { valid: boolean; erro
 function validCheckpoint(value: unknown, graph: AdvancedWorkflowGraph): value is AdvancedWorkflowCheckpoint {
   if (!plain(value) || value.version !== 1 || value.graphId !== graph.id || value.graphFingerprint !== fingerprint(graph) || !plain(value.statuses) || !plain(value.variables) || !plain(value.outputs) || !plain(value.errors) || !Array.isArray(value.completedOrder)) return false;
   const ids = new Set(graph.nodes.map(n=>n.id));
-  return Object.keys(value.statuses).every(id=>ids.has(id) && ["pending","completed","failed","skipped"].includes(String(value.statuses[id]))) &&
-    Object.keys(value.outputs).every(id=>ids.has(id)) && Object.keys(value.errors).every(id=>ids.has(id) && typeof value.errors[id]==="string") &&
+  const statuses = value.statuses as Record<string, unknown>;
+  const outputs = value.outputs as Record<string, unknown>;
+  const errors = value.errors as Record<string, unknown>;
+  return Object.keys(statuses).every(id=>ids.has(id) && ["pending","completed","failed","skipped"].includes(String(statuses[id]))) &&
+    Object.keys(outputs).every(id=>ids.has(id)) && Object.keys(errors).every(id=>ids.has(id) && typeof errors[id]==="string") &&
     value.completedOrder.every(id=>typeof id==="string" && ids.has(id));
 }
 export class AdvancedWorkflowEngine {

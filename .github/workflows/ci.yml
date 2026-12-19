@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   web-quality:
-    name: Type-check and test (Node 20)
+    name: Type-check and test (Node 22.13)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22.13.0
       - name: Detect dependency lockfile
         id: lockfile
         shell: bash
@@ -61,14 +61,22 @@ jobs:
           retention-days: 14
       - name: Production build (Standard)
         run: npm run build:standard
+      - name: Audit Standard web payload
+        run: npm run check:size:standard
       - name: Build Lite edition
         run: npm run build:lite
+      - name: Audit Lite web payload
+        run: npm run check:size:lite
       - name: Build Full edition
         run: npm run build:full
+      - name: Audit Full web payload
+        run: npm run check:size:full
+      - name: Run size-audit unit tests
+        run: npm run test:size-audit
       - name: Job summary
         if: always()
         run: |
-          echo "## Web quality — Node 20" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Web quality — Node 22.13" >> "$GITHUB_STEP_SUMMARY"
           echo "- TypeScript: npm run typecheck" >> "$GITHUB_STEP_SUMMARY"
           echo "- Tests: npm test" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production build: npm run build" >> "$GITHUB_STEP_SUMMARY"
@@ -83,7 +91,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22.13.0
       - name: Generate temporary lockfile if repository lockfile is absent
         id: lockfile
         shell: bash
@@ -139,7 +147,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22.13.0
       - name: Detect dependency lockfile
         id: lockfile
         shell: bash
@@ -201,6 +209,8 @@ jobs:
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build native desktop installer
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+      - name: Audit native desktop bundle footprint
+        run: npm run check:size:desktop
       - name: Upload desktop installer artifact
         uses: actions/upload-artifact@v7
         with:

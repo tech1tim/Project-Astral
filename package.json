@@ -17,7 +17,12 @@
     "build:full": "tsc --noEmit && vite build --mode full",
     "tauri:build:lite": "tauri build --config src-tauri/tauri.lite.conf.json",
     "tauri:build:standard": "tauri build --config src-tauri/tauri.standard.conf.json",
-    "tauri:build:full": "tauri build --config src-tauri/tauri.full.conf.json"
+    "tauri:build:full": "tauri build --config src-tauri/tauri.full.conf.json",
+    "check:size:lite": "node scripts/check-edition-size.mjs --edition lite --path dist",
+    "check:size:standard": "node scripts/check-edition-size.mjs --edition standard --path dist",
+    "check:size:full": "node scripts/check-edition-size.mjs --edition full --path dist",
+    "check:size:desktop": "node scripts/check-edition-size.mjs --edition standard --path src-tauri/target/release/bundle",
+    "test:size-audit": "node --test scripts/check-edition-size.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
@@ -47,6 +52,6 @@
     "sql.js": "^1.13.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.13.0"
   }
 }
