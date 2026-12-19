@@ -24,6 +24,30 @@ test("size audit measures nested regular files", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("desktop size audit counts only final installer package extensions", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "astral-desktop-audit-"));
+  try {
+    await mkdir(path.join(root, "appimage", "tools"), { recursive: true });
+    await mkdir(path.join(root, "deb"), { recursive: true });
+    await writeFile(path.join(root, "appimage", "Project Astral.AppImage"), "12345678");
+    await writeFile(path.join(root, "deb", "project-astral.deb"), "1234");
+    await writeFile(path.join(root, "appimage", "temporary.AppDir"), "temporary-build-files");
+    await writeFile(path.join(root, "appimage", "tools", "linuxdeploy.AppImage"), "tooling-not-an-installer");
+    const measured = await measureDirectory(root, { extensions: [".deb", ".AppImage"] });
+    assert.equal(measured.bytes, 12);
+    assert.equal(measured.fileCount, 2);
+    assert.deepEqual(measured.files.map(file => path.extname(file.path).toLowerCase()).sort(), [".appimage", ".deb"]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("desktop size audit rejects an empty installer selection", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "astral-desktop-empty-"));
+  try {
+    await writeFile(path.join(root, "notes.txt"), "not an installer");
+    await assert.rejects(() => measureDirectory(root, { extensions: [".msi"] }), /No regular files found.*\.msi/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("edition audit rejects overflow and unknown editions", () => {
   assert.equal(checkEditionBudget("lite", 5_000_000_000).withinBudget, true);
   assert.equal(checkEditionBudget("lite", 5_000_000_001).withinBudget, false);
