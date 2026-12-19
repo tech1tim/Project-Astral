@@ -11,9 +11,9 @@ export interface AstralEditionProfile {
   optionalDownloads: readonly string[];
 }
 const GB = 1_000_000_000;
-function profile(id: AstralEditionId, maxDiskGB: 5 | 15 | 30, reservedGiB: number, summary: string, includedCapabilities: string[], optionalDownloads: string[]): AstralEditionProfile {
+function profile(id: AstralEditionId, maxDiskGB: 5 | 15 | 30, reservedGB: number, summary: string, includedCapabilities: string[], optionalDownloads: string[]): AstralEditionProfile {
   const maxDiskBytes = maxDiskGB * GB;
-  const reservedBytes = reservedGiB * GiB;
+  const reservedBytes = reservedGB * GB;
   return Object.freeze({ id, name: id === "lite" ? "Lite" : id === "standard" ? "Standard" : "Full", maxDiskGB, maxDiskBytes, reservedBytes, managedDataBudgetBytes: maxDiskBytes - reservedBytes, summary, includedCapabilities: Object.freeze(includedCapabilities), optionalDownloads: Object.freeze(optionalDownloads) });
 }
 export const ASTRAL_EDITIONS: Readonly<Record<AstralEditionId, AstralEditionProfile>> = Object.freeze({
