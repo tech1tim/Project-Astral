@@ -69,8 +69,8 @@ export function parseFootprintArgs(args) {
 export async function runInstalledFootprintAudit(args = process.argv.slice(2)) {
   const o = parseFootprintArgs(args), r = await auditInstalledFootprint(o.edition, o.appPath, o.dataPath);
   const gb = n => (n / 1_000_000_000).toFixed(3) + " GB";
-  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Edition limit: ${gb(r.limitBytes)}`, `Remaining: ${gb(r.remainingBytes)}`].join("\n"));
-  if (!r.withinBudget) throw new Error(`${r.edition} installed application and user data exceed the ${gb(r.limitBytes)} edition limit.`);
+  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Storage ceiling: ${gb(r.storageCeilingBytes)}`, `Reserved space: ${gb(r.reservedBytes)}`, `Managed data budget: ${gb(r.limitBytes)}`, `Remaining managed budget: ${gb(r.remainingBytes)}`].join("\n"));
+  if (!r.withinBudget) throw new Error(`${r.edition} installed application and user data exceed the managed budget of ${gb(r.limitBytes)}.`);
   return r;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) runInstalledFootprintAudit().catch(e => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });
