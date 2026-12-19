@@ -77,7 +77,7 @@ export async function runSizeAudit(args = process.argv.slice(2)) {
   const measured = await measureDirectory(options.path, { extensions: options.extensions, excludeDirectories: options.excludeDirectories });
   const result = checkEditionBudget(options.edition, measured.bytes);
   const gb = value => (value / 1_000_000_000).toFixed(3) + " GB";
-  console.log(`Edition: ${result.edition}\nPath: ${measured.root}\nFiles: ${measured.fileCount}${options.extensions ? `\nIncluded extensions: ${options.extensions.join(", ")}` : ""}${options.excludeDirectories ? `\nExcluded directories: ${options.excludeDirectories.join(", ")}` : ""}\nMeasured artifact footprint: ${gb(result.measuredBytes)}\nEdition ceiling: ${gb(result.limitBytes)}\nRemaining: ${gb(result.remainingBytes)}`);
+  console.log(`Edition: ${result.edition}\nPath: ${measured.root}\nFiles: ${measured.fileCount}${options.extensions ? `\nIncluded extensions: ${options.extensions.join(", ")}` : ""}${options.excludeDirectories ? `\nExcluded directories: ${options.excludeDirectories.join(", ")}` : ""}\nMeasured artifact footprint: ${gb(result.measuredBytes)}\nStorage ceiling: ${gb(result.storageCeilingBytes)}\nReserved space: ${gb(result.reservedBytes)}\nManaged data budget: ${gb(result.limitBytes)}\nRemaining managed budget: ${gb(result.remainingBytes)}`);
   for (const file of measured.files.slice(0, 5)) console.log(`Largest: ${file.path} — ${gb(file.bytes)}`);
   if (!result.withinBudget) throw new Error(`${result.edition} artifact exceeds its ${gb(result.limitBytes)} budget.`);
   return { ...result, fileCount: measured.fileCount };
