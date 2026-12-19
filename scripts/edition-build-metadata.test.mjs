@@ -59,7 +59,7 @@ test("Full artifact ceiling accepts 30 GB and rejects one byte above", () => {
 test("optional edition engines stay dynamically imported from the application entry point", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../src/main.ts", import.meta.url), "utf8");
-  const staticImportLines = source.split("\\n").filter((line) => /^\\s*import\\s/.test(line));
+  const staticImportLines = source.split("\\n").filter((line) => /^\\s*import\\s/.test(line) && !/^\\s*import\\s+type\\b/.test(line));
 
   for (const modulePath of ["./offline-maps", "./ollama-client", "./knowledge-graph", "./vector-index"]) {
     assert.equal(staticImportLines.some((line) => line.includes(modulePath)), false, modulePath + " must not be statically imported");
