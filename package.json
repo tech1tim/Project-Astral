@@ -22,7 +22,11 @@
     "check:size:standard": "node scripts/check-edition-size.mjs --edition standard --path dist",
     "check:size:full": "node scripts/check-edition-size.mjs --edition full --path dist",
     "check:size:desktop": "node scripts/check-edition-size.mjs --edition standard --path src-tauri/target/release/bundle",
-    "test:size-audit": "node --test scripts/check-edition-size.test.mjs"
+    "test:size-audit": "node --test scripts/check-edition-size.test.mjs",
+    "check:size:desktop:lite": "node scripts/check-edition-size.mjs --edition lite --path src-tauri/target/release/bundle",
+    "check:size:desktop:standard": "node scripts/check-edition-size.mjs --edition standard --path src-tauri/target/release/bundle",
+    "check:size:desktop:full": "node scripts/check-edition-size.mjs --edition full --path src-tauri/target/release/bundle",
+    "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
