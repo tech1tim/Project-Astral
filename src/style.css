@@ -565,3 +565,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .workflow-designer-validation span{color:var(--success,#26845b);font-weight:700}
 .workflow-designer-validation ul{margin:6px 0 0;padding-left:18px;color:var(--warning,#b07822);line-height:1.6}
 @media(max-width:700px){.workflow-designer-canvas{height:480px}.workflow-designer-node{width:210px}.workflow-designer-panel .workload-scheduler-controls{align-items:stretch}.workflow-designer-panel .workload-scheduler-controls>*{width:100%}}
+
+
+/* Stage 127 — visual DAG editor */
+.dag-editor-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(230px,.85fr);gap:12px;margin-top:14px}
+.dag-node-list,.dag-node-settings{display:grid;align-content:start;gap:7px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.dag-node-row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);text-align:left;cursor:pointer}
+.dag-node-row.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.dag-node-row strong,.dag-node-row small{display:block;overflow-wrap:anywhere}
+.dag-node-row strong{font-size:10px}.dag-node-row small{margin-top:4px;color:var(--muted);font-size:8px;line-height:1.5}
+.dag-node-status{width:9px;height:9px;flex:none;margin-top:3px;border-radius:50%;background:var(--muted)}
+.dag-node-status.completed{background:#36a878}.dag-node-status.failed{background:#d56b6b}.dag-node-status.skipped{background:#b58a48}
+.dag-node-settings label{display:grid;gap:5px;margin-top:10px;color:var(--muted);font-size:9px}
+.dag-node-settings input,.dag-node-settings select{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text);font:inherit;font-size:10px}
+.dag-node-settings button{justify-self:start;margin-top:8px}
+.dag-error{color:#d56b6b!important}
+.dag-run-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dag-run-controls span{margin-left:auto;color:var(--muted);font-size:9px}
+@media(max-width:700px){.dag-editor-layout{grid-template-columns:1fr}.dag-run-controls>*{flex:1}.dag-run-controls span{width:100%;margin:5px 0}}
