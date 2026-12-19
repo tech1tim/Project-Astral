@@ -61,7 +61,7 @@ test("optional edition engines stay dynamically imported from the application en
 
   for (const modulePath of ["./offline-maps", "./ollama-client", "./knowledge-graph", "./vector-index"]) {
     const escaped = modulePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.doesNotMatch(source, new RegExp("^\\s*import\\s+(?!type\\b)(?!\\()(?:(?:[\\s\\S]*?from\\s+)?)[\"']" + escaped + "[\"']", "m"));
+    assert.doesNotMatch(source, new RegExp("^\\s*import(?!\\s+type\\b)\\s+(?!\\()(?:(?:[\\s\\S]*?from\\s+)?)[\"']" + escaped + "[\"']", "m"));
     assert.match(source, new RegExp("import\\([\"']" + escaped + "[\"']\\)"));
   }
 
