@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { auditInstalledFootprint, EDITION_STORAGE_LIMITS, parseFootprintArgs } from "./check-installed-footprint.mjs";
+import { auditInstalledFootprint, EDITION_STORAGE_LIMITS, evaluateFootprint, parseFootprintArgs } from "./check-installed-footprint.mjs";
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "astral-footprint-"));
   const app = path.join(root, "application"), data = path.join(root, "user-data");
@@ -33,4 +33,18 @@ test("reports exact remaining space for measured app and data", async () => {
     const r = await auditInstalledFootprint("lite", f.app, f.data);
     assert.equal(r.withinBudget, true); assert.equal(r.remainingBytes, 4_999_999_982);
   } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test("accepts an installed footprint exactly at the edition ceiling", () => {
+  const r = evaluateFootprint("lite", 4_000_000_000, 1_000_000_000);
+  assert.equal(r.totalBytes, 5_000_000_000); assert.equal(r.remainingBytes, 0); assert.equal(r.withinBudget, true);
+});
+test("rejects an installed footprint one byte over the edition ceiling", () => {
+  const r = evaluateFootprint("lite", 4_000_000_001, 1_000_000_000);
+  assert.equal(r.totalBytes, 5_000_000_001); assert.equal(r.remainingBytes, 0); assert.equal(r.withinBudget, false);
+});
+test("validates synthetic footprint byte counts", () => {
+  assert.throws(() => evaluateFootprint("lite", -1, 0), /non-negative safe integer/);
+  assert.throws(() => evaluateFootprint("lite", 1.5, 0), /non-negative safe integer/);
+  assert.throws(() => evaluateFootprint("lite", Number.MAX_SAFE_INTEGER, 1), /safe integer range/);
 });
