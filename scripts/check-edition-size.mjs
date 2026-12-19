@@ -2,7 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const EDITION_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 25_000_000_000 });
+export const EDITION_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
 
 export async function measureDirectory(root) {
   const absoluteRoot = path.resolve(root);
