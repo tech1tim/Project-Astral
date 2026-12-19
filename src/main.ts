@@ -96,11 +96,6 @@ const visibleNavigation = navigation.filter(item => {
   const capability = sectionCapabilities[item.id];
   return !capability || hasEditionCapability(ACTIVE_ASTRAL_EDITION, capability);
 });
-const visibleModules = modules.filter(module => {
-  const capability = sectionCapabilities[module.id];
-  return !capability || hasEditionCapability(ACTIVE_ASTRAL_EDITION, capability);
-});
-
 const modules = [
   { id: "knowledge" as const, label: "Knowledge", title: "Knowledge base", icon: "▤", description: "Import, search and read your own offline reference files.", detail: "A local knowledge shelf for documents you choose to import. Files and extracted text are stored in this browser or desktop webview using IndexedDB.", features: ["Import TXT, Markdown, HTML, CSV, JSON and XML", "Extract searchable text from PDF files", "Search imported material without a network connection", "Connect to an existing local Kiwix Serve library"], status: "In development" },
   { id: "library" as const, label: "Library", title: "Digital library", icon: "▣", description: "Your imported books, manuals, PDFs and reference documents.", detail: "A local reading shelf for EPUB books, DOCX documents, PDFs and reference files, with progress tracking, bookmarks, notes, tags and collections.", features: ["Import and extract EPUB and DOCX locally", "Track reading progress and save bookmarks", "Write private notes and organize books with tags and collections", "Search book contents and metadata offline"], status: "In development" },
@@ -109,6 +104,11 @@ const modules = [
   { id: "graph" as const, label: "Knowledge Graph", title: "Personal knowledge graph", icon: "◎", description: "Connect documents, discover topics and search your library intelligently.", detail: "Build an on-device graph from shared topics and metadata, rank documents with local text retrieval, and optionally create semantic vectors with a local Ollama embedding model.", features: ["Explore shared topics, tags and collections", "Rank results using local TF-IDF search", "Optional Ollama semantic embeddings stored in IndexedDB", "Use relevant sources as context for local AI"], status: "In development" },
   { id: "tools" as const, label: "Tools", title: "Utility tools", icon: "⌘", description: "A collection of practical everyday utilities.", detail: "A modular toolbox for common tasks, designed to work locally wherever possible.", features: ["Text and data utilities", "Archive and checksum helpers", "Unit and format converters", "Extensible tool catalogue"], status: "Planned" }
 ];
+
+const visibleModules = modules.filter(module => {
+  const capability = sectionCapabilities[module.id];
+  return !capability || hasEditionCapability(ACTIVE_ASTRAL_EDITION, capability);
+});
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root element #app was not found.");
