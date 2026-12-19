@@ -138,6 +138,5 @@ export class AdvancedWorkflowEngine {
 }
 export function advancedWorkflowMarkdown(snapshot: AdvancedWorkflowSnapshot): string {
   const rows=[...snapshot.executed.map(id=>"- [COMPLETED] "+id),...snapshot.skipped.map(id=>"- [SKIPPED] "+id),...Object.entries(snapshot.errors).map(([id,error])=>"- [FAILED] "+id+" — "+error)];
-  return ["# Project Astral Advanced Workflow","", "Status: "+snapshot.status,"Completed: "+snapshot.executed.length,"Skipped: "+snapshot.skipped.length,"","## Steps",...(rows.length?rows:["- No steps processed."]),"","Execution uses registered built-in handlers only. Checkpoints contain JSON data and workflow identifiers, never executable callbacks.",""].join("
-");
+  return ["# Project Astral Advanced Workflow","", "Status: "+snapshot.status,"Completed: "+snapshot.executed.length,"Skipped: "+snapshot.skipped.length,"","## Steps",...(rows.length?rows:["- No steps processed."]),"","Execution uses registered built-in handlers only. Checkpoints contain JSON data and workflow identifiers, never executable callbacks.",""].join("\n");
 }

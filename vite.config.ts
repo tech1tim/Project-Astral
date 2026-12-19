@@ -1,6 +1,13 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({
+const editions = ["lite", "standard", "full"] as const;
+type Edition = (typeof editions)[number];
+function editionForMode(mode: string): Edition {
+  return editions.includes(mode as Edition) ? mode as Edition : "standard";
+}
+
+export default defineConfig(({ mode }) => ({
+  define: { __ASTRAL_EDITION__: JSON.stringify(editionForMode(mode)) },
   clearScreen: false,
   server: {
     host: "127.0.0.1",

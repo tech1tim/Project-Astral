@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { BUILTIN_WORKFLOW_TEMPLATES } from "../src/workflow-template-library";
 import { createWorkflowSchedule, dueWorkflowSchedules, readWorkflowScheduleHistory, readWorkflowSchedules, runDueWorkflowSchedules, writeWorkflowSchedules } from "../src/workflow-scheduler";
 import { ASTRAL_MAX_DISK_BYTES, ASTRAL_MANAGED_DATA_BUDGET_BYTES, canAllocateStorage, formatStorageBytes, storageBudgetStatus } from "../src/storage-budget";
+import { ASTRAL_EDITIONS, type AstralEditionId } from "../src/product-editions";
 import type { ScheduleStorage } from "../src/workflow-scheduler";
 function memory():ScheduleStorage{const values=new Map<string,string>();return{getItem:k=>values.get(k)??null,setItem:(k,v)=>{values.set(k,v);}};}
 describe("Project Astral storage budget",()=>{
- it("caps the app at 25 GiB and reserves disk headroom",()=>{expect(ASTRAL_MAX_DISK_BYTES).toBe(25*1024**3);expect(ASTRAL_MANAGED_DATA_BUDGET_BYTES).toBeLessThan(ASTRAL_MAX_DISK_BYTES);});
+ it("defines exactly three editions with 5, 15 and 30 GiB ceilings",()=>{expect(Object.keys(ASTRAL_EDITIONS)).toEqual(["lite","standard","full"]);expect(ASTRAL_EDITIONS.lite.maxDiskBytes).toBe(5*1024**3);expect(ASTRAL_EDITIONS.standard.maxDiskBytes).toBe(15*1024**3);expect(ASTRAL_EDITIONS.full.maxDiskBytes).toBe(30*1024**3);expect(ASTRAL_MAX_DISK_BYTES).toBe(15*1024**3);expect(ASTRAL_MANAGED_DATA_BUDGET_BYTES).toBeLessThan(ASTRAL_MAX_DISK_BYTES);});
+ it("enforces the selected edition independently",()=>{const usage={appBytes:5*1024**3-100,managedDataBytes:100};expect(canAllocateStorage(usage,200,"lite")).toBe(false);expect(canAllocateStorage(usage,200,"standard")).toBe(true);expect(storageBudgetStatus({appBytes:16*1024**3,managedDataBytes:1},"standard").withinBudget).toBe(false);expect(storageBudgetStatus({appBytes:16*1024**3,managedDataBytes:1},"full").withinBudget).toBe(true);});
  it("rejects allocations that exceed the managed-data or app limit",()=>{expect(canAllocateStorage({appBytes:100,managedDataBytes:100},1024)).toBe(true);expect(canAllocateStorage({appBytes:ASTRAL_MAX_DISK_BYTES-10,managedDataBytes:100},20)).toBe(false);expect(canAllocateStorage({appBytes:100,managedDataBytes:ASTRAL_MANAGED_DATA_BUDGET_BYTES-10},20)).toBe(false);});
  it("reports remaining storage and readable units",()=>{const status=storageBudgetStatus({appBytes:100,managedDataBytes:100});expect(status.withinBudget).toBe(true);expect(status.remainingBytes).toBe(ASTRAL_MANAGED_DATA_BUDGET_BYTES-100);expect(formatStorageBytes(1024**3)).toBe("1.00 GiB");});
 });

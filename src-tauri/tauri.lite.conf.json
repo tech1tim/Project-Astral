@@ -1,0 +1,7 @@
+{
+  "productName": "Project Astral Lite",
+  "identifier": "com.projectastral.app.lite",
+  "build": {
+    "beforeBuildCommand": "npm run build:lite"
+  }
+}
