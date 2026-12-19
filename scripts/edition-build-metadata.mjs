@@ -10,7 +10,7 @@ export function createEditionBuildManifest(edition, bundle) {
   const assets = Object.values(bundle).map(item => ({
     file: item.fileName,
     type: item.type,
-    bytes: typeof item.code === "string" ? Buffer.byteLength(item.code) : item.source == null ? 0 : Buffer.byteLength(item.source),
+    bytes: typeof item.code === "string" ? Buffer.byteLength(item.code) : item.source == null ? 0 : typeof item.source === "string" ? Buffer.byteLength(item.source) : item.source.byteLength,
     imports: item.type === "chunk" ? [...item.imports] : [],
     dynamicImports: item.type === "chunk" ? [...item.dynamicImports] : []
   })).sort((a, b) => b.bytes - a.bytes);
