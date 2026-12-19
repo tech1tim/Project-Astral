@@ -11,7 +11,13 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "icons": "tauri icon src-tauri/icons/icon.svg",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:lite": "tsc --noEmit && vite build --mode lite",
+    "build:standard": "tsc --noEmit && vite build --mode standard",
+    "build:full": "tsc --noEmit && vite build --mode full",
+    "tauri:build:lite": "tauri build --config src-tauri/tauri.lite.conf.json",
+    "tauri:build:standard": "tauri build --config src-tauri/tauri.standard.conf.json",
+    "tauri:build:full": "tauri build --config src-tauri/tauri.full.conf.json"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
