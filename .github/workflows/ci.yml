@@ -73,6 +73,8 @@ jobs:
         run: npm run check:size:full
       - name: Run size-audit unit tests
         run: npm run test:size-audit
+      - name: Run edition build-manifest tests
+        run: npm run test:edition-build
       - name: Job summary
         if: always()
         run: |
