@@ -6,7 +6,10 @@ export interface AdvancedWorkflowEdge { from: string; to: string; rule: Workflow
 export interface AdvancedWorkflowGraph { version: 1; id: string; name: string; nodes: AdvancedWorkflowNode[]; edges: AdvancedWorkflowEdge[]; }
 export interface AdvancedWorkflowContext { variables: Record<string, unknown>; outputs: Record<string, unknown>; }
 export interface AdvancedWorkflowCheckpoint { version: 1; graphId: string; graphFingerprint: string; variables: Record<string, unknown>; statuses: Record<string, WorkflowNodeStatus>; outputs: Record<string, unknown>; errors: Record<string, string>; completedOrder: string[]; }
-export interface AdvancedWorkflowSnapshot { status: "completed" | "failed" | "paused"; checkpoint: AdvancedWorkflowCheckpoint; executed: string[]; skipped: string[]; errors: Record<string, string>; }\nexport type WorkflowDebugEventType = "node-start" | "node-complete" | "node-failed" | "node-skipped" | "breakpoint" | "run-paused" | "run-complete";\nexport interface WorkflowDebugEvent { id: string; runId: string; type: WorkflowDebugEventType; nodeId?: string; timestamp: number; input?: Record<string, unknown>; output?: unknown; error?: string; }\nexport type WorkflowDebugEventHandler = (event: WorkflowDebugEvent) => void;
+export interface AdvancedWorkflowSnapshot { status: "completed" | "failed" | "paused"; checkpoint: AdvancedWorkflowCheckpoint; executed: string[]; skipped: string[]; errors: Record<string, string>; }
+export type WorkflowDebugEventType = "node-start" | "node-complete" | "node-failed" | "node-skipped" | "breakpoint" | "run-paused" | "run-complete";
+export interface WorkflowDebugEvent { id: string; runId: string; type: WorkflowDebugEventType; nodeId?: string; timestamp: number; input?: Record<string, unknown>; output?: unknown; error?: string; }
+export type WorkflowDebugEventHandler = (event: WorkflowDebugEvent) => void;
 export interface AdvancedWorkflowStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; }
 export type AdvancedTaskHandler = (context: AdvancedWorkflowContext, node: AdvancedWorkflowNode) => Promise<unknown> | unknown;
 export const ADVANCED_WORKFLOW_CHECKPOINT_KEY = "astral-advanced-workflow-checkpoint-v1";
@@ -79,7 +82,9 @@ export class AdvancedWorkflowEngine {
     if (!validCheckpoint(checkpoint,graph)) throw new Error("Checkpoint does not match this workflow.");
     if (options.variables) checkpoint.variables=initialVariables;
     const variables=checkpoint.variables;
-    const executed: string[]=[]; const skipped: string[]=[]; let remainingBudget=options.maxNodes ?? Number.POSITIVE_INFINITY;\n    const runId=options.runId ?? "run-"+Date.now().toString(36); let eventSequence=0;\n    const emit=(event: Omit<WorkflowDebugEvent,"id"|"runId"|"timestamp">):void=>{try{options.onEvent?.({...event,id:runId+"-"+(++eventSequence),runId,timestamp:Date.now()});}catch{/* Debug observers must not interrupt workflow execution. */}};
+    const executed: string[]=[]; const skipped: string[]=[]; let remainingBudget=options.maxNodes ?? Number.POSITIVE_INFINITY;
+    const runId=options.runId ?? "run-"+Date.now().toString(36); let eventSequence=0;
+    const emit=(event: Omit<WorkflowDebugEvent,"id"|"runId"|"timestamp">):void=>{try{options.onEvent?.({...event,id:runId+"-"+(++eventSequence),runId,timestamp:Date.now()});}catch{/* Debug observers must not interrupt workflow execution. */}};
     if (!(remainingBudget===Number.POSITIVE_INFINITY || Number.isInteger(remainingBudget)&&remainingBudget>=1&&remainingBudget<=30)) throw new Error("maxNodes must be between 1 and 30.");
     const byId=new Map(graph.nodes.map(n=>[n.id,n]));
     for (const layer of validation.layers) {
@@ -97,12 +102,15 @@ export class AdvancedWorkflowEngine {
           return edge.rule==="if-true" ? status==="completed"&&truth : status==="completed"&&!truth;
         });
       });
-      for (const id of ready.filter(id=>!active.includes(id))) { checkpoint.statuses[id]="skipped"; skipped.push(id); emit({type:"node-skipped",nodeId:id}); }\n      const breakpoint=active.find(id=>(options.breakpoints??[]).includes(id)&&id!==options.skipBreakpointOnce);\n      if(breakpoint){emit({type:"breakpoint",nodeId:breakpoint});emit({type:"run-paused",nodeId:breakpoint});this.persist(checkpoint);return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};}
+      for (const id of ready.filter(id=>!active.includes(id))) { checkpoint.statuses[id]="skipped"; skipped.push(id); emit({type:"node-skipped",nodeId:id}); }
+      const breakpoint=active.find(id=>(options.breakpoints??[]).includes(id)&&id!==options.skipBreakpointOnce);
+      if(breakpoint){emit({type:"breakpoint",nodeId:breakpoint});emit({type:"run-paused",nodeId:breakpoint});this.persist(checkpoint);return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};}
       let cursor=0;
       while(cursor<active.length && remainingBudget>0) {
         const batch=active.slice(cursor,cursor+Math.min(3,remainingBudget));
         const results=await Promise.all(batch.map(async id=>{
           const node=byId.get(id)!; const repeat=node.repeat??1;
+          emit({type:"node-start",nodeId:id,input:{variables:{...variables},outputs:{...checkpoint.outputs}}});
           try {
             let result: unknown;
             for (let iteration=0;iteration<repeat;iteration++) result=await this.handlers[node.taskType]({variables,outputs:{...checkpoint.outputs}},node);
@@ -111,8 +119,8 @@ export class AdvancedWorkflowEngine {
         }));
         for (const result of results) {
           checkpoint.statuses[result.id]=result.status; checkpoint.completedOrder.push(result.id);
-          if (result.status==="completed") { checkpoint.outputs[result.id]=result.output; executed.push(result.id); }
-          else { checkpoint.errors[result.id]=result.error; }
+          if (result.status==="completed") { checkpoint.outputs[result.id]=result.output; executed.push(result.id); emit({type:"node-complete",nodeId:result.id,output:result.output}); }
+          else { checkpoint.errors[result.id]=result.error; emit({type:"node-failed",nodeId:result.id,error:result.error}); }
         }
         cursor+=batch.length; remainingBudget-=batch.length; this.persist(checkpoint);
         if (remainingBudget===0 && cursor<active.length) return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};
@@ -121,6 +129,7 @@ export class AdvancedWorkflowEngine {
     const failed=Object.values(checkpoint.statuses).some(s=>s==="failed");
     const unresolved=Object.values(checkpoint.statuses).some(s=>s==="pending");
     const status=unresolved?"paused":failed?"failed":"completed";
+    emit({type:"run-complete"});
     this.persist(checkpoint);
     return {status,checkpoint,executed,skipped,errors:{...checkpoint.errors}};
   }
@@ -129,5 +138,6 @@ export class AdvancedWorkflowEngine {
 }
 export function advancedWorkflowMarkdown(snapshot: AdvancedWorkflowSnapshot): string {
   const rows=[...snapshot.executed.map(id=>"- [COMPLETED] "+id),...snapshot.skipped.map(id=>"- [SKIPPED] "+id),...Object.entries(snapshot.errors).map(([id,error])=>"- [FAILED] "+id+" — "+error)];
-  return ["# Project Astral Advanced Workflow","", "Status: "+snapshot.status,"Completed: "+snapshot.executed.length,"Skipped: "+snapshot.skipped.length,"","## Steps",...(rows.length?rows:["- No steps processed."]),"","Execution uses registered built-in handlers only. Checkpoints contain JSON data and workflow identifiers, never executable callbacks.",""].join("\n");
+  return ["# Project Astral Advanced Workflow","", "Status: "+snapshot.status,"Completed: "+snapshot.executed.length,"Skipped: "+snapshot.skipped.length,"","## Steps",...(rows.length?rows:["- No steps processed."]),"","Execution uses registered built-in handlers only. Checkpoints contain JSON data and workflow identifiers, never executable callbacks.",""].join("
+");
 }
