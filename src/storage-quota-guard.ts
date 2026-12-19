@@ -1,11 +1,13 @@
-// Storage Quota Guard -- enforces a 15 GB cap on cloned repos.
-// The browser typically allows up to ~20 GB for IndexedDB on desktop;
-// we cap at 15 GB to leave headroom for the app's own data (documents,
-// maps, messages, etc.) and to avoid hitting the browser's eviction
-// threshold.
+import { ACTIVE_ASTRAL_EDITION, ASTRAL_EDITIONS, type AstralEditionId } from "./product-editions";
 
-const MAX_STORAGE_BYTES = 15 * 1024 * 1024 * 1024; // 15 GB
-const WARN_THRESHOLD = 0.85; // warn at 85% (12.75 GB)
+// Repository clones and optional downloads consume the managed-data allowance;
+// the reserved portion of each edition is kept for the installed application.
+const GB = 1_000_000_000;
+export function storageCapForEdition(edition: AstralEditionId = ACTIVE_ASTRAL_EDITION): number {
+  return ASTRAL_EDITIONS[edition].managedDataBudgetBytes;
+}
+const MAX_STORAGE_BYTES = storageCapForEdition();
+const WARN_THRESHOLD = 0.85;
 
 export interface StorageEstimate {
   usage: number;
@@ -17,7 +19,7 @@ export interface StorageEstimate {
   exceeded: boolean;
 }
 
-export async function getStorageEstimate(repoStorageBytes: number): Promise<StorageEstimate> {
+export async function getStorageEstimate(repoStorageBytes: number, edition: AstralEditionId = ACTIVE_ASTRAL_EDITION): Promise<StorageEstimate> {
   let usage = 0;
   let quota = 0;
   try {
@@ -26,8 +28,9 @@ export async function getStorageEstimate(repoStorageBytes: number): Promise<Stor
     quota = estimate.quota ?? 0;
   } catch { /* Storage API may be unavailable */ }
 
-  const remaining = MAX_STORAGE_BYTES - repoStorageBytes;
-  const percent = MAX_STORAGE_BYTES > 0 ? (repoStorageBytes / MAX_STORAGE_BYTES) * 100 : 0;
+  const maxStorageBytes = storageCapForEdition(edition);
+  const remaining = maxStorageBytes - repoStorageBytes;
+  const percent = maxStorageBytes > 0 ? (repoStorageBytes / maxStorageBytes) * 100 : 0;
   return {
     usage,
     quota,
@@ -35,12 +38,13 @@ export async function getStorageEstimate(repoStorageBytes: number): Promise<Stor
     remaining: Math.max(0, remaining),
     percent: Math.min(100, percent),
     warning: percent >= WARN_THRESHOLD * 100,
-    exceeded: repoStorageBytes >= MAX_STORAGE_BYTES,
+    exceeded: repoStorageBytes > maxStorageBytes,
   };
 }
 
+// Backwards-compatible exports now reflect the active edition's managed-data budget.
 export const STORAGE_CAP_BYTES = MAX_STORAGE_BYTES;
-export const STORAGE_CAP_GB = 15;
+export const STORAGE_CAP_GB = MAX_STORAGE_BYTES / GB;
 
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -50,12 +54,17 @@ export function formatBytes(bytes: number): string {
   return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
 }
 
-export function canClone(repoStorageBytes: number, estSizeBytes: number): { ok: boolean; reason?: string } {
+export function canClone(repoStorageBytes: number, estSizeBytes: number, edition: AstralEditionId = ACTIVE_ASTRAL_EDITION): { ok: boolean; reason?: string } {
+  if (!Number.isSafeInteger(repoStorageBytes) || repoStorageBytes < 0 || !Number.isSafeInteger(estSizeBytes) || estSizeBytes < 0) {
+    return { ok: false, reason: "Storage sizes must be non-negative safe integers." };
+  }
+  const maxStorageBytes = storageCapForEdition(edition);
   const total = repoStorageBytes + estSizeBytes;
-  if (total >= MAX_STORAGE_BYTES) {
+  if (!Number.isSafeInteger(total) || total > maxStorageBytes) {
+    const capGB = maxStorageBytes / GB;
     return {
       ok: false,
-      reason: `Cloning this repo would use ${formatBytes(total)} of storage, exceeding the ${STORAGE_CAP_GB} GB cap. Free up space by deleting unused repos.`,
+      reason: `Cloning this repo would use ${formatBytes(total)} of storage, exceeding the Astral ${ASTRAL_EDITIONS[edition].name} managed-data allowance of ${capGB} GB. Free up space by deleting unused repos or optional downloads.`,
     };
   }
   return { ok: true };
