@@ -98,10 +98,12 @@ jobs:
       - name: Job summary
         if: always()
         run: |
-          echo "## Web quality — Node 22.13" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript: npm run typecheck" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Tests: npm test" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Production build: npm run build" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Web quality — Node 22.13"
+            echo "- TypeScript: npm run typecheck"
+            echo "- Tests: npm test"
+            echo "- Production build: npm run build"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   dependency-audit:
     name: Dependency security audit
@@ -199,8 +201,10 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
-            echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Reproducibility notice"
+              echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Install locked frontend dependencies
         if: steps.lockfile.outputs.available == 'true'
@@ -260,5 +264,7 @@ jobs:
       - name: Desktop job summary
         if: always()
         run: |
-          echo "## Desktop build — ${{ matrix.os }} / ${{ matrix.edition }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript, tests, Rust format/check and native bundle are required steps." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Desktop build — ${{ matrix.os }} / ${{ matrix.edition }}"
+            echo "- TypeScript, tests, Rust format/check and native bundle are required steps."
+          } >> "$GITHUB_STEP_SUMMARY"
