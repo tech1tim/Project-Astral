@@ -6,7 +6,7 @@ export interface AdvancedWorkflowEdge { from: string; to: string; rule: Workflow
 export interface AdvancedWorkflowGraph { version: 1; id: string; name: string; nodes: AdvancedWorkflowNode[]; edges: AdvancedWorkflowEdge[]; }
 export interface AdvancedWorkflowContext { variables: Record<string, unknown>; outputs: Record<string, unknown>; }
 export interface AdvancedWorkflowCheckpoint { version: 1; graphId: string; graphFingerprint: string; variables: Record<string, unknown>; statuses: Record<string, WorkflowNodeStatus>; outputs: Record<string, unknown>; errors: Record<string, string>; completedOrder: string[]; }
-export interface AdvancedWorkflowSnapshot { status: "completed" | "failed" | "paused"; checkpoint: AdvancedWorkflowCheckpoint; executed: string[]; skipped: string[]; errors: Record<string, string>; }
+export interface AdvancedWorkflowSnapshot { status: "completed" | "failed" | "paused"; checkpoint: AdvancedWorkflowCheckpoint; executed: string[]; skipped: string[]; errors: Record<string, string>; }\nexport type WorkflowDebugEventType = "node-start" | "node-complete" | "node-failed" | "node-skipped" | "breakpoint" | "run-paused" | "run-complete";\nexport interface WorkflowDebugEvent { id: string; runId: string; type: WorkflowDebugEventType; nodeId?: string; timestamp: number; input?: Record<string, unknown>; output?: unknown; error?: string; }\nexport type WorkflowDebugEventHandler = (event: WorkflowDebugEvent) => void;
 export interface AdvancedWorkflowStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; }
 export type AdvancedTaskHandler = (context: AdvancedWorkflowContext, node: AdvancedWorkflowNode) => Promise<unknown> | unknown;
 export const ADVANCED_WORKFLOW_CHECKPOINT_KEY = "astral-advanced-workflow-checkpoint-v1";
@@ -72,14 +72,14 @@ export class AdvancedWorkflowEngine {
   readCheckpoint(graph: AdvancedWorkflowGraph): AdvancedWorkflowCheckpoint | null {
     try { const raw=this.storage?.getItem(ADVANCED_WORKFLOW_CHECKPOINT_KEY); if (!raw || raw.length>64_000) return null; const parsed: unknown=JSON.parse(raw); return validCheckpoint(parsed,graph) ? parsed : null; } catch { return null; }
   }
-  async run(graph: AdvancedWorkflowGraph, options: { checkpoint?: AdvancedWorkflowCheckpoint; maxNodes?: number; variables?: Record<string, unknown> } = {}): Promise<AdvancedWorkflowSnapshot> {
+  async run(graph: AdvancedWorkflowGraph, options: { checkpoint?: AdvancedWorkflowCheckpoint; maxNodes?: number; variables?: Record<string, unknown>; breakpoints?: string[]; skipBreakpointOnce?: string; onEvent?: WorkflowDebugEventHandler; runId?: string } = {}): Promise<AdvancedWorkflowSnapshot> {
     const validation=validateAdvancedWorkflow(graph); if (!validation.valid) throw new Error(validation.errors.join(" "));
     const initialVariables=safeJson(options.variables ?? {},16_000) as Record<string,unknown>;
     const checkpoint=options.checkpoint ? safeJson(options.checkpoint,64_000) as AdvancedWorkflowCheckpoint : this.readCheckpoint(graph) ?? this.createCheckpoint(graph,initialVariables);
     if (!validCheckpoint(checkpoint,graph)) throw new Error("Checkpoint does not match this workflow.");
     if (options.variables) checkpoint.variables=initialVariables;
     const variables=checkpoint.variables;
-    const executed: string[]=[]; const skipped: string[]=[]; let remainingBudget=options.maxNodes ?? Number.POSITIVE_INFINITY;
+    const executed: string[]=[]; const skipped: string[]=[]; let remainingBudget=options.maxNodes ?? Number.POSITIVE_INFINITY;\n    const runId=options.runId ?? "run-"+Date.now().toString(36); let eventSequence=0;\n    const emit=(event: Omit<WorkflowDebugEvent,"id"|"runId"|"timestamp">):void=>{try{options.onEvent?.({...event,id:runId+"-"+(++eventSequence),runId,timestamp:Date.now()});}catch{/* Debug observers must not interrupt workflow execution. */}};
     if (!(remainingBudget===Number.POSITIVE_INFINITY || Number.isInteger(remainingBudget)&&remainingBudget>=1&&remainingBudget<=30)) throw new Error("maxNodes must be between 1 and 30.");
     const byId=new Map(graph.nodes.map(n=>[n.id,n]));
     for (const layer of validation.layers) {
@@ -97,7 +97,7 @@ export class AdvancedWorkflowEngine {
           return edge.rule==="if-true" ? status==="completed"&&truth : status==="completed"&&!truth;
         });
       });
-      for (const id of ready.filter(id=>!active.includes(id))) { checkpoint.statuses[id]="skipped"; skipped.push(id); }
+      for (const id of ready.filter(id=>!active.includes(id))) { checkpoint.statuses[id]="skipped"; skipped.push(id); emit({type:"node-skipped",nodeId:id}); }\n      const breakpoint=active.find(id=>(options.breakpoints??[]).includes(id)&&id!==options.skipBreakpointOnce);\n      if(breakpoint){emit({type:"breakpoint",nodeId:breakpoint});emit({type:"run-paused",nodeId:breakpoint});this.persist(checkpoint);return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};}
       let cursor=0;
       while(cursor<active.length && remainingBudget>0) {
         const batch=active.slice(cursor,cursor+Math.min(3,remainingBudget));
