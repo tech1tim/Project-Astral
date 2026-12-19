@@ -14,7 +14,7 @@ function editionManifestPlugin(edition: Edition): Plugin {
 export default defineConfig(({ mode }) => {
   const edition = editionForMode(mode);
   return {
-    define: { __ASTRAL_EDITION__: JSON.stringify(edition), __ASTRAL_IS_LITE__: JSON.stringify(edition === "lite"), __ASTRAL_HAS_ADVANCED_RESEARCH__: JSON.stringify(edition === "full") },
+    define: { __ASTRAL_EDITION__: JSON.stringify(edition), __ASTRAL_IS_LITE__: JSON.stringify(edition === "lite"), __ASTRAL_HAS_ADVANCED_RESEARCH__: JSON.stringify(edition === "full"), __ASTRAL_HAS_MAPS__: JSON.stringify(edition !== "lite"), __ASTRAL_HAS_LOCAL_AI__: JSON.stringify(edition !== "lite"), __ASTRAL_HAS_KNOWLEDGE_GRAPH__: JSON.stringify(edition === "full") },
     plugins: [editionManifestPlugin(edition)],
     clearScreen: false,
     server: { host: "127.0.0.1", port: 1420, strictPort: true },
