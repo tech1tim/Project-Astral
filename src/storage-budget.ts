@@ -16,8 +16,9 @@ export function validateStorageUsage(value: unknown): value is StorageUsage {
 export function storageBudgetStatus(usage: StorageUsage, edition: AstralEditionId = ACTIVE_ASTRAL_EDITION): { withinBudget: boolean; remainingBytes: number; reason: string } {
   if (!validateStorageUsage(usage)) throw new Error("Storage usage values must be non-negative safe integers.");
   const profile = ASTRAL_EDITIONS[edition];
-  const remainingBytes = Math.max(0, profile.managedDataBudgetBytes - usage.managedDataBytes);
-  const withinBudget = usage.appBytes <= profile.maxDiskBytes &&
+  const combinedBytes = usage.appBytes + usage.managedDataBytes;
+  const remainingBytes = Math.max(0, Math.min(profile.managedDataBudgetBytes - usage.managedDataBytes, profile.maxDiskBytes - combinedBytes));
+  const withinBudget = Number.isSafeInteger(combinedBytes) && combinedBytes <= profile.maxDiskBytes &&
     usage.managedDataBytes <= profile.managedDataBudgetBytes &&
     (usage.availableBytes === undefined || usage.availableBytes >= 0);
   return {
@@ -31,7 +32,8 @@ export function storageBudgetStatus(usage: StorageUsage, edition: AstralEditionI
 export function canAllocateStorage(usage: StorageUsage, additionalBytes: number, edition: AstralEditionId = ACTIVE_ASTRAL_EDITION): boolean {
   if (!validateStorageUsage(usage) || !Number.isSafeInteger(additionalBytes) || additionalBytes < 0) return false;
   const profile = ASTRAL_EDITIONS[edition];
-  return usage.appBytes + additionalBytes <= profile.maxDiskBytes &&
+  const combinedBytes = usage.appBytes + usage.managedDataBytes + additionalBytes;
+  return Number.isSafeInteger(combinedBytes) && combinedBytes <= profile.maxDiskBytes &&
     usage.managedDataBytes + additionalBytes <= profile.managedDataBudgetBytes &&
     (usage.availableBytes === undefined || additionalBytes <= usage.availableBytes);
 }
