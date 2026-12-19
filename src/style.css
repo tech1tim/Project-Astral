@@ -583,3 +583,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .dag-run-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 .dag-run-controls span{margin-left:auto;color:var(--muted);font-size:9px}
 @media(max-width:700px){.dag-editor-layout{grid-template-columns:1fr}.dag-run-controls>*{flex:1}.dag-run-controls span{width:100%;margin:5px 0}}
+
+
+.dag-debugger{display:grid;gap:12px;margin-top:16px;padding:16px;border:1px solid var(--border-color);border-radius:12px;background:var(--surface-secondary,transparent)}.dag-debug-controls{display:flex;flex-wrap:wrap;gap:8px}.dag-debugger .workload-task-list{max-height:220px;overflow:auto}.dag-debugger h3{margin:0}.dag-debugger .settings-section-heading{align-items:center}
