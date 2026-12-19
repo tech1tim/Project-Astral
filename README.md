@@ -1687,3 +1687,17 @@ Project Astral now has exactly three product editions, replacing the earlier sin
 `src/product-editions.ts` is the source of truth for edition metadata. The default development/production build is Standard. Build the web frontend with `npm run build:lite`, `npm run build:standard` or `npm run build:full`. Build desktop installers with `npm run tauri:build:lite`, `npm run tauri:build:standard` or `npm run tauri:build:full`; each uses a distinct Tauri product name and application identifier. The edition budget helper applies the selected profile when callers request storage allocations.
 
 The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds currently share the application source and dependencies; edition-specific payload exclusion and end-to-end storage metering remain follow-up work.
+
+## Product editions and storage limits (Stage 132–133)
+
+Project Astral is published in three editions with decimal storage ceilings:
+
+| Edition | Total installation + Astral-managed data ceiling | Included feature tier |
+| --- | ---: | --- |
+| Lite | 5 GB | Core workspace, document library, basic search and utilities |
+| Standard | 15 GB | Lite plus offline maps, local AI connection and workflow automation |
+| Full | 30 GB | Standard plus knowledge graph and advanced research capabilities |
+
+The selected edition controls which top-level modules are shown. Optional local AI models, map regions and offline reference datasets are not bundled by default and must fit inside the same combined storage ceiling when managed by Astral.
+
+CI measures the generated web payload and native installer bundle and fails when the measured artifact directory exceeds the edition ceiling. These checks measure build artifacts, not the final installed footprint on every operating system: installer compression, runtime libraries, WebView components and user-selected data can change the actual disk usage. The in-app storage guard separately accounts for installed application bytes plus Astral-managed data. Do not interpret a passing artifact check as a certified installed-size measurement.
