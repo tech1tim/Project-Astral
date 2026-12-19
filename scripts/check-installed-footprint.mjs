@@ -3,16 +3,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const EDITION_STORAGE_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+export const EDITION_RESERVED_BYTES = Object.freeze({ lite: 500_000_000, standard: 1_000_000_000, full: 2_000_000_000 });
+export const EDITION_MANAGED_DATA_BUDGETS = Object.freeze({ lite: 4_500_000_000, standard: 14_000_000_000, full: 28_000_000_000 });
 
 export function evaluateFootprint(edition, applicationBytes, userDataBytes) {
-  const limitBytes = EDITION_STORAGE_LIMITS[edition];
-  if (!limitBytes) throw new Error(`Unknown edition: ${edition}`);
+  const storageCeilingBytes = EDITION_STORAGE_LIMITS[edition];
+  const reservedBytes = EDITION_RESERVED_BYTES[edition];
+  const limitBytes = EDITION_MANAGED_DATA_BUDGETS[edition];
+  if (!storageCeilingBytes || !limitBytes) throw new Error(`Unknown edition: ${edition}`);
   for (const [label, value] of [["application", applicationBytes], ["user data", userDataBytes]]) {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${label} size must be a non-negative safe integer.`);
   }
   const totalBytes = applicationBytes + userDataBytes;
   if (!Number.isSafeInteger(totalBytes)) throw new Error("Combined installed footprint exceeds JavaScript's safe integer range.");
-  return { totalBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - totalBytes), withinBudget: totalBytes <= limitBytes };
+  return { totalBytes, limitBytes, storageCeilingBytes, reservedBytes, remainingBytes: Math.max(0, limitBytes - totalBytes), withinBudget: totalBytes <= limitBytes };
 }
 const overlaps = (a, b) => { const r = path.relative(a, b); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
 
