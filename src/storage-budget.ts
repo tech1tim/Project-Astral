@@ -24,7 +24,7 @@ export function storageBudgetStatus(usage: StorageUsage, edition: AstralEditionI
     withinBudget,
     remainingBytes,
     reason: withinBudget
-      ? `Within the Astral ${profile.name} ${profile.maxDiskGB} GiB disk budget.`
+      ? `Within the Astral ${profile.name} ${profile.maxDiskGB} GB disk budget.`
       : `Astral ${profile.name} storage budget exceeded. Remove or relocate data before adding more.`
   };
 }
