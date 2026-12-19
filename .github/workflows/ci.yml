@@ -16,6 +16,20 @@ permissions:
   contents: read
 
 jobs:
+  edition-policy:
+    name: Edition budgets and build-boundary tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.13.0
+      - name: Run edition and size boundary tests without dependency installation
+        run: npm run test:edition-boundaries
+
   web-quality:
     name: Type-check and test (Node 22.13)
     runs-on: ubuntu-latest
@@ -35,8 +49,10 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
-            echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Reproducibility notice"
+              echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Install locked dependencies
         if: steps.lockfile.outputs.available == 'true'
@@ -75,13 +91,19 @@ jobs:
         run: npm run test:size-audit
       - name: Run edition build-manifest tests
         run: npm run test:edition-build
+      - name: Run lazy-loading boundary tests
+        run: npm run test:lazy-loading
+      - name: Run lazy AI and graph boundary tests
+        run: npm run test:lazy-ai-graph
       - name: Job summary
         if: always()
         run: |
-          echo "## Web quality — Node 22.13" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript: npm run typecheck" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Tests: npm test" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Production build: npm run build" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Web quality — Node 22.13"
+            echo "- TypeScript: npm run typecheck"
+            echo "- Tests: npm test"
+            echo "- Production build: npm run build"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   dependency-audit:
     name: Dependency security audit
@@ -121,8 +143,10 @@ jobs:
       - name: Explain temporary lockfile
         if: steps.lockfile.outputs.generated == 'true'
         run: |
-          echo "## Reproducibility follow-up required" >> "$GITHUB_STEP_SUMMARY"
-          echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Reproducibility follow-up required"
+            echo "This audit generated a temporary lockfile in the runner because package-lock.json is not committed yet. The resolved dependency tree was audited, but repeatable builds are not enabled until the generated lockfile PR is reviewed and merged."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   native-desktop-build:
     name: Desktop installer (${{ matrix.os }} / ${{ matrix.edition }})
@@ -179,8 +203,10 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
-            echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Reproducibility notice"
+              echo "No package-lock.json is committed yet; using npm install temporarily. Run the manual Dependency lockfile bootstrap workflow and merge its generated PR to enable npm ci."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Install locked frontend dependencies
         if: steps.lockfile.outputs.available == 'true'
@@ -192,6 +218,8 @@ jobs:
         run: npm run typecheck
       - name: Prepare test report directory
         run: node -e 'require("node:fs").mkdirSync("reports", { recursive: true })'
+        run: |
+          node -e 'require("node:fs").mkdirSync("reports", { recursive: true })'
       - name: Unit tests
         run: npm test -- --reporter=default --reporter=junit --outputFile=reports/junit.xml
       - name: Upload JUnit test report
@@ -216,8 +244,10 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "## Rust reproducibility notice" >> "$GITHUB_STEP_SUMMARY"
-            echo "src-tauri/Cargo.lock is not committed yet; cargo check will resolve dependencies without --locked. Run the manual Rust lockfile bootstrap workflow and merge its reviewed PR to enable locked checks." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Rust reproducibility notice"
+              echo "src-tauri/Cargo.lock is not committed yet; cargo check will resolve dependencies without --locked. Run the manual Rust lockfile bootstrap workflow and merge its reviewed PR to enable locked checks."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Check Rust backend with locked dependencies
         if: steps.cargo-lockfile.outputs.available == 'true'
@@ -239,5 +269,7 @@ jobs:
       - name: Desktop job summary
         if: always()
         run: |
-          echo "## Desktop build — ${{ matrix.os }} / ${{ matrix.edition }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript, tests, Rust format/check and native bundle are required steps." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Desktop build — ${{ matrix.os }} / ${{ matrix.edition }}"
+            echo "- TypeScript, tests, Rust format/check and native bundle are required steps."
+          } >> "$GITHUB_STEP_SUMMARY"

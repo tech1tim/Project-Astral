@@ -27,5 +27,7 @@ test("size audit measures nested regular files", async () => {
 test("edition audit rejects overflow and unknown editions", () => {
   assert.equal(checkEditionBudget("lite", 5_000_000_000).withinBudget, true);
   assert.equal(checkEditionBudget("lite", 5_000_000_001).withinBudget, false);
+  assert.equal(checkEditionBudget("full", 30_000_000_000).withinBudget, true);
+  assert.equal(checkEditionBudget("full", 30_000_000_001).withinBudget, false);
   assert.throws(() => checkEditionBudget("unknown", 1), /Unknown edition/);
 });

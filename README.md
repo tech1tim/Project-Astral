@@ -1676,7 +1676,7 @@ This stage does not add a persistent OS-level scheduler for DAG templates. Exist
 
 The Advanced Visual DAG Editor can schedule saved workflow templates hourly, daily or weekly. Schedules can be paused, resumed, deleted and manually dispatched when due. Each dispatch processes at most three due workflows; each workflow can retry up to three times. The local run journal retains at most 100 records. Schedules are evaluated only while Astral is open and the user opens the scheduler or selects **Run due now**; there is no always-on background daemon, OS wake timer or execution after app exit. Missed intervals are coalesced rather than replayed as a burst. Only the validated built-in DAG task handlers are available.
 
-Project Astral now has exactly three product editions, replacing the earlier single 25 GB target:
+Project Astral has three product editions. The Full edition and its combined installation plus Astral-managed data must never exceed the project-wide 30 GB ceiling:
 
 | Edition | Maximum target footprint | Reserved headroom | Managed-data allowance |
 | --- | ---: | ---: | ---: |
@@ -1686,7 +1686,7 @@ Project Astral now has exactly three product editions, replacing the earlier sin
 
 `src/product-editions.ts` is the source of truth for edition metadata. The default development/production build is Standard. Build the web frontend with `npm run build:lite`, `npm run build:standard` or `npm run build:full`. Build desktop installers with `npm run tauri:build:lite`, `npm run tauri:build:standard` or `npm run tauri:build:full`; each uses a distinct Tauri product name and application identifier. The edition budget helper applies the selected profile when callers request storage allocations.
 
-The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds currently share the application source and dependencies; edition-specific payload exclusion and end-to-end storage metering remain follow-up work.
+The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds share application source and some dependencies; edition-specific module boundaries are checked during bundling, but complete dependency exclusion and end-to-end storage metering remain follow-up work.
 
 ## Product editions and storage limits (Stage 132–133)
 
@@ -1707,3 +1707,28 @@ CI measures the generated web payload and native installer bundle and fails when
 Each Lite, Standard and Full web build now emits `dist/astral-edition-manifest.json`. The manifest records the selected edition, enabled capability profile, optional downloads, emitted files, per-file byte sizes and static/dynamic chunk imports. The Vite build separates major third-party groups (PDF, maps, SQL, document parsing, code editor, Git workspace, archive and Tauri bridge) to make payload inspection and later lazy-loading work measurable.
 
 Desktop CI now builds all three editions on Linux, Windows and macOS (nine edition/platform combinations) and checks each native bundle against its matching decimal storage ceiling. These are installer/build-artifact checks. They do not prove the installed application footprint, and the current shared application entry point still imports several feature modules statically; chunk separation alone does not remove those modules from Lite. A future refactor must convert feature entry points to true lazy-loaded modules and verify that Lite no longer downloads or packages unavailable feature code before claiming complete payload exclusion.
+
+## Stage 135 — lazy map engine
+
+The application entry point no longer statically imports Leaflet or the offline map engine. Both are loaded through a cached dynamic-import boundary only when the Maps section is entered. The map engine continues to load its Leaflet CSS and SQL/WASM dependencies as part of that on-demand feature chunk. This removes those dependencies from the initial startup path; it does not remove map-related source modules from the Full/Standard/Lite desktop source tree, and the Maps feature remains enabled only in editions whose capability matrix includes it.
+
+A source-level regression test checks that the application entry point does not reintroduce static Leaflet/offline-map imports and that the map-section path uses the lazy loader. Bundle-size and startup-time improvements still require successful CI builds and measurement on target systems.
+
+## Stage 136 — lazy AI and knowledge graph modules
+
+The app entry point now keeps the Ollama client, knowledge-graph engine, and vector-index engine out of its static runtime import graph. The Ollama client is dynamically loaded when the user connects to a local model or submits a chat request. Knowledge graph and vector modules are dynamically loaded when the graph workspace is refreshed/searched, or when the assistant explicitly builds document context. Type-only interfaces remain available to TypeScript and are erased from runtime output.
+
+The model-size label formatter remains a small local helper so the assistant page can render without loading the Ollama networking client. Regression tests check that these optional engines are not reintroduced as static runtime imports and that dynamic-loading paths remain present.
+
+This stage defers optional modules from the initial JavaScript dependency graph; it does not yet remove their source or package dependencies from Lite, and no installer-size or startup-time reduction is claimed until successful builds and measurements are available.
+
+## Stage 137 — edition-specific optional engine boundaries
+
+The Vite build now defines explicit compile-time feature flags for Maps, Local AI and Knowledge Graph. Lite builds guard the map engine, Ollama client and graph/vector engines behind disabled flags; Standard retains Maps and Local AI but excludes Knowledge Graph and vector indexing; Full retains all three feature groups. Standard AI context retrieval uses a lightweight local document-term fallback rather than importing the Full-only graph/vector engines.
+
+The build manifest records Rollup module IDs for each emitted JavaScript chunk and fails the build if a forbidden engine appears in Lite or if graph/vector engines appear in Standard. This is a build-time module-graph assertion, not a claim that all map-related helper modules or all advanced workflow code have been removed from Lite. Installer sizes and the overall 30 GB project target still require measured artifacts and an agreed edition policy.
+
+
+### Stage 138 — Full edition 30 GB hard ceiling
+
+The Full edition ceiling is **30,000,000,000 bytes (30 decimal GB)**, including the 2 GB reserved headroom and 28 GB managed-data allowance. The in-app edition profile, web build manifest and native artifact size audit use this same ceiling. A measured artifact above the ceiling fails the corresponding check. Passing an artifact check is not proof of the final installed footprint: Windows, Linux and macOS installer contents and user-selected managed data still require separate measurement.

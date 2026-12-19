@@ -1,3 +1,7 @@
+declare const __ASTRAL_HAS_MAPS__: boolean;
+declare const __ASTRAL_HAS_LOCAL_AI__: boolean;
+declare const __ASTRAL_HAS_KNOWLEDGE_GRAPH__: boolean;
+
 import "./style.css";
 import { ACTIVE_ASTRAL_EDITION } from "./product-editions";
 import { hasEditionCapability, type AstralCapability } from "./edition-capabilities";
@@ -36,8 +40,9 @@ import { WorkflowPipelineManager, pipelineHistoryMarkdown, type PipelineStep } f
 import { addDesignerNode, connectDesignerNodes, createDesignerDraft, designerToPipelineSteps, moveDesignerNode, parseDesignerDraft, readDesignerDraft, removeDesignerNode, serializeDesignerDraft, updateDesignerNode, validateDesignerDraft, writeDesignerDraft, type DesignerNode, type WorkflowDesignerDraft } from "./workflow-designer";
 import { analyseMaintenance, appendMaintenanceEvent, appendMaintenancePlan, completeMaintenancePlan, createMaintenanceEvent, createMaintenancePlan, maintenanceEventsCsv, maintenanceOverviewMarkdown, maintenancePlanStatus, readMaintenanceEvents, readMaintenancePlans, updateMaintenancePlan, type MaintenanceEvent, type MaintenancePlan, type MaintenanceEventType } from "./hardware-maintenance";
 import { createEncryptedBackup, restoreEncryptedBackup, type BackupSummary } from "./backup-manager";
-import L from "leaflet";
-import { createOfflineMap, inspectMbtiles, requestLocalRoute, requestLocalRoutes, requestLocalMultiStopRoutes, type OfflineMapHandle, type RouteProfile, type RoutePreference, validateLocalService } from "./offline-maps";
+import type * as Leaflet from "leaflet";
+import type LeafletDefault from "leaflet";
+import type { OfflineMapHandle, RouteProfile, RoutePreference } from "./offline-maps";
 import { parseGpx, parseKml, pathLengthMeters, polygonAreaSquareMeters, formatMapDistance, formatMapArea } from "./map-tools";
 import { createTripRecord, tripToGpx } from "./trip-recorder";
 import { analyseTrip, parseGpxTrip, tripToCsv, tripToJson, type ActivityType } from "./trip-analytics";
@@ -54,16 +59,16 @@ import { findNearbyPlaces } from "./poi-proximity";
 import { parseRouteWaypoints } from "./route-waypoints";
 import { createMapSettingsBackup, parseMapSettingsBackup, MAP_SETTINGS_KEYS } from "./map-settings";
 import { evaluateGeofence, classifyGpsAccuracy, detectGpsJump, validateGeofence, type GeoFix } from "./geofencing";
-import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
+import type { OllamaMessage, OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
-import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
+import type { KnowledgeGraph, KnowledgeSearchResult } from "./knowledge-graph";
 import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
 import { analyseDependencyFiles, dependencyAuditMarkdown, type DependencyAudit } from "./dependency-audit";
 import { analyzeQualityFiles, qualityReportMarkdown, type QualityReport } from "./quality-audit";
 import { analyzeTestReports, testAnalysisMarkdown, type TestAnalysis } from "./test-analysis";
 import { analyzeSourceGraph, findImpactedFiles, compareSourceSnapshots, rankRegressionCandidates, codeIntelligenceMarkdown, type SourceGraph, type SourceFileInput, type SnapshotChange, type RegressionCandidate } from "./code-intelligence";
 import { analyzeRegression, regressionReportMarkdown, type RegressionReport } from "./regression-testing";
-import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
+
 import {
   deleteKnowledgeDocument,
   getKnowledgeDocument,
@@ -73,6 +78,25 @@ import {
   searchKnowledgeDocuments,
   type KnowledgeDocument
 } from "./knowledge-store";
+
+let leafletRuntime: typeof LeafletDefault | null = null;
+const L = new Proxy({} as typeof LeafletDefault, {
+  get(_target, property) {
+    if (!leafletRuntime) throw new Error("The map engine has not been loaded yet.");
+    const value = Reflect.get(leafletRuntime, property, leafletRuntime) as unknown;
+    return typeof value === "function" ? value.bind(leafletRuntime) : value;
+  }
+});
+let offlineMapApi: typeof import("./offline-maps") | null = null;
+async function loadOfflineMapApi(): Promise<typeof import("./offline-maps")> {
+  if (!__ASTRAL_HAS_MAPS__) throw new Error("Offline maps are not included in this Astral edition.");
+  if (!offlineMapApi) {
+    const [leafletModule, mapModule] = await Promise.all([import("leaflet"), import("./offline-maps")]);
+    leafletRuntime = leafletModule.default;
+    offlineMapApi = mapModule;
+  }
+  return offlineMapApi;
+}
 
 type Section = "overview" | "knowledge" | "library" | "graph" | "maps" | "assistant" | "tools" | "monitor" | "settings" | "about";
 type Theme = "dark" | "light";
@@ -246,42 +270,42 @@ let activeMapPackageId = "";
 let mapStatus = "Choose an MBTiles package or use the online OpenStreetMap layer.";
 let mapBusy = false;
 let mapServiceUrl = readLocalSetting("astral-routing-url", "http://127.0.0.1:5000");
-let routeLine: L.Polyline | null = null;
-let mapMarkers: L.Marker[] = [];
+let routeLine: Leaflet.Polyline | null = null;
+let mapMarkers: Leaflet.Marker[] = [];
 let geoPlaceCount = 0;
 let geoSearchResults: GeoPlace[] = [];
 let geoSearchSequence = 0;
 let geoSearchTimer: ReturnType<typeof setTimeout> | null = null;
-let geoResultMarker: L.Marker | null = null;
-let mapOverlayLayers: Array<{ id: string; name: string; layer: L.GeoJSON }> = [];
+let geoResultMarker: Leaflet.Marker | null = null;
+let mapOverlayLayers: Array<{ id: string; name: string; layer: Leaflet.GeoJSON }> = [];
 let storedMapOverlays: StoredMapOverlay[] = [];
 let savedRoutes: SavedRoute[] = [];
 let savedTrips: TripRecord[] = [];
 let offlinePOIs: OfflinePOI[] = [];
 const announcedNavigationPOIs = new Map<string, number>();
 let lastNavigationPOIAlert = "No nearby-place alerts yet.";
-let poiMarkers: L.Marker[] = [];
+let poiMarkers: Leaflet.Marker[] = [];
 let geofences: StoredGeofence[] = [];
 let safetyAlerts: SafetyAlert[] = [];
-let geofenceLayers: L.Circle[] = [];
+let geofenceLayers: Leaflet.Circle[] = [];
 let lastGpsFix: GeoFix | null = null;
 let gpsFilterState: GpsFilterState | null = null;
 const safetyAlertThrottle = new Map<string, number>();
 let browserNotificationsEnabled = readLocalSetting("astral-safety-notifications","false")==="true";
-let heatLayer: L.LayerGroup | null = null;
+let heatLayer: Leaflet.LayerGroup | null = null;
 let replayTimer: number | null = null;
-let replayMarker: L.CircleMarker | null = null;
+let replayMarker: Leaflet.CircleMarker | null = null;
 let replayTripId: string | null = null;
 let tripRecording = false;
 let tripStartedAt = 0;
 let tripTrackPoints: TrackPoint[] = [];
 let comparedTripIds: string[] = [];
-let manualRoutePoints: L.LatLng[] = [];
-let manualRouteLine: L.Polyline | null = null;
+let manualRoutePoints: Leaflet.LatLng[] = [];
+let manualRouteLine: Leaflet.Polyline | null = null;
 let manualRouteMode = false;
 let gpsWatchId: number | null = null;
-let lastCalculatedRoute: Awaited<ReturnType<typeof requestLocalRoute>> | null = null;
-let calculatedRouteOptions: Awaited<ReturnType<typeof requestLocalRoutes>> = [];
+let lastCalculatedRoute: Awaited<ReturnType<typeof import("./offline-maps")["requestLocalRoute"]>> | null = null;
+let calculatedRouteOptions: Awaited<ReturnType<typeof import("./offline-maps")["requestLocalRoutes"]>> = [];
 let selectedRoutePreference: RoutePreference = "fastest";
 let activeRouteProfile: RouteProfile = "driving";
 let voiceSettings = readVoiceSettings(window.localStorage);
@@ -298,10 +322,10 @@ let offRouteSamples = 0;
 let rerouteInProgress = false;
 let lastSpokenStep = -1;
 let currentHeading: number | null = null;
-let navigationGpsMarker: L.CircleMarker | null = null;
+let navigationGpsMarker: Leaflet.CircleMarker | null = null;
 let mapMeasurementMode: "distance" | "area" | null = null;
-let mapMeasurementPoints: L.LatLng[] = [];
-let mapMeasurementLayer: L.LayerGroup | null = null;
+let mapMeasurementPoints: Leaflet.LatLng[] = [];
+let mapMeasurementLayer: Leaflet.LayerGroup | null = null;
 let mapLayerVisibility = { overlays: readLocalSetting("astral-layer-overlays","true")==="true", pois: readLocalSetting("astral-layer-pois","true")==="true", geofences: readLocalSetting("astral-layer-geofences","true")==="true", heatmap: readLocalSetting("astral-layer-heatmap","true")==="true", route: readLocalSetting("astral-layer-route","true")==="true" };
 
 function readLocalSetting(key: string, fallback: string): string { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -577,10 +601,15 @@ function renderKnowledgeGraphPage(): string {
     </section><p class="graph-disclaimer">Topic links are inferred from shared terms, tags and collections, not verified factual relationships. Semantic search requires a separately installed local Ollama embedding model.</p>${renderReader()}`;
 }
 async function refreshKnowledgeGraph(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   try {
     graphDocuments = await listKnowledgeDocuments();
+    const [{ buildKnowledgeGraph, searchKnowledgeGraph }, vectorIndex] = await Promise.all([
+      import("./knowledge-graph"),
+      import("./vector-index")
+    ]);
     graphData = buildKnowledgeGraph(graphDocuments);
-    vectorCount = await getLocalVectorCount(embeddingModel).catch(() => 0);
+    vectorCount = await vectorIndex.getLocalVectorCount(embeddingModel).catch(() => 0);
     graphResults = graphQuery.trim() ? searchKnowledgeGraph(graphDocuments, graphQuery) : [];
   } catch (error) {
     graphDocuments = [];
@@ -591,13 +620,18 @@ async function refreshKnowledgeGraph(): Promise<void> {
   if (activeSection === "graph") render();
 }
 async function runGraphSearch(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   graphQuery = app!.querySelector<HTMLInputElement>("#graph-search")?.value ?? graphQuery;
   const semantic = app!.querySelector<HTMLInputElement>("#semantic-search")?.checked ?? false;
   const status = app!.querySelector<HTMLDivElement>("#graph-search-status");
   try {
+    const [{ searchKnowledgeGraph }, vectorIndex] = await Promise.all([
+      import("./knowledge-graph"),
+      import("./vector-index")
+    ]);
     if (semantic && vectorCount) {
       if (status) status.textContent = "Searching local semantic vectors…";
-      const vectorResults = await searchLocalVectors(graphQuery, ollamaBaseUrl, embeddingModel, 20);
+      const vectorResults = await vectorIndex.searchLocalVectors(graphQuery, ollamaBaseUrl, embeddingModel, 20);
       const lexical = new Map(searchKnowledgeGraph(graphDocuments, graphQuery, 50).map((item) => [item.document.id, item]));
       graphResults = vectorResults.map((item) => {
         const existing = lexical.get(item.documentId);
@@ -611,6 +645,7 @@ async function runGraphSearch(): Promise<void> {
       if (status) status.textContent = vectorCount ? "Using local TF-IDF ranking. Enable semantic search to use embeddings." : vectorStatus;
     }
   } catch (error) {
+    const { searchKnowledgeGraph } = await import("./knowledge-graph");
     graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
     if (status) status.textContent = `${error instanceof Error ? error.message : "Semantic search failed."} Falling back to local text ranking.`;
   }
@@ -619,6 +654,7 @@ async function runGraphSearch(): Promise<void> {
   bindGraphResultButtons();
 }
 async function buildSemanticIndex(): Promise<void> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) return;
   embeddingModel = app!.querySelector<HTMLInputElement>("#embedding-model")?.value.trim() || embeddingModel;
   try { localStorage.setItem("astral-embedding-model", embeddingModel); } catch { /* Optional preference. */ }
   if (!embeddingModel) { vectorStatus = "Enter an Ollama embedding model name."; render(); return; }
@@ -626,12 +662,13 @@ async function buildSemanticIndex(): Promise<void> {
   vectorStatus = "Preparing local vector index…";
   render();
   try {
-    const count = await buildLocalVectorIndex(graphDocuments, ollamaBaseUrl, embeddingModel, (completed, total) => {
+    const vectorIndex = await import("./vector-index");
+    const count = await vectorIndex.buildLocalVectorIndex(graphDocuments, ollamaBaseUrl, embeddingModel, (completed, total) => {
       vectorStatus = `Embedded ${completed} of ${total} documents…`;
       const line = app!.querySelector<HTMLElement>(".vector-progress span");
       if (line) line.textContent = vectorStatus;
     });
-    vectorCount = await getLocalVectorCount(embeddingModel);
+    vectorCount = await (await import("./vector-index")).getLocalVectorCount(embeddingModel);
     vectorStatus = `Successfully indexed ${count} documents with ${embeddingModel}.`;
   } catch (error) {
     vectorStatus = error instanceof Error ? error.message : "Could not build semantic index.";
@@ -704,11 +741,12 @@ async function initialiseMap(): Promise<void> {
   const container = app!.querySelector<HTMLDivElement>("#astral-map");
   if (!container) return;
   try {
-    mapHandle = await createOfflineMap(container);
+    const mapApi = await loadOfflineMapApi();
+    mapHandle = await mapApi.createOfflineMap(container);
     mapHandle.map.on("zoomend moveend",renderPOIMarkers);
     renderPOIMarkers();
     renderGeofenceLayers();
-    mapHandle.map.on("click", (event: L.LeafletMouseEvent) => {
+    mapHandle.map.on("click", (event: Leaflet.LeafletMouseEvent) => {
       if (mapMeasurementMode) { addMapMeasurementPoint(event.latlng); return; }
       if (manualRouteMode) { addManualRoutePoint(event.latlng); return; }
       const lat = app!.querySelector<HTMLInputElement>("#place-lat");
@@ -840,7 +878,7 @@ function renderPOIMarkers():void{
  const map=mapHandle.map,zoom=map.getZoom(),groups=new Map<string,OfflinePOI[]>();
  for(const poi of offlinePOIs){const point=map.latLngToLayerPoint([poi.latitude,poi.longitude]),cell=zoom>=15?poi.id:Math.floor(point.x/72)+":"+Math.floor(point.y/72);const group=groups.get(cell)??[];group.push(poi);groups.set(cell,group);}
  for(const group of groups.values()){
-  if(group.length>1&&zoom<15){const bounds=L.latLngBounds(group.map(p=>[p.latitude,p.longitude] as L.LatLngTuple)),centre=bounds.getCenter();const cluster=L.marker(centre,{draggable:false,icon:L.divIcon({className:"astral-poi-cluster",html:'<span>'+group.length+'</span>',iconSize:[38,38],iconAnchor:[19,19]})}).bindTooltip(group.length+" places");cluster.on("click",()=>map.fitBounds(bounds.pad(.25),{maxZoom:16}));if(mapLayerVisibility.pois)cluster.addTo(map);poiMarkers.push(cluster);continue;}
+  if(group.length>1&&zoom<15){const bounds=L.latLngBounds(group.map(p=>[p.latitude,p.longitude] as Leaflet.LatLngTuple)),centre=bounds.getCenter();const cluster=L.marker(centre,{draggable:false,icon:L.divIcon({className:"astral-poi-cluster",html:'<span>'+group.length+'</span>',iconSize:[38,38],iconAnchor:[19,19]})}).bindTooltip(group.length+" places");cluster.on("click",()=>map.fitBounds(bounds.pad(.25),{maxZoom:16}));if(mapLayerVisibility.pois)cluster.addTo(map);poiMarkers.push(cluster);continue;}
   const poi=group[0],color=validPoiColor(poi.color),iconText=(poi.icon||"📍").slice(0,8);const marker=L.marker([poi.latitude,poi.longitude],{draggable:true,icon:L.divIcon({className:"astral-poi-marker",html:'<span style="--poi-marker-color:'+color+'">'+escapeHtml(iconText)+'</span>',iconSize:[30,36],iconAnchor:[15,32],popupAnchor:[0,-30]})}).bindPopup("<strong>"+escapeHtml(poi.name)+"</strong><br>"+escapeHtml(poi.category));
   marker.on("dragend",async()=>{const position=marker.getLatLng(),updated={...poi,latitude:position.lat,longitude:position.lng};try{await saveOfflinePOIs([updated]);offlinePOIs=offlinePOIs.map(item=>item.id===poi.id?updated:item);renderOfflinePOIs();setMapStatus("Moved "+poi.name+" and saved its new coordinates.");}catch(error){marker.setLatLng([poi.latitude,poi.longitude]);setMapStatus(error instanceof Error?error.message:"Could not save the moved place.");}});
   if(mapLayerVisibility.pois)marker.addTo(map);poiMarkers.push(marker);
@@ -890,7 +928,7 @@ function renderSavedRouteList(): void {
   }
   if (!savedRoutes.length) { const empty=document.createElement("p"); empty.className="helper-copy"; empty.textContent="No saved routes yet."; container.append(empty); }
 }
-function addManualRoutePoint(point: L.LatLng): void {
+function addManualRoutePoint(point: Leaflet.LatLng): void {
   manualRoutePoints.push(point);
   const coordinates=manualRoutePoints.map(item=>[item.lat,item.lng] as [number,number]);
   manualRouteLine?.remove();
@@ -973,7 +1011,7 @@ function setMapMeasurementMode(mode: "distance" | "area" | null): void {
   if (clear) clear.disabled = true;
   setMapStatus(mode ? `Measurement mode: ${mode}. Click points on the map.` : "Map measurement cleared.");
 }
-function addMapMeasurementPoint(point: L.LatLng): void {
+function addMapMeasurementPoint(point: Leaflet.LatLng): void {
   if (!mapHandle || !mapMeasurementLayer || !mapMeasurementMode) return;
   mapMeasurementPoints.push(point);
   mapMeasurementLayer.clearLayers();
@@ -996,13 +1034,13 @@ function setMapAttribution(value: string): void {
   const note = app!.querySelector<HTMLDivElement>("#map-attribution-note");
   if (note) note.textContent = value;
 }
-function persistActiveRoute(route: Awaited<ReturnType<typeof requestLocalRoute>>): void {
+function persistActiveRoute(route: Awaited<ReturnType<typeof import("./offline-maps")["requestLocalRoute"]>>): void {
   try { localStorage.setItem(ACTIVE_ROUTE_KEY, JSON.stringify({ savedAt: Date.now(), profile: activeRouteProfile, route })); } catch { setMapStatus("Route is active but could not be saved for recovery. Check local storage space."); }
 }
 function restoreActiveRoute(): boolean {
   try {
     const raw=localStorage.getItem(ACTIVE_ROUTE_KEY);if(!raw)return false;
-    const saved=JSON.parse(raw) as {savedAt?:number;profile?:RouteProfile;route?:Awaited<ReturnType<typeof requestLocalRoute>>};
+    const saved=JSON.parse(raw) as {savedAt?:number;profile?:RouteProfile;route?:Awaited<ReturnType<typeof import("./offline-maps")["requestLocalRoute"]>>};
     const route=saved.route;
     if(!route||!Array.isArray(route.coordinates)||route.coordinates.length<2||!Array.isArray(route.steps)||!Number.isFinite(route.distance)||route.distance<=0||!Number.isFinite(route.duration)||route.duration<0||!route.coordinates.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&Math.abs(point[0])<=90&&Math.abs(point[1])<=180)||!route.steps.every(step=>typeof step.instruction==="string"&&Number.isFinite(step.distance)&&step.distance>=0&&Number.isFinite(step.duration)&&step.duration>=0&&typeof step.name==="string")){localStorage.removeItem(ACTIVE_ROUTE_KEY);return false;}
     lastCalculatedRoute=route;if(saved.profile==="cycling"||saved.profile==="walking"||saved.profile==="driving")activeRouteProfile=saved.profile;
@@ -1024,7 +1062,7 @@ function renderMapMarkers(): void {
 async function importMbtiles(file: File): Promise<void> {
   mapBusy = true; setMapStatus("Inspecting MBTiles database…");
   try {
-    const inspected = await inspectMbtiles(file);
+    const inspected = await (await loadOfflineMapApi()).inspectMbtiles(file);
     const id = createDocumentId();
     const item: MapPackage = { id, name: file.name, size: file.size, importedAt: Date.now(), blob: file.slice(0, file.size, "application/vnd.sqlite3"), metadata: inspected.metadata };
     await saveMapPackage(item);
@@ -1269,7 +1307,7 @@ function bindMapEvents(): void {
       if(navigationMode && mapHandle && lastCalculatedRoute){
         const here=L.latLng(fix.latitude,fix.longitude);
         if(!navigationGpsMarker) navigationGpsMarker=L.circleMarker(here,{radius:8,color:"#fff",weight:2,fillColor:"#6d9fff",fillOpacity:1}).addTo(mapHandle.map); else navigationGpsMarker.setLatLng(here);
-        const routePoints=lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate as L.LatLngExpression);return [point.lat,point.lng] as [number,number];});
+        const routePoints=lastCalculatedRoute.coordinates.map(coordinate=>{const point=L.latLng(coordinate as Leaflet.LatLngExpression);return [point.lat,point.lng] as [number,number];});
         const progress=getNavigationProgress(routePoints,[here.lat,here.lng]);
         const endpoint=lastCalculatedRoute.coordinates[lastCalculatedRoute.coordinates.length-1] as any;
         if(endpoint){const endLat=typeof endpoint.lat==="number"?endpoint.lat:endpoint[0],endLon=typeof endpoint.lng==="number"?endpoint.lng:endpoint[1];const destinationDistance=distanceBetweenCoordinates({latitude:here.lat,longitude:here.lng},{latitude:endLat,longitude:endLon});if(destinationDistance<=35&&!destinationAlerted){destinationAlerted=true;speakNavigation("You have arrived at your destination.");setMapStatus("You have arrived at your destination.");}else if(destinationDistance>75)destinationAlerted=false;}
@@ -1282,7 +1320,7 @@ function bindMapEvents(): void {
           const destinationLat=Number(app!.querySelector<HTMLInputElement>("#route-end-lat")?.value),destinationLon=Number(app!.querySelector<HTMLInputElement>("#route-end-lon")?.value);
           if(Number.isFinite(destinationLat)&&Number.isFinite(destinationLon)){
             rerouteInProgress=true;speakNavigation("You are off route. Recalculating.");
-            void requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile).then(route=>{lastCalculatedRoute=route;persistActiveRoute(route);routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);if(!mapLayerVisibility.route)routeLine.remove();lastSpokenStep=-1;offRouteSamples=0;lastSpokenStep=-1;navigationDisplay={instruction:route.steps[0]?.instruction||"Continue on the new route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();speakNavigation("A new route is ready.");setMapStatus("Route recalculated · "+formatMapDistance(route.distance));}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed.")).finally(()=>{rerouteInProgress=false;});
+            void loadOfflineMapApi().then(api=>api.requestLocalRoute(mapServiceUrl,[here.lat,here.lng],[destinationLat,destinationLon],activeRouteProfile)).then(route=>{lastCalculatedRoute=route;persistActiveRoute(route);routeLine?.remove();routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5}).addTo(mapHandle!.map);if(!mapLayerVisibility.route)routeLine.remove();lastSpokenStep=-1;offRouteSamples=0;lastSpokenStep=-1;navigationDisplay={instruction:route.steps[0]?.instruction||"Continue on the new route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();speakNavigation("A new route is ready.");setMapStatus("Route recalculated · "+formatMapDistance(route.distance));}).catch(error=>setMapStatus(error instanceof Error?"Off-route. Recalculation failed: "+error.message:"Off-route. Recalculation failed.")).finally(()=>{rerouteInProgress=false;});
           }
         }
       } else { mapHandle?.map.setView([position.coords.latitude,position.coords.longitude],Math.max(mapHandle.map.getZoom(),15),{animate:false}); }
@@ -1304,10 +1342,11 @@ function bindMapEvents(): void {
     const button=app!.querySelector<HTMLButtonElement>('[data-action="calculate-route"]'),result=app!.querySelector<HTMLParagraphElement>("#route-result");
     if(button)button.disabled=true;if(result)result.textContent="Calculating local route…";
     try{
-      mapServiceUrl=validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value||mapServiceUrl);
+      const mapApi = await loadOfflineMapApi();
+      mapServiceUrl=mapApi.validateLocalService(app!.querySelector<HTMLInputElement>("#routing-url")?.value||mapServiceUrl);
       try{localStorage.setItem("astral-routing-url",mapServiceUrl);}catch{/* optional */}
       activeRouteProfile=(app!.querySelector<HTMLSelectElement>("#route-profile")?.value||"driving") as RouteProfile;
-      const routes=waypoints.length?await requestLocalMultiStopRoutes(mapServiceUrl,[start,...waypoints,end],activeRouteProfile,selectedRoutePreference):await requestLocalRoutes(mapServiceUrl,start,end,activeRouteProfile,selectedRoutePreference);calculatedRouteOptions=routes;const route=routes[0];lastCalculatedRoute=route;persistActiveRoute(route);navigationDisplay={instruction:route.steps[0]?.instruction||"Follow the route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();
+      const routes=waypoints.length?await mapApi.requestLocalMultiStopRoutes(mapServiceUrl,[start,...waypoints,end],activeRouteProfile,selectedRoutePreference):await mapApi.requestLocalRoutes(mapServiceUrl,start,end,activeRouteProfile,selectedRoutePreference);calculatedRouteOptions=routes;const route=routes[0];lastCalculatedRoute=route;persistActiveRoute(route);navigationDisplay={instruction:route.steps[0]?.instruction||"Follow the route",distanceMeters:route.steps[0]?.distance||0,remainingMeters:route.distance};updateNavigationGuidance();
       if(routeLine)routeLine.remove();
       routeLine=L.polyline(route.coordinates,{color:"#8e7bff",weight:5,opacity:.92}).addTo(mapHandle!.map);
       mapHandle!.map.fitBounds(routeLine.getBounds(),{padding:[28,28]});
@@ -1326,8 +1365,15 @@ function renderChatHistory(): string {
   if (!chatHistory.length) return '<div class="chat-empty"><span class="chat-empty-icon">✳</span><strong>Your private AI workspace</strong><p>Connect Ollama, select a model and ask a question. Enable Knowledge context to let the model use your imported documents.</p></div>';
   return chatHistory.map((message, index) => `<article class="chat-message ${message.role}" data-chat-index="${index}"><div class="chat-role">${message.role === "user" ? "YOU" : "ASTRAL · LOCAL MODEL"}</div><div class="chat-message-content">${escapeHtml(message.content)}</div></article>`).join("");
 }
+function formatOllamaModelSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes)) return "Size unavailable";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes, index = 0;
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index += 1; }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[index]}`;
+}
 function renderAssistantPage(): string {
-  const modelOptions = ollamaModels.map((model) => `<option value="${escapeHtml(model.name)}" ${model.name === selectedOllamaModel ? "selected" : ""}>${escapeHtml(model.name)} · ${formatModelSize(model.size)}</option>`).join("");
+  const modelOptions = ollamaModels.map((model) => `<option value="${escapeHtml(model.name)}" ${model.name === selectedOllamaModel ? "selected" : ""}>${escapeHtml(model.name)} · ${formatOllamaModelSize(model.size)}</option>`).join("");
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / LOCAL INFERENCE</p><h1>Local AI Engine</h1><p class="lead">Run conversations and ask questions about your private knowledge library using an Ollama model on this device. Prompts and documents are sent only to the Ollama endpoint you configure.</p></div><span class="module-icon large-icon">✳</span></div>
     <section class="panel ollama-connection"><div class="panel-heading"><div><h3>Ollama connection</h3><p>Ollama must be installed and running locally. Astral does not download models automatically.</p></div><span class="ollama-status"><i class="status-dot ${ollamaModels.length ? "" : "muted-dot"}"></i>${escapeHtml(ollamaStatus)}</span></div>
       <label class="field-label" for="ollama-url">Local Ollama address</label><div class="ollama-connect-row"><input id="ollama-url" type="url" value="${escapeHtml(ollamaBaseUrl)}" placeholder="http://127.0.0.1:11434" /><button class="primary-button" data-action="connect-ollama" ${ollamaBusy ? "disabled" : ""}>${ollamaBusy ? "Connecting…" : "Connect & load models"}</button></div>
@@ -1342,12 +1388,13 @@ function renderAssistantPage(): string {
     </section>`;
 }
 async function connectOllama(): Promise<void> {
+  if (!__ASTRAL_HAS_LOCAL_AI__) { ollamaStatus = "Local AI is not included in this Astral edition."; render(); return; }
   const input = app!.querySelector<HTMLInputElement>("#ollama-url");
   ollamaBaseUrl = input?.value.trim() || ollamaBaseUrl;
   try { localStorage.setItem("astral-ollama-url", ollamaBaseUrl); } catch { /* Optional setting. */ }
   ollamaBusy = true; ollamaStatus = "Connecting to local Ollama…"; render();
   try {
-    ollamaModels = await listOllamaModels(ollamaBaseUrl);
+    ollamaModels = await (await import("./ollama-client")).listOllamaModels(ollamaBaseUrl);
     if (!ollamaModels.length) { ollamaStatus = "Connected, but no models are installed"; selectedOllamaModel = ""; }
     else {
       if (!ollamaModels.some((model) => model.name === selectedOllamaModel)) selectedOllamaModel = ollamaModels[0].name;
@@ -1360,16 +1407,24 @@ async function connectOllama(): Promise<void> {
   } finally { ollamaBusy = false; render(); }
 }
 async function buildKnowledgeContext(question: string): Promise<string> {
+  if (!__ASTRAL_HAS_KNOWLEDGE_GRAPH__) {
+    const documents = await listKnowledgeDocuments();
+    const terms = question.toLowerCase().split(/\W+/).filter((term) => term.length > 2);
+    const matches = documents.map((document) => ({ document, score: terms.filter((term) => document.textContent.toLowerCase().includes(term)).length })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
+    return matches.map(({ document }, index) => `[Source ${index + 1}: ${document.name}]\n${document.textContent.slice(0, 3200)}`).join("\n\n") || "No relevant local document excerpts matched this question.";
+  }
   const documents = await listKnowledgeDocuments();
   if (!documents.length) return "No documents have been imported into the Astral Knowledge library.";
   const documentLimit = performanceProfile === "low-resource" ? 1 : performanceProfile === "power-saver" ? 2 : 4;
   const excerptLimit = performanceProfile === "low-resource" ? 1800 : performanceProfile === "power-saver" ? 3200 : 5500;
   const contextLimit = performanceProfile === "low-resource" ? 2600 : performanceProfile === "power-saver" ? 7000 : 18000;
+  const { searchKnowledgeGraph } = await import("./knowledge-graph");
+  const vectorIndex = await import("./vector-index");
   let ranked = searchKnowledgeGraph(documents, question, documentLimit);
-  vectorCount = await getLocalVectorCount(embeddingModel).catch(() => vectorCount);
+  vectorCount = await vectorIndex.getLocalVectorCount(embeddingModel).catch(() => vectorCount);
   if (vectorCount) {
     try {
-      const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, documentLimit);
+      const semantic = await vectorIndex.searchLocalVectors(question, ollamaBaseUrl, embeddingModel, documentLimit);
       const byId = new Map(documents.map((document) => [document.id, document]));
       const semanticDocs = semantic.map((item) => byId.get(item.documentId)).filter((document): document is KnowledgeDocument => !!document);
       if (semanticDocs.length) ranked = semanticDocs.map((document) => ({
@@ -1389,6 +1444,7 @@ async function buildKnowledgeContext(question: string): Promise<string> {
   }).join("\n\n---\n\n").slice(0, contextLimit);
 }
 async function submitChat(prompt: string): Promise<void> {
+  if (!__ASTRAL_HAS_LOCAL_AI__) { ollamaStatus = "Local AI is not included in this Astral edition."; render(); return; }
   const question = prompt.trim();
   if (!question || ollamaBusy) return;
   if (!selectedOllamaModel) { ollamaStatus = "Connect Ollama and select an installed model first."; render(); return; }
@@ -1423,6 +1479,7 @@ async function submitChat(prompt: string): Promise<void> {
       ...chatHistory.slice(0, -2).slice(-10).map((entry) => ({ role: entry.role, content: entry.content } as OllamaMessage)),
       { role: "user", content: question }
     ];
+    const { streamOllamaChat } = await import("./ollama-client");
     assistantText = await streamOllamaChat({
       baseUrl: ollamaBaseUrl, model: selectedOllamaModel, messages, signal: chatAbortController.signal, options: { temperature: localAISettings.temperature, num_predict: localAISettings.maxTokens },
       onToken: (token) => { body.textContent = assistantText + token; }
@@ -2713,7 +2770,7 @@ function render(): void {
     app!.querySelector<HTMLButtonElement>('[data-action="export-dependency-audit"]')?.addEventListener("click",()=>{if(!dependencyAudit)return;const blob=new Blob([dependencyAuditMarkdown(dependencyAudit)],{type:"text/markdown;charset=utf-8"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="astral-dependency-audit.md";link.click();URL.revokeObjectURL(url);});
   }
   if (activeSection === "assistant") bindAssistantEvents();
-  if (activeSection === "maps") { void initialiseMap(); bindMapEvents(); }
+  if (activeSection === "maps") { void (async () => { await loadOfflineMapApi(); await initialiseMap(); bindMapEvents(); })(); }
   if (readerDocument) app!.querySelector<HTMLElement>("[data-reader-panel]")?.addEventListener("click", (event) => event.stopPropagation());
 }
 function bindSearchResultClicks(): void {

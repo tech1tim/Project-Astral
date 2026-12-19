@@ -1,0 +1,44 @@
+name: Edition policy checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-lint:
+    name: Validate GitHub Actions workflow syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.0'
+          cache: false
+      - name: Run pinned actionlint release
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+
+  edition-policy:
+    name: Edition budgets and build-boundary tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.13.0
+      - name: Test edition manifest and module boundaries
+        run: node --test scripts/edition-build-metadata.test.mjs
+      - name: Test installed and installer size budget boundaries
+        run: node --test scripts/check-edition-size.test.mjs

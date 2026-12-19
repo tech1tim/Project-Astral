@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run tests",
     "preview": "vite preview",
     "tauri": "tauri",
     "icons": "tauri icon src-tauri/icons/icon.svg",
@@ -26,7 +26,10 @@
     "check:size:desktop:lite": "node scripts/check-edition-size.mjs --edition lite --path src-tauri/target/release/bundle",
     "check:size:desktop:standard": "node scripts/check-edition-size.mjs --edition standard --path src-tauri/target/release/bundle",
     "check:size:desktop:full": "node scripts/check-edition-size.mjs --edition full --path src-tauri/target/release/bundle",
-    "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs"
+    "test:edition-build": "node --test scripts/edition-build-metadata.test.mjs",
+    "test:lazy-loading": "node --test scripts/lazy-map-loading.test.mjs",
+    "test:lazy-ai-graph": "node --test scripts/lazy-ai-graph-loading.test.mjs",
+    "test:edition-boundaries": "node --test scripts/edition-build-metadata.test.mjs scripts/check-edition-size.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
