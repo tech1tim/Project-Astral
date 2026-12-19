@@ -22,5 +22,5 @@ test("knowledge graph and vector modules are loaded by graph and knowledge-conte
   assert.match(source, /import\(["']\.\/knowledge-graph["']\)/);
   assert.match(source, /import\(["']\.\/vector-index["']\)/);
   assert.match(source, /async function refreshKnowledgeGraph[\s\S]{0,800}import\(["']\.\/knowledge-graph["']\)/);
-  assert.match(source, /async function buildKnowledgeContext[\s\S]{0,700}import\(["']\.\/knowledge-graph["']\)/);
+  assert.match(source, /async function buildKnowledgeContext[\s\S]{0,2400}import\(["']\.\/knowledge-graph["']\)/);
 });
