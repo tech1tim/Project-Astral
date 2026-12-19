@@ -250,3 +250,8 @@ Workflow debug history is stored locally and is bounded to 50 runs and 256 KB. E
 ## Debugger UI (Stage 129)
 
 The debugger UI renders event payloads through HTML escaping and limits visible traces to the latest 500 events. History is locally stored with the existing 50-run / 256 KB cap. Exported logs may expose operational details; inspect them before sharing. Continue breakpoint resumes the local checkpoint and does not undo prior operations. Selecting prior events is inspection-only. Run comparisons display metadata and changed node identifiers, not arbitrary code. The workflow engine continues to execute only registered built-in operations.
+
+
+## DAG workflow templates (Stage 130)
+
+The template library stores only validated DAG metadata in local browser/webview storage, with a maximum of 50 user templates and a 512 KB serialized storage budget. JSON imports are capped at 64 KB and require the supported format/schema version; graphs are revalidated against the engine's built-in task and edge allowlists. Imported graph IDs are replaced with local IDs. Built-in templates are read-only. Template export may disclose workflow names and structure; review bundles before sharing. No arbitrary code, shell commands, executable callbacks, remote execution, or persistent OS scheduler is introduced. The existing diagnostics automation remains explicit, in-app, and user-dispatched.
