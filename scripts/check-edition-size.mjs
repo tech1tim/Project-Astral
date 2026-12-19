@@ -30,7 +30,7 @@ export async function measureDirectory(root) {
 }
 
 export function checkEditionBudget(edition, measuredBytes) {
-  if (!(edition in EDITION_LIMITS)) throw new Error(`Unknown edition: ${edition}`);
+  if (!Object.hasOwn(EDITION_LIMITS, edition)) throw new Error(`Unknown edition: ${edition}`);
   if (!Number.isSafeInteger(measuredBytes) || measuredBytes < 0) throw new Error("Measured size must be a non-negative safe integer.");
   const limitBytes = EDITION_LIMITS[edition];
   return { edition, measuredBytes, limitBytes, withinBudget: measuredBytes <= limitBytes, remainingBytes: Math.max(0, limitBytes - measuredBytes) };
