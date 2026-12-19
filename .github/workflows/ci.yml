@@ -300,8 +300,13 @@ jobs:
           data_root="$audit_root/user-data"
           mkdir -p "$app_root" "$data_root"
           while IFS= read -r installed_path; do
-            if [[ -f "$installed_path" ]]; then
-              install -D "$installed_path" "$app_root$installed_path"
+            [[ -n "$installed_path" ]] || continue
+            destination="$app_root$installed_path"
+            if [[ -L "$installed_path" ]]; then
+              mkdir -p "$(dirname "$destination")"
+              cp -a -- "$installed_path" "$destination"
+            elif [[ -f "$installed_path" ]]; then
+              install -D -- "$installed_path" "$destination"
             fi
           done < <(dpkg-query -L "$package_name")
           printf '{"ciProfile":true,"edition":"%s"}\n' "${{ matrix.edition }}" > "$data_root/profile.json"
