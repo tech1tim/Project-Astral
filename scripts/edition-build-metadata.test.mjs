@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules } from "./edition-build-metadata.mjs";
+import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules, assertEditionArtifactWithinCeiling } from "./edition-build-metadata.mjs";
 
 test("all edition profiles use the requested decimal storage ceilings", () => {
   assert.equal(EDITION_BUILD_PROFILES.lite.storageCeilingBytes, 5_000_000_000);
@@ -48,8 +48,9 @@ test("manifest rejects a Lite bundle that contains a forbidden engine", () => {
   }), /contains excluded feature modules/);
 });
 
-test("Full manifest rejects a web artifact above the 25 GB ceiling", () => {
-  assert.throws(() => createEditionBuildManifest("full", {
-    "oversized.js": { type: "chunk", fileName: "oversized.js", code: "x".repeat(1), imports: [], dynamicImports: [], modules: {} }
-  }), /Full web build exceeds/);
+test("Full artifact ceiling accepts 25 GB and rejects one byte above", () => {
+  assert.deepEqual(assertEditionArtifactWithinCeiling("full", 25_000_000_000), {
+    edition: "full", measuredBytes: 25_000_000_000, limitBytes: 25_000_000_000, withinBudget: true
+  });
+  assert.throws(() => assertEditionArtifactWithinCeiling("full", 25_000_000_001), /full build exceeds/);
 });
