@@ -1656,3 +1656,8 @@ System Monitor now includes a separate advanced DAG editor. It supports multiple
 ## Workflow debugger and execution history (Stage 128)
 
 The advanced DAG engine emits structured, timestamped node lifecycle events and can pause before configured breakpoint nodes. The debugger keeps a bounded local history (up to 50 runs / 256 KB, with at most 500 events per run), supports event-timeline inspection, run comparison helpers, and a Markdown execution-log export. Continuing past a breakpoint is explicit. Restart-from-node resets that node and its downstream descendants in the checkpoint; it does not rewind external side effects. Back/forward timeline navigation is inspection-only. Run history and checkpoints remain in browser/webview local storage and are not encrypted or synchronized. Only the registered built-in workflow operations remain executable.
+
+
+## Debugger UI integration (Stage 129)
+
+The System Monitor DAG editor now shows the recorded event timeline with previous/next selection, event input/output/error inspection, a searchable local run history, side-by-side run comparison summaries, Markdown log export, and an explicit Continue breakpoint control. Breakpoints pause before a node; continuing skips that one breakpoint check for that node and resumes the saved checkpoint. Starting a fresh full run creates a fresh checkpoint, while one-step and breakpoint continuation reuse the current checkpoint. History remains local and bounded. Timeline navigation is read-only and does not reverse side effects.

@@ -245,3 +245,8 @@ The advanced editor stores at most 64 KB of local graph metadata. Execution uses
 ## Workflow debugger and history
 
 Workflow debug history is stored locally and is bounded to 50 runs and 256 KB. Event outputs and errors may contain operational information; review exported logs before sharing them. Local browser/webview storage is not encrypted by this feature. Timeline navigation does not reverse actions. Restarting from a selected node can repeat that node and downstream operations; operators must assess possible side effects before doing so. Breakpoints pause before a node and require explicit continuation. The debugger does not enable arbitrary scripts, shell commands or remote execution.
+
+
+## Debugger UI (Stage 129)
+
+The debugger UI renders event payloads through HTML escaping and limits visible traces to the latest 500 events. History is locally stored with the existing 50-run / 256 KB cap. Exported logs may expose operational details; inspect them before sharing. Continue breakpoint resumes the local checkpoint and does not undo prior operations. Selecting prior events is inspection-only. Run comparisons display metadata and changed node identifiers, not arbitrary code. The workflow engine continues to execute only registered built-in operations.
