@@ -29,6 +29,7 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Validate lockfile format
         run: |
+          # shellcheck disable=SC2016
           node --input-type=module -e 'import fs from "node:fs"; const lock=JSON.parse(fs.readFileSync("package-lock.json","utf8")); if(lock.lockfileVersion !== 3) throw new Error("Expected npm lockfileVersion 3"); if(!lock.packages || !lock.packages[""]) throw new Error("Root package metadata missing"); console.log(`Validated npm lockfile v${lock.lockfileVersion} with ${Object.keys(lock.packages).length} package entries.`);'
       - name: Generate advisory report
         run: npm audit --json > npm-audit-bootstrap.json || true
