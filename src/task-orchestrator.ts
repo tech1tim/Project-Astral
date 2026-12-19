@@ -99,7 +99,6 @@ export class IntelligentTaskOrchestrator {
       else { task.status = "failed"; task.finishedAt = Date.now(); task.retryAt = null; }
     } finally { this.active--; this.changed(); this.pump(); }
   }
-  }
 }
 export function orchestrationMarkdown(snapshot: OrchestrationSnapshot): string {
   const rows = snapshot.tasks.map(task => "- [" + task.status.toUpperCase() + "] " + task.label + " — " + task.priority + " — attempts " + task.attempts + "/" + task.maxAttempts + (task.dependencies.length ? " — depends on " + task.dependencies.join(", ") : "") + (task.error ? " — " + task.error : ""));

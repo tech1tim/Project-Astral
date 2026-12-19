@@ -5,7 +5,7 @@ export interface AdvancedWorkflowNode { id: string; name: string; taskType: Adva
 export interface AdvancedWorkflowEdge { from: string; to: string; rule: WorkflowEdgeRule; }
 export interface AdvancedWorkflowGraph { version: 1; id: string; name: string; nodes: AdvancedWorkflowNode[]; edges: AdvancedWorkflowEdge[]; }
 export interface AdvancedWorkflowContext { variables: Record<string, unknown>; outputs: Record<string, unknown>; }
-export interface AdvancedWorkflowCheckpoint { version: 1; graphId: string; graphFingerprint: string; statuses: Record<string, WorkflowNodeStatus>; outputs: Record<string, unknown>; errors: Record<string, string>; completedOrder: string[]; }
+export interface AdvancedWorkflowCheckpoint { version: 1; graphId: string; graphFingerprint: string; variables: Record<string, unknown>; statuses: Record<string, WorkflowNodeStatus>; outputs: Record<string, unknown>; errors: Record<string, string>; completedOrder: string[]; }
 export interface AdvancedWorkflowSnapshot { status: "completed" | "failed" | "paused"; checkpoint: AdvancedWorkflowCheckpoint; executed: string[]; skipped: string[]; errors: Record<string, string>; }
 export interface AdvancedWorkflowStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; }
 export type AdvancedTaskHandler = (context: AdvancedWorkflowContext, node: AdvancedWorkflowNode) => Promise<unknown> | unknown;
@@ -15,7 +15,7 @@ const edgeRules: WorkflowEdgeRule[] = ["always", "on-success", "on-failure", "if
 const idPattern = /^[a-zA-Z0-9_-]{1,80}$/;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 function safeJson(value: unknown, limit = 16_000): unknown {
-  const encoded = JSON.stringify(value);
+  const encoded = JSON.stringify(value === undefined ? null : value);
   if (encoded === undefined || encoded.length > limit) throw new Error("Workflow data must be JSON-compatible and within the size limit.");
   return JSON.parse(encoded) as unknown;
 }
@@ -57,7 +57,7 @@ export function validateAdvancedWorkflow(value: unknown): { valid: boolean; erro
   return { valid: true, errors: [], layers };
 }
 function validCheckpoint(value: unknown, graph: AdvancedWorkflowGraph): value is AdvancedWorkflowCheckpoint {
-  if (!plain(value) || value.version !== 1 || value.graphId !== graph.id || value.graphFingerprint !== fingerprint(graph) || !plain(value.statuses) || !plain(value.outputs) || !plain(value.errors) || !Array.isArray(value.completedOrder)) return false;
+  if (!plain(value) || value.version !== 1 || value.graphId !== graph.id || value.graphFingerprint !== fingerprint(graph) || !plain(value.statuses) || !plain(value.variables) || !plain(value.outputs) || !plain(value.errors) || !Array.isArray(value.completedOrder)) return false;
   const ids = new Set(graph.nodes.map(n=>n.id));
   return Object.keys(value.statuses).every(id=>ids.has(id) && ["pending","completed","failed","skipped"].includes(String(value.statuses[id]))) &&
     Object.keys(value.outputs).every(id=>ids.has(id)) && Object.keys(value.errors).every(id=>ids.has(id) && typeof value.errors[id]==="string") &&
@@ -65,18 +65,20 @@ function validCheckpoint(value: unknown, graph: AdvancedWorkflowGraph): value is
 }
 export class AdvancedWorkflowEngine {
   constructor(private readonly handlers: Record<AdvancedTaskType, AdvancedTaskHandler>, private readonly storage: AdvancedWorkflowStorage | null = null) {}
-  createCheckpoint(graph: AdvancedWorkflowGraph): AdvancedWorkflowCheckpoint {
+  createCheckpoint(graph: AdvancedWorkflowGraph, variables: Record<string, unknown> = {}): AdvancedWorkflowCheckpoint {
     const validation = validateAdvancedWorkflow(graph); if (!validation.valid) throw new Error(validation.errors.join(" "));
-    return { version: 1, graphId: graph.id, graphFingerprint: fingerprint(graph), statuses: Object.fromEntries(graph.nodes.map(n=>[n.id,"pending"])), outputs: {}, errors: {}, completedOrder: [] };
+    return { version: 1, graphId: graph.id, graphFingerprint: fingerprint(graph), variables: safeJson(variables,16_000) as Record<string,unknown>, statuses: Object.fromEntries(graph.nodes.map(n=>[n.id,"pending"])), outputs: {}, errors: {}, completedOrder: [] };
   }
   readCheckpoint(graph: AdvancedWorkflowGraph): AdvancedWorkflowCheckpoint | null {
     try { const raw=this.storage?.getItem(ADVANCED_WORKFLOW_CHECKPOINT_KEY); if (!raw || raw.length>64_000) return null; const parsed: unknown=JSON.parse(raw); return validCheckpoint(parsed,graph) ? parsed : null; } catch { return null; }
   }
   async run(graph: AdvancedWorkflowGraph, options: { checkpoint?: AdvancedWorkflowCheckpoint; maxNodes?: number; variables?: Record<string, unknown> } = {}): Promise<AdvancedWorkflowSnapshot> {
     const validation=validateAdvancedWorkflow(graph); if (!validation.valid) throw new Error(validation.errors.join(" "));
-    const checkpoint=options.checkpoint ? safeJson(options.checkpoint,64_000) as AdvancedWorkflowCheckpoint : this.readCheckpoint(graph) ?? this.createCheckpoint(graph);
+    const initialVariables=safeJson(options.variables ?? {},16_000) as Record<string,unknown>;
+    const checkpoint=options.checkpoint ? safeJson(options.checkpoint,64_000) as AdvancedWorkflowCheckpoint : this.readCheckpoint(graph) ?? this.createCheckpoint(graph,initialVariables);
     if (!validCheckpoint(checkpoint,graph)) throw new Error("Checkpoint does not match this workflow.");
-    const variables=safeJson(options.variables ?? {},16_000) as Record<string,unknown>;
+    if (options.variables) checkpoint.variables=initialVariables;
+    const variables=checkpoint.variables;
     const executed: string[]=[]; const skipped: string[]=[]; let remainingBudget=options.maxNodes ?? Number.POSITIVE_INFINITY;
     if (!(remainingBudget===Number.POSITIVE_INFINITY || Number.isInteger(remainingBudget)&&remainingBudget>=1&&remainingBudget<=30)) throw new Error("maxNodes must be between 1 and 30.");
     const byId=new Map(graph.nodes.map(n=>[n.id,n]));
@@ -87,7 +89,7 @@ export class AdvancedWorkflowEngine {
         const edges=graph.edges.filter(e=>e.to===id);
         if (!edges.length) return true;
         return edges.some(edge=>{
-          const source=byId.get(edge.from)!; const status=checkpoint.statuses[edge.from]; const output=checkpoint.outputs[edge.from];
+          const status=checkpoint.statuses[edge.from]; const output=checkpoint.outputs[edge.from];
           if (edge.rule==="always") return status==="completed"||status==="failed";
           if (edge.rule==="on-success") return status==="completed";
           if (edge.rule==="on-failure") return status==="failed";
@@ -96,24 +98,25 @@ export class AdvancedWorkflowEngine {
         });
       });
       for (const id of ready.filter(id=>!active.includes(id))) { checkpoint.statuses[id]="skipped"; skipped.push(id); }
-      const batch=active.slice(0,remainingBudget);
-      for (const id of active.slice(batch.length)) break;
-      if (!batch.length && active.length) { this.persist(checkpoint); return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}}; }
-      const results=await Promise.all(batch.map(async id=>{
-        const node=byId.get(id)!; const repeat=node.repeat??1;
-        try {
-          let result: unknown;
-          for (let iteration=0;iteration<repeat;iteration++) result=await this.handlers[node.taskType]({variables,outputs:{...checkpoint.outputs}},node);
-          return {id,status:"completed" as const,output:safeJson(result)};
-        } catch(error) { return {id,status:"failed" as const,error:(error instanceof Error?error.message:"Workflow task failed.").slice(0,240)}; }
-      }));
-      for (const result of results) {
-        checkpoint.statuses[result.id]=result.status; checkpoint.completedOrder.push(result.id);
-        if (result.status==="completed") { checkpoint.outputs[result.id]=result.output; executed.push(result.id); }
-        else { checkpoint.errors[result.id]=result.error; }
+      let cursor=0;
+      while(cursor<active.length && remainingBudget>0) {
+        const batch=active.slice(cursor,cursor+Math.min(3,remainingBudget));
+        const results=await Promise.all(batch.map(async id=>{
+          const node=byId.get(id)!; const repeat=node.repeat??1;
+          try {
+            let result: unknown;
+            for (let iteration=0;iteration<repeat;iteration++) result=await this.handlers[node.taskType]({variables,outputs:{...checkpoint.outputs}},node);
+            return {id,status:"completed" as const,output:safeJson(result)};
+          } catch(error) { return {id,status:"failed" as const,error:(error instanceof Error?error.message:"Workflow task failed.").slice(0,240)}; }
+        }));
+        for (const result of results) {
+          checkpoint.statuses[result.id]=result.status; checkpoint.completedOrder.push(result.id);
+          if (result.status==="completed") { checkpoint.outputs[result.id]=result.output; executed.push(result.id); }
+          else { checkpoint.errors[result.id]=result.error; }
+        }
+        cursor+=batch.length; remainingBudget-=batch.length; this.persist(checkpoint);
+        if (remainingBudget===0 && cursor<active.length) return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};
       }
-      remainingBudget-=batch.length; this.persist(checkpoint);
-      if (batch.length<active.length || remainingBudget===0) return {status:"paused",checkpoint,executed,skipped,errors:{...checkpoint.errors}};
     }
     const failed=Object.values(checkpoint.statuses).some(s=>s==="failed");
     const unresolved=Object.values(checkpoint.statuses).some(s=>s==="pending");
