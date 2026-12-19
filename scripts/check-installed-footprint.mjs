@@ -62,7 +62,7 @@ export function parseFootprintArgs(args) {
 export async function runInstalledFootprintAudit(args = process.argv.slice(2)) {
   const o = parseFootprintArgs(args), r = await auditInstalledFootprint(o.edition, o.appPath, o.dataPath);
   const gb = n => (n / 1_000_000_000).toFixed(3) + " GB";
-  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Edition limit: ${gb(r.limitBytes)}`, `Remaining: ${gb(r.remainingBytes)}`].join("\\n"));
+  console.log([`Edition: ${r.edition}`, `Application: ${gb(r.application.bytes)} (${r.application.fileCount} files)`, `User data: ${gb(r.userData.bytes)} (${r.userData.fileCount} files)`, `Combined installed footprint: ${gb(r.totalBytes)}`, `Edition limit: ${gb(r.limitBytes)}`, `Remaining: ${gb(r.remainingBytes)}`].join("\n"));
   if (!r.withinBudget) throw new Error(`${r.edition} installed application and user data exceed the ${gb(r.limitBytes)} edition limit.`);
   return r;
 }
