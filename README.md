@@ -1676,13 +1676,13 @@ This stage does not add a persistent OS-level scheduler for DAG templates. Exist
 
 The Advanced Visual DAG Editor can schedule saved workflow templates hourly, daily or weekly. Schedules can be paused, resumed, deleted and manually dispatched when due. Each dispatch processes at most three due workflows; each workflow can retry up to three times. The local run journal retains at most 100 records. Schedules are evaluated only while Astral is open and the user opens the scheduler or selects **Run due now**; there is no always-on background daemon, OS wake timer or execution after app exit. Missed intervals are coalesced rather than replayed as a burst. Only the validated built-in DAG task handlers are available.
 
-Project Astral now has exactly three product editions, replacing the earlier single 25 GiB target:
+Project Astral now has exactly three product editions, replacing the earlier single 25 GB target:
 
 | Edition | Maximum target footprint | Reserved headroom | Managed-data allowance |
 | --- | ---: | ---: | ---: |
-| **Astral Lite** | 5 GiB | 0.5 GiB | 4.5 GiB |
-| **Astral Standard** | 15 GiB | 1 GiB | 14 GiB |
-| **Astral Full** | 30 GiB | 2 GiB | 28 GiB |
+| **Astral Lite** | 5 GB | 0.5 GB | 4.5 GB |
+| **Astral Standard** | 15 GB | 1 GB | 14 GB |
+| **Astral Full** | 30 GB | 2 GB | 28 GB |
 
 `src/product-editions.ts` is the source of truth for edition metadata. The default development/production build is Standard. Build the web frontend with `npm run build:lite`, `npm run build:standard` or `npm run build:full`. Build desktop installers with `npm run tauri:build:lite`, `npm run tauri:build:standard` or `npm run tauri:build:full`; each uses a distinct Tauri product name and application identifier. The edition budget helper applies the selected profile when callers request storage allocations.
 

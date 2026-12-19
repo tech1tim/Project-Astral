@@ -4,9 +4,9 @@ import { ACTIVE_ASTRAL_EDITION, ASTRAL_EDITIONS, getAstralEdition } from "../src
 describe("Project Astral product editions", () => {
   it("exposes exactly Lite, Standard and Full with their requested ceilings", () => {
     expect(Object.keys(ASTRAL_EDITIONS)).toEqual(["lite", "standard", "full"]);
-    expect(ASTRAL_EDITIONS.lite.maxDiskGiB).toBe(5);
-    expect(ASTRAL_EDITIONS.standard.maxDiskGiB).toBe(15);
-    expect(ASTRAL_EDITIONS.full.maxDiskGiB).toBe(30);
+    expect(ASTRAL_EDITIONS.lite.maxDiskGB).toBe(5);
+    expect(ASTRAL_EDITIONS.standard.maxDiskGB).toBe(15);
+    expect(ASTRAL_EDITIONS.full.maxDiskGB).toBe(30);
   });
 
   it("keeps headroom inside each edition ceiling", () => {
