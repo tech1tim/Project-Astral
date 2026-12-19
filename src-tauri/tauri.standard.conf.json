@@ -1,0 +1,7 @@
+{
+  "productName": "Project Astral Standard",
+  "identifier": "com.projectastral.app.standard",
+  "build": {
+    "beforeBuildCommand": "npm run build:standard"
+  }
+}
