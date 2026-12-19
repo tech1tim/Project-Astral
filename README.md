@@ -1721,3 +1721,9 @@ The app entry point now keeps the Ollama client, knowledge-graph engine, and vec
 The model-size label formatter remains a small local helper so the assistant page can render without loading the Ollama networking client. Regression tests check that these optional engines are not reintroduced as static runtime imports and that dynamic-loading paths remain present.
 
 This stage defers optional modules from the initial JavaScript dependency graph; it does not yet remove their source or package dependencies from Lite, and no installer-size or startup-time reduction is claimed until successful builds and measurements are available.
+
+## Stage 137 — edition-specific optional engine boundaries
+
+The Vite build now defines explicit compile-time feature flags for Maps, Local AI and Knowledge Graph. Lite builds guard the map engine, Ollama client and graph/vector engines behind disabled flags; Standard retains Maps and Local AI but excludes Knowledge Graph and vector indexing; Full retains all three feature groups. Standard AI context retrieval uses a lightweight local document-term fallback rather than importing the Full-only graph/vector engines.
+
+The build manifest records Rollup module IDs for each emitted JavaScript chunk and fails the build if a forbidden engine appears in Lite or if graph/vector engines appear in Standard. This is a build-time module-graph assertion, not a claim that all map-related helper modules or all advanced workflow code have been removed from Lite. Installer sizes and the overall 25 GB project target still require measured artifacts and an agreed edition policy.
