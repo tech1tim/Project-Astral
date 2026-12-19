@@ -217,6 +217,7 @@ jobs:
       - name: TypeScript type-check
         run: npm run typecheck
       - name: Prepare test report directory
+        run: node -e 'require("node:fs").mkdirSync("reports", { recursive: true })'
         run: |
           node -e 'require("node:fs").mkdirSync("reports", { recursive: true })'
       - name: Unit tests
