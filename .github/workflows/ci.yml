@@ -59,8 +59,12 @@ jobs:
           path: reports/junit.xml
           if-no-files-found: warn
           retention-days: 14
-      - name: Production build
-        run: npm run build
+      - name: Production build (Standard)
+        run: npm run build:standard
+      - name: Build Lite edition
+        run: npm run build:lite
+      - name: Build Full edition
+        run: npm run build:full
       - name: Job summary
         if: always()
         run: |
