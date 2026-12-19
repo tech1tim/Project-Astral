@@ -40,7 +40,7 @@ jobs:
           fi
       - name: Install locked dependencies
         if: steps.lockfile.outputs.available == 'true'
-        run: npm ci --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Bootstrap install until lockfile is merged
         if: steps.lockfile.outputs.available != 'true'
         run: npm install --legacy-peer-deps --no-audit --no-fund
@@ -105,7 +105,7 @@ jobs:
             echo "generated=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Install exact resolved dependency tree
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Generate dependency audit report
         run: npm audit --json > npm-audit.json || true
       - name: Upload dependency audit report
@@ -184,7 +184,7 @@ jobs:
           fi
       - name: Install locked frontend dependencies
         if: steps.lockfile.outputs.available == 'true'
-        run: npm ci --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Bootstrap frontend install until lockfile is merged
         if: steps.lockfile.outputs.available != 'true'
         run: npm install --legacy-peer-deps --no-audit --no-fund
