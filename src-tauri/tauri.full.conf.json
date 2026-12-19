@@ -1,0 +1,7 @@
+{
+  "productName": "Project Astral Full",
+  "identifier": "com.projectastral.app.full",
+  "build": {
+    "beforeBuildCommand": "npm run build:full"
+  }
+}
