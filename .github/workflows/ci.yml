@@ -77,6 +77,8 @@ jobs:
         run: npm run test:edition-build
       - name: Run lazy-loading boundary tests
         run: npm run test:lazy-loading
+      - name: Run lazy AI and graph boundary tests
+        run: npm run test:lazy-ai-graph
       - name: Job summary
         if: always()
         run: |

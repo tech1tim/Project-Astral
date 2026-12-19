@@ -55,16 +55,16 @@ import { findNearbyPlaces } from "./poi-proximity";
 import { parseRouteWaypoints } from "./route-waypoints";
 import { createMapSettingsBackup, parseMapSettingsBackup, MAP_SETTINGS_KEYS } from "./map-settings";
 import { evaluateGeofence, classifyGpsAccuracy, detectGpsJump, validateGeofence, type GeoFix } from "./geofencing";
-import { formatModelSize, listOllamaModels, streamOllamaChat, type OllamaMessage, type OllamaModel } from "./ollama-client";
+import type { OllamaMessage, OllamaModel } from "./ollama-client";
 import { LOCAL_AI_PRESETS, readLocalAISettings, normalizeLocalAISettings, type LocalAISettings } from "./ai-settings";
-import { buildKnowledgeGraph, searchKnowledgeGraph, type KnowledgeGraph, type KnowledgeSearchResult } from "./knowledge-graph";
+import type { KnowledgeGraph, KnowledgeSearchResult } from "./knowledge-graph";
 import { formatStorageBytes, readStorageHealth, requestPersistentStorage, storageUsagePercent } from "./storage-health";
 import { analyseDependencyFiles, dependencyAuditMarkdown, type DependencyAudit } from "./dependency-audit";
 import { analyzeQualityFiles, qualityReportMarkdown, type QualityReport } from "./quality-audit";
 import { analyzeTestReports, testAnalysisMarkdown, type TestAnalysis } from "./test-analysis";
 import { analyzeSourceGraph, findImpactedFiles, compareSourceSnapshots, rankRegressionCandidates, codeIntelligenceMarkdown, type SourceGraph, type SourceFileInput, type SnapshotChange, type RegressionCandidate } from "./code-intelligence";
 import { analyzeRegression, regressionReportMarkdown, type RegressionReport } from "./regression-testing";
-import { buildLocalVectorIndex, getLocalVectorCount, searchLocalVectors } from "./vector-index";
+
 import {
   deleteKnowledgeDocument,
   getKnowledgeDocument,
@@ -598,8 +598,12 @@ function renderKnowledgeGraphPage(): string {
 async function refreshKnowledgeGraph(): Promise<void> {
   try {
     graphDocuments = await listKnowledgeDocuments();
+    const [{ buildKnowledgeGraph, searchKnowledgeGraph }, vectorIndex] = await Promise.all([
+      import("./knowledge-graph"),
+      import("./vector-index")
+    ]);
     graphData = buildKnowledgeGraph(graphDocuments);
-    vectorCount = await getLocalVectorCount(embeddingModel).catch(() => 0);
+    vectorCount = await vectorIndex.getLocalVectorCount(embeddingModel).catch(() => 0);
     graphResults = graphQuery.trim() ? searchKnowledgeGraph(graphDocuments, graphQuery) : [];
   } catch (error) {
     graphDocuments = [];
@@ -614,9 +618,13 @@ async function runGraphSearch(): Promise<void> {
   const semantic = app!.querySelector<HTMLInputElement>("#semantic-search")?.checked ?? false;
   const status = app!.querySelector<HTMLDivElement>("#graph-search-status");
   try {
+    const [{ searchKnowledgeGraph }, vectorIndex] = await Promise.all([
+      import("./knowledge-graph"),
+      import("./vector-index")
+    ]);
     if (semantic && vectorCount) {
       if (status) status.textContent = "Searching local semantic vectors…";
-      const vectorResults = await searchLocalVectors(graphQuery, ollamaBaseUrl, embeddingModel, 20);
+      const vectorResults = await vectorIndex.searchLocalVectors(graphQuery, ollamaBaseUrl, embeddingModel, 20);
       const lexical = new Map(searchKnowledgeGraph(graphDocuments, graphQuery, 50).map((item) => [item.document.id, item]));
       graphResults = vectorResults.map((item) => {
         const existing = lexical.get(item.documentId);
@@ -630,6 +638,7 @@ async function runGraphSearch(): Promise<void> {
       if (status) status.textContent = vectorCount ? "Using local TF-IDF ranking. Enable semantic search to use embeddings." : vectorStatus;
     }
   } catch (error) {
+    const { searchKnowledgeGraph } = await import("./knowledge-graph");
     graphResults = searchKnowledgeGraph(graphDocuments, graphQuery);
     if (status) status.textContent = `${error instanceof Error ? error.message : "Semantic search failed."} Falling back to local text ranking.`;
   }
@@ -645,12 +654,13 @@ async function buildSemanticIndex(): Promise<void> {
   vectorStatus = "Preparing local vector index…";
   render();
   try {
-    const count = await buildLocalVectorIndex(graphDocuments, ollamaBaseUrl, embeddingModel, (completed, total) => {
+    const vectorIndex = await import("./vector-index");
+    const count = await vectorIndex.buildLocalVectorIndex(graphDocuments, ollamaBaseUrl, embeddingModel, (completed, total) => {
       vectorStatus = `Embedded ${completed} of ${total} documents…`;
       const line = app!.querySelector<HTMLElement>(".vector-progress span");
       if (line) line.textContent = vectorStatus;
     });
-    vectorCount = await getLocalVectorCount(embeddingModel);
+    vectorCount = await (await import("./vector-index")).getLocalVectorCount(embeddingModel);
     vectorStatus = `Successfully indexed ${count} documents with ${embeddingModel}.`;
   } catch (error) {
     vectorStatus = error instanceof Error ? error.message : "Could not build semantic index.";
@@ -1347,8 +1357,15 @@ function renderChatHistory(): string {
   if (!chatHistory.length) return '<div class="chat-empty"><span class="chat-empty-icon">✳</span><strong>Your private AI workspace</strong><p>Connect Ollama, select a model and ask a question. Enable Knowledge context to let the model use your imported documents.</p></div>';
   return chatHistory.map((message, index) => `<article class="chat-message ${message.role}" data-chat-index="${index}"><div class="chat-role">${message.role === "user" ? "YOU" : "ASTRAL · LOCAL MODEL"}</div><div class="chat-message-content">${escapeHtml(message.content)}</div></article>`).join("");
 }
+function formatOllamaModelSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes)) return "Size unavailable";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes, index = 0;
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index += 1; }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[index]}`;
+}
 function renderAssistantPage(): string {
-  const modelOptions = ollamaModels.map((model) => `<option value="${escapeHtml(model.name)}" ${model.name === selectedOllamaModel ? "selected" : ""}>${escapeHtml(model.name)} · ${formatModelSize(model.size)}</option>`).join("");
+  const modelOptions = ollamaModels.map((model) => `<option value="${escapeHtml(model.name)}" ${model.name === selectedOllamaModel ? "selected" : ""}>${escapeHtml(model.name)} · ${formatOllamaModelSize(model.size)}</option>`).join("");
   return `<div class="page-heading"><div><p class="eyebrow">ASTRAL MODULE / LOCAL INFERENCE</p><h1>Local AI Engine</h1><p class="lead">Run conversations and ask questions about your private knowledge library using an Ollama model on this device. Prompts and documents are sent only to the Ollama endpoint you configure.</p></div><span class="module-icon large-icon">✳</span></div>
     <section class="panel ollama-connection"><div class="panel-heading"><div><h3>Ollama connection</h3><p>Ollama must be installed and running locally. Astral does not download models automatically.</p></div><span class="ollama-status"><i class="status-dot ${ollamaModels.length ? "" : "muted-dot"}"></i>${escapeHtml(ollamaStatus)}</span></div>
       <label class="field-label" for="ollama-url">Local Ollama address</label><div class="ollama-connect-row"><input id="ollama-url" type="url" value="${escapeHtml(ollamaBaseUrl)}" placeholder="http://127.0.0.1:11434" /><button class="primary-button" data-action="connect-ollama" ${ollamaBusy ? "disabled" : ""}>${ollamaBusy ? "Connecting…" : "Connect & load models"}</button></div>
@@ -1368,7 +1385,7 @@ async function connectOllama(): Promise<void> {
   try { localStorage.setItem("astral-ollama-url", ollamaBaseUrl); } catch { /* Optional setting. */ }
   ollamaBusy = true; ollamaStatus = "Connecting to local Ollama…"; render();
   try {
-    ollamaModels = await listOllamaModels(ollamaBaseUrl);
+    ollamaModels = await (await import("./ollama-client")).listOllamaModels(ollamaBaseUrl);
     if (!ollamaModels.length) { ollamaStatus = "Connected, but no models are installed"; selectedOllamaModel = ""; }
     else {
       if (!ollamaModels.some((model) => model.name === selectedOllamaModel)) selectedOllamaModel = ollamaModels[0].name;
@@ -1386,11 +1403,13 @@ async function buildKnowledgeContext(question: string): Promise<string> {
   const documentLimit = performanceProfile === "low-resource" ? 1 : performanceProfile === "power-saver" ? 2 : 4;
   const excerptLimit = performanceProfile === "low-resource" ? 1800 : performanceProfile === "power-saver" ? 3200 : 5500;
   const contextLimit = performanceProfile === "low-resource" ? 2600 : performanceProfile === "power-saver" ? 7000 : 18000;
+  const { searchKnowledgeGraph } = await import("./knowledge-graph");
+  const vectorIndex = await import("./vector-index");
   let ranked = searchKnowledgeGraph(documents, question, documentLimit);
-  vectorCount = await getLocalVectorCount(embeddingModel).catch(() => vectorCount);
+  vectorCount = await vectorIndex.getLocalVectorCount(embeddingModel).catch(() => vectorCount);
   if (vectorCount) {
     try {
-      const semantic = await searchLocalVectors(question, ollamaBaseUrl, embeddingModel, documentLimit);
+      const semantic = await vectorIndex.searchLocalVectors(question, ollamaBaseUrl, embeddingModel, documentLimit);
       const byId = new Map(documents.map((document) => [document.id, document]));
       const semanticDocs = semantic.map((item) => byId.get(item.documentId)).filter((document): document is KnowledgeDocument => !!document);
       if (semanticDocs.length) ranked = semanticDocs.map((document) => ({
@@ -1444,6 +1463,7 @@ async function submitChat(prompt: string): Promise<void> {
       ...chatHistory.slice(0, -2).slice(-10).map((entry) => ({ role: entry.role, content: entry.content } as OllamaMessage)),
       { role: "user", content: question }
     ];
+    const { streamOllamaChat } = await import("./ollama-client");
     assistantText = await streamOllamaChat({
       baseUrl: ollamaBaseUrl, model: selectedOllamaModel, messages, signal: chatAbortController.signal, options: { temperature: localAISettings.temperature, num_predict: localAISettings.maxTokens },
       onToken: (token) => { body.textContent = assistantText + token; }

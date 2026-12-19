@@ -1713,3 +1713,11 @@ Desktop CI now builds all three editions on Linux, Windows and macOS (nine editi
 The application entry point no longer statically imports Leaflet or the offline map engine. Both are loaded through a cached dynamic-import boundary only when the Maps section is entered. The map engine continues to load its Leaflet CSS and SQL/WASM dependencies as part of that on-demand feature chunk. This removes those dependencies from the initial startup path; it does not remove map-related source modules from the Full/Standard/Lite desktop source tree, and the Maps feature remains enabled only in editions whose capability matrix includes it.
 
 A source-level regression test checks that the application entry point does not reintroduce static Leaflet/offline-map imports and that the map-section path uses the lazy loader. Bundle-size and startup-time improvements still require successful CI builds and measurement on target systems.
+
+## Stage 136 — lazy AI and knowledge graph modules
+
+The app entry point now keeps the Ollama client, knowledge-graph engine, and vector-index engine out of its static runtime import graph. The Ollama client is dynamically loaded when the user connects to a local model or submits a chat request. Knowledge graph and vector modules are dynamically loaded when the graph workspace is refreshed/searched, or when the assistant explicitly builds document context. Type-only interfaces remain available to TypeScript and are erased from runtime output.
+
+The model-size label formatter remains a small local helper so the assistant page can render without loading the Ollama networking client. Regression tests check that these optional engines are not reintroduced as static runtime imports and that dynamic-loading paths remain present.
+
+This stage defers optional modules from the initial JavaScript dependency graph; it does not yet remove their source or package dependencies from Lite, and no installer-size or startup-time reduction is claimed until successful builds and measurements are available.
