@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import ts from "typescript";
 import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules, assertEditionArtifactWithinCeiling } from "./edition-build-metadata.mjs";
 
 test("all edition profiles use the requested decimal storage ceilings", () => {
