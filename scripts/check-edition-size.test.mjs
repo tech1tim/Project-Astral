@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { checkEditionBudget, measureDirectory, EDITION_LIMITS, parseArgs } from "./check-edition-size.mjs";
+import { checkEditionBudget, measureDirectory, EDITION_LIMITS, EDITION_STORAGE_CEILINGS, EDITION_RESERVED_BYTES, parseArgs } from "./check-edition-size.mjs";
 
 
 test("size audit CLI accepts both separated and equals-form options", () => {
@@ -20,10 +20,10 @@ test("size audit CLI accepts both separated and equals-form options", () => {
   });
 });
 
-test("edition budgets use exact decimal GB limits", () => {
-  assert.equal(EDITION_LIMITS.lite, 5_000_000_000);
-  assert.equal(EDITION_LIMITS.standard, 15_000_000_000);
-  assert.equal(EDITION_LIMITS.full, 30_000_000_000);
+test("edition budgets preserve reserved capacity", () => {
+  assert.deepEqual(EDITION_STORAGE_CEILINGS, { lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+  assert.deepEqual(EDITION_RESERVED_BYTES, { lite: 500_000_000, standard: 1_000_000_000, full: 2_000_000_000 });
+  assert.deepEqual(EDITION_LIMITS, { lite: 4_500_000_000, standard: 14_000_000_000, full: 28_000_000_000 });
 });
 
 test("size audit measures nested regular files", async () => {
@@ -63,10 +63,13 @@ test("desktop size audit rejects an empty installer selection", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("edition audit rejects overflow and unknown editions", () => {
-  assert.equal(checkEditionBudget("lite", 5_000_000_000).withinBudget, true);
-  assert.equal(checkEditionBudget("lite", 5_000_000_001).withinBudget, false);
-  assert.equal(checkEditionBudget("full", 30_000_000_000).withinBudget, true);
-  assert.equal(checkEditionBudget("full", 30_000_000_001).withinBudget, false);
+test("edition audit enforces managed budgets below the storage ceilings", () => {
+  assert.equal(checkEditionBudget("lite", 4_500_000_000).withinBudget, true);
+  assert.equal(checkEditionBudget("lite", 4_500_000_001).withinBudget, false);
+  assert.equal(checkEditionBudget("full", 28_000_000_000).withinBudget, true);
+  assert.equal(checkEditionBudget("full", 28_000_000_001).withinBudget, false);
+  const standard = checkEditionBudget("standard", 14_000_000_000);
+  assert.equal(standard.storageCeilingBytes, 15_000_000_000);
+  assert.equal(standard.reservedBytes, 1_000_000_000);
   assert.throws(() => checkEditionBudget("unknown", 1), /Unknown edition/);
 });

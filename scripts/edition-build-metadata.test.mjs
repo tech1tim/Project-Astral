@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import ts from "typescript";
 import { createEditionBuildManifest, EDITION_BUILD_PROFILES, forbiddenEditionModules, assertEditionArtifactWithinCeiling } from "./edition-build-metadata.mjs";
 
-test("all edition profiles use the requested decimal storage ceilings", () => {
-  assert.equal(EDITION_BUILD_PROFILES.lite.storageCeilingBytes, 5_000_000_000);
-  assert.equal(EDITION_BUILD_PROFILES.standard.storageCeilingBytes, 15_000_000_000);
-  assert.equal(EDITION_BUILD_PROFILES.full.storageCeilingBytes, 30_000_000_000);
+test("edition profiles define storage ceilings, reserves and managed budgets", () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(EDITION_BUILD_PROFILES).map(([id, p]) => [id, p.storageCeilingBytes])), { lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+  assert.deepEqual(Object.fromEntries(Object.entries(EDITION_BUILD_PROFILES).map(([id, p]) => [id, p.reservedBytes])), { lite: 500_000_000, standard: 1_000_000_000, full: 2_000_000_000 });
+  assert.deepEqual(Object.fromEntries(Object.entries(EDITION_BUILD_PROFILES).map(([id, p]) => [id, p.managedDataBudgetBytes])), { lite: 4_500_000_000, standard: 14_000_000_000, full: 28_000_000_000 });
 });
 
 test("manifest records emitted assets, sizes and dynamic imports", () => {
@@ -49,11 +49,12 @@ test("manifest rejects a Lite bundle that contains a forbidden engine", () => {
   }), /contains excluded feature modules/);
 });
 
-test("Full artifact ceiling accepts 30 GB and rejects one byte above", () => {
-  assert.deepEqual(assertEditionArtifactWithinCeiling("full", 30_000_000_000), {
-    edition: "full", measuredBytes: 30_000_000_000, limitBytes: 30_000_000_000, withinBudget: true
+test("Full artifact budget preserves its 2 GB reserve", () => {
+  assert.deepEqual(assertEditionArtifactWithinCeiling("full", 28_000_000_000), {
+    edition: "full", measuredBytes: 28_000_000_000, limitBytes: 28_000_000_000,
+    storageCeilingBytes: 30_000_000_000, reservedBytes: 2_000_000_000, withinBudget: true
   });
-  assert.throws(() => assertEditionArtifactWithinCeiling("full", 30_000_000_001), /full build exceeds/);
+  assert.throws(() => assertEditionArtifactWithinCeiling("full", 28_000_000_001), /full build exceeds/);
 });
 
 test("optional edition engines stay dynamically imported from the application entry point", async () => {

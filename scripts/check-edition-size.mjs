@@ -2,7 +2,9 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const EDITION_LIMITS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+export const EDITION_STORAGE_CEILINGS = Object.freeze({ lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 });
+export const EDITION_RESERVED_BYTES = Object.freeze({ lite: 500_000_000, standard: 1_000_000_000, full: 2_000_000_000 });
+export const EDITION_LIMITS = Object.freeze({ lite: 4_500_000_000, standard: 14_000_000_000, full: 28_000_000_000 });
 
 export async function measureDirectory(root, { extensions = null, excludeDirectories = [] } = {}) {
   const absoluteRoot = path.resolve(root);
@@ -43,7 +45,7 @@ export function checkEditionBudget(edition, measuredBytes) {
   if (!Object.hasOwn(EDITION_LIMITS, edition)) throw new Error(`Unknown edition: ${edition}`);
   if (!Number.isSafeInteger(measuredBytes) || measuredBytes < 0) throw new Error("Measured size must be a non-negative safe integer.");
   const limitBytes = EDITION_LIMITS[edition];
-  return { edition, measuredBytes, limitBytes, withinBudget: measuredBytes <= limitBytes, remainingBytes: Math.max(0, limitBytes - measuredBytes) };
+  return { edition, measuredBytes, limitBytes, storageCeilingBytes: EDITION_STORAGE_CEILINGS[edition], reservedBytes: EDITION_RESERVED_BYTES[edition], withinBudget: measuredBytes <= limitBytes, remainingBytes: Math.max(0, limitBytes - measuredBytes) };
 }
 
 export function parseArgs(args) {
