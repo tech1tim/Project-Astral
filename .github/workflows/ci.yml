@@ -304,6 +304,45 @@ jobs:
           done < <(dpkg-query -L "$package_name")
           printf '{"ciProfile":true,"edition":"%s"}\n' "${{ matrix.edition }}" > "$data_root/profile.json"
           node scripts/check-installed-footprint.mjs --edition "${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
+      - name: Install MSI and audit installed payload
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Get-ChildItem 'src-tauri/target/release/bundle/msi' -Filter '*.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'Built MSI package was not found.' }
+          $auditRoot = Join-Path $env:RUNNER_TEMP 'astral-installed-audit'
+          $appRoot = Join-Path $auditRoot 'application'
+          $dataRoot = Join-Path $auditRoot 'user-data'
+          New-Item -ItemType Directory -Force -Path $appRoot, $dataRoot | Out-Null
+          $installRoot = Join-Path $auditRoot 'installed-app'
+          $arguments = @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart', ('INSTALLDIR="' + $installRoot + '"'))
+          $process = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) { throw "MSI installation failed with exit code $($process.ExitCode)." }
+          if (-not (Test-Path $installRoot)) { throw "Expected installation directory was not created: $installRoot" }
+          Copy-Item -Path (Join-Path $installRoot '*') -Destination $appRoot -Recurse -Force
+          Set-Content -Path (Join-Path $dataRoot 'profile.json') -Value '{"ciProfile":true,"edition":"\${{ matrix.edition }}"}' -Encoding utf8
+          node scripts/check-installed-footprint.mjs --edition "\${{ matrix.edition }}" --app-path "$appRoot" --data-path "$dataRoot"
+      - name: Mount DMG and audit installed payload
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg_file="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          test -n "$dmg_file"
+          audit_root="$RUNNER_TEMP/astral-installed-audit"
+          mount_root="$RUNNER_TEMP/astral-dmg-mount"
+          app_root="$audit_root/application"
+          data_root="$audit_root/user-data"
+          mkdir -p "$mount_root" "$app_root" "$data_root"
+          hdiutil attach "$dmg_file" -readonly -nobrowse -mountpoint "$mount_root"
+          cleanup() { hdiutil detach "$mount_root" -quiet || true; }
+          trap cleanup EXIT
+          app_bundle="$(find "$mount_root" -maxdepth 3 -type d -name '*.app' -print -quit)"
+          test -n "$app_bundle"
+          ditto "$app_bundle" "$app_root/$(basename "$app_bundle")"
+          printf '{"ciProfile":true,"edition":"%s"}\n' "\${{ matrix.edition }}" > "$data_root/profile.json"
+          node scripts/check-installed-footprint.mjs --edition "\${{ matrix.edition }}" --app-path "$app_root" --data-path "$data_root"
       - name: Upload desktop installer artifact
         uses: actions/upload-artifact@v7
         with:
