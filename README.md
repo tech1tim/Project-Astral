@@ -1676,17 +1676,17 @@ This stage does not add a persistent OS-level scheduler for DAG templates. Exist
 
 The Advanced Visual DAG Editor can schedule saved workflow templates hourly, daily or weekly. Schedules can be paused, resumed, deleted and manually dispatched when due. Each dispatch processes at most three due workflows; each workflow can retry up to three times. The local run journal retains at most 100 records. Schedules are evaluated only while Astral is open and the user opens the scheduler or selects **Run due now**; there is no always-on background daemon, OS wake timer or execution after app exit. Missed intervals are coalesced rather than replayed as a burst. Only the validated built-in DAG task handlers are available.
 
-Project Astral now has exactly three product editions, replacing the earlier single 25 GB target:
+Project Astral has three product editions. The Full edition and its combined installation plus Astral-managed data must never exceed the project-wide 25 GB ceiling:
 
 | Edition | Maximum target footprint | Reserved headroom | Managed-data allowance |
 | --- | ---: | ---: | ---: |
 | **Astral Lite** | 5 GB | 0.5 GB | 4.5 GB |
 | **Astral Standard** | 15 GB | 1 GB | 14 GB |
-| **Astral Full** | 30 GB | 2 GB | 28 GB |
+| **Astral Full** | 25 GB | 2 GB | 23 GB |
 
 `src/product-editions.ts` is the source of truth for edition metadata. The default development/production build is Standard. Build the web frontend with `npm run build:lite`, `npm run build:standard` or `npm run build:full`. Build desktop installers with `npm run tauri:build:lite`, `npm run tauri:build:standard` or `npm run tauri:build:full`; each uses a distinct Tauri product name and application identifier. The edition budget helper applies the selected profile when callers request storage allocations.
 
-The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds currently share the application source and dependencies; edition-specific payload exclusion and end-to-end storage metering remain follow-up work.
+The size figures are **product footprint ceilings**, not claims that current installers have already been measured to fit. The shared helper can validate allocations routed through it, but cannot independently measure every OS-level cache, installer, browser profile or third-party data directory. Release packaging must still be measured on Windows, Linux and macOS before an edition is certified. Large optional datasets, model downloads and caches must be opt-in, size-visible, removable and included in the same budget accounting. The three builds share application source and some dependencies; edition-specific module boundaries are checked during bundling, but complete dependency exclusion and end-to-end storage metering remain follow-up work.
 
 ## Product editions and storage limits (Stage 132–133)
 
@@ -1696,7 +1696,7 @@ Project Astral is published in three editions with decimal storage ceilings:
 | --- | ---: | --- |
 | Lite | 5 GB | Core workspace, document library, basic search and utilities |
 | Standard | 15 GB | Lite plus offline maps, local AI connection and workflow automation |
-| Full | 30 GB | Standard plus knowledge graph and advanced research capabilities |
+| Full | 25 GB | Standard plus knowledge graph and advanced research capabilities |
 
 The selected edition controls which top-level modules are shown. Optional local AI models, map regions and offline reference datasets are not bundled by default and must fit inside the same combined storage ceiling when managed by Astral.
 
@@ -1727,3 +1727,8 @@ This stage defers optional modules from the initial JavaScript dependency graph;
 The Vite build now defines explicit compile-time feature flags for Maps, Local AI and Knowledge Graph. Lite builds guard the map engine, Ollama client and graph/vector engines behind disabled flags; Standard retains Maps and Local AI but excludes Knowledge Graph and vector indexing; Full retains all three feature groups. Standard AI context retrieval uses a lightweight local document-term fallback rather than importing the Full-only graph/vector engines.
 
 The build manifest records Rollup module IDs for each emitted JavaScript chunk and fails the build if a forbidden engine appears in Lite or if graph/vector engines appear in Standard. This is a build-time module-graph assertion, not a claim that all map-related helper modules or all advanced workflow code have been removed from Lite. Installer sizes and the overall 25 GB project target still require measured artifacts and an agreed edition policy.
+
+
+### Stage 138 — Full edition 25 GB hard ceiling
+
+The Full edition ceiling is **25,000,000,000 bytes (25 decimal GB)**, including the 2 GB reserved headroom and 23 GB managed-data allowance. The in-app edition profile, web build manifest and native artifact size audit use this same ceiling. A measured artifact above the ceiling fails the corresponding check. Passing an artifact check is not proof of the final installed footprint: Windows, Linux and macOS installer contents and user-selected managed data still require separate measurement.
