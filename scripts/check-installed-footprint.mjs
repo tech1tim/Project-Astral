@@ -1,4 +1,4 @@
-import { readdir, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,8 +24,11 @@ export async function measureTree(root) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
-      else if (entry.isFile()) {
-        const size = (await stat(full)).size;
+      else if (entry.isFile() || entry.isSymbolicLink()) {
+        // Count the link itself rather than following it: symlinks are installed
+        // filesystem entries, and following them could double-count targets or
+        // include files outside the audited application/data directory.
+        const size = (await (entry.isSymbolicLink() ? lstat(full) : stat(full))).size;
         if (!Number.isSafeInteger(size) || size < 0 || !Number.isSafeInteger(bytes + size)) throw new Error("Installed footprint exceeds JavaScript's safe integer range.");
         bytes += size; fileCount += 1;
       }
