@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { auditInstalledFootprint, EDITION_STORAGE_LIMITS, parseFootprintArgs } from "./check-installed-footprint.mjs";
+async function fixture() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "astral-footprint-"));
+  const app = path.join(root, "application"), data = path.join(root, "user-data");
+  await mkdir(path.join(app, "resources"), { recursive: true }); await mkdir(data, { recursive: true });
+  return { root, app, data };
+}
+test("installed footprint uses exact decimal limits", () => assert.deepEqual(EDITION_STORAGE_LIMITS, { lite: 5_000_000_000, standard: 15_000_000_000, full: 30_000_000_000 }));
+test("measures application and user data together", async () => {
+  const f = await fixture(); try {
+    await writeFile(path.join(f.app, "app.bin"), "123456"); await writeFile(path.join(f.app, "resources", "engine.bin"), "1234"); await writeFile(path.join(f.data, "workspace.db"), "12345678");
+    const r = await auditInstalledFootprint("lite", f.app, f.data);
+    assert.equal(r.application.bytes, 10); assert.equal(r.userData.bytes, 8); assert.equal(r.totalBytes, 18); assert.equal(r.withinBudget, true);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+test("rejects overlapping app and user-data paths", async () => { const f = await fixture(); try { await assert.rejects(() => auditInstalledFootprint("lite", f.root, f.data), /must be separate/); } finally { await rm(f.root, { recursive: true, force: true }); } });
+test("rejects unknown editions and missing paths", async () => {
+  await assert.rejects(() => auditInstalledFootprint("enterprise", "/tmp/app", "/tmp/data"), /Unknown edition/);
+  await assert.rejects(() => auditInstalledFootprint("lite", "", "/tmp/data"), /Both --app-path and --data-path/);
+});
+test("CLI accepts separated and equals-form arguments", () => {
+  assert.deepEqual(parseFootprintArgs(["--edition=full", "--app-path=/opt/astral", "--data-path", "/home/user/.local/share/astral"]), { edition: "full", appPath: "/opt/astral", dataPath: "/home/user/.local/share/astral" });
+  assert.deepEqual(parseFootprintArgs(["--edition", "lite", "--app-path", "app", "--data-path", "data"]), { edition: "lite", appPath: "app", dataPath: "data" });
+});
+test("reports exact remaining space for measured app and data", async () => {
+  const f = await fixture(); try {
+    await writeFile(path.join(f.app, "app.bin"), "123456"); await writeFile(path.join(f.data, "data.bin"), "12345678");
+    const r = await auditInstalledFootprint("lite", f.app, f.data);
+    assert.equal(r.withinBudget, true); assert.equal(r.remainingBytes, 4_999_999_982);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
