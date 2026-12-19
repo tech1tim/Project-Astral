@@ -8,7 +8,7 @@ import { checkEditionBudget, measureDirectory, EDITION_LIMITS } from "./check-ed
 test("edition budgets use exact decimal GB limits", () => {
   assert.equal(EDITION_LIMITS.lite, 5_000_000_000);
   assert.equal(EDITION_LIMITS.standard, 15_000_000_000);
-  assert.equal(EDITION_LIMITS.full, 30_000_000_000);
+  assert.equal(EDITION_LIMITS.full, 25_000_000_000);
 });
 
 test("size audit measures nested regular files", async () => {
@@ -27,5 +27,7 @@ test("size audit measures nested regular files", async () => {
 test("edition audit rejects overflow and unknown editions", () => {
   assert.equal(checkEditionBudget("lite", 5_000_000_000).withinBudget, true);
   assert.equal(checkEditionBudget("lite", 5_000_000_001).withinBudget, false);
+  assert.equal(checkEditionBudget("full", 25_000_000_000).withinBudget, true);
+  assert.equal(checkEditionBudget("full", 25_000_000_001).withinBudget, false);
   assert.throws(() => checkEditionBudget("unknown", 1), /Unknown edition/);
 });
