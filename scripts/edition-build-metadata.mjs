@@ -1,7 +1,7 @@
 export const EDITION_BUILD_PROFILES = Object.freeze({
   lite: Object.freeze({ id: "lite", displayName: "Astral Lite", storageCeilingBytes: 5_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities"]), optionalDownloads: Object.freeze(["offline-map-packs", "local-ai-models", "extended-reference-collections"]) }),
   standard: Object.freeze({ id: "standard", displayName: "Astral Standard", storageCeilingBytes: 15_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation"]), optionalDownloads: Object.freeze(["large-local-ai-models", "extended-offline-datasets"]) }),
-  full: Object.freeze({ id: "full", displayName: "Astral Full", storageCeilingBytes: 25_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation", "knowledge-graph", "advanced-research"]), optionalDownloads: Object.freeze(["additional-ai-models", "regional-map-packs", "extended-reference-collections"]) })
+  full: Object.freeze({ id: "full", displayName: "Astral Full", storageCeilingBytes: 30_000_000_000, includedCapabilities: Object.freeze(["core-workspace", "document-library", "basic-search", "basic-utilities", "offline-maps", "local-ai", "workflow-automation", "knowledge-graph", "advanced-research"]), optionalDownloads: Object.freeze(["additional-ai-models", "regional-map-packs", "extended-reference-collections"]) })
 });
 
 export function forbiddenEditionModules(edition, moduleIds) {
