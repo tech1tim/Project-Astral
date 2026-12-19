@@ -49,9 +49,12 @@ export function checkEditionBudget(edition, measuredBytes) {
 function parseArgs(args) {
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
-    const key = args[index];
+    const argument = args[index];
+    const separator = argument.indexOf("=");
+    const key = separator === -1 ? argument : argument.slice(0, separator);
+    const inlineValue = separator === -1 ? null : argument.slice(separator + 1);
     if (key === "--edition" || key === "--path" || key === "--extensions" || key === "--exclude-directories") {
-      const value = args[index + 1];
+      const value = inlineValue ?? args[index + 1];
       if (!value || value.startsWith("--")) throw new Error(`Missing value for ${key}`);
       if (key === "--extensions") {
         options.extensions = value.split(",").map(extension => extension.trim()).filter(Boolean);
@@ -60,8 +63,8 @@ function parseArgs(args) {
         options.excludeDirectories = value.split(",").map(directory => directory.trim()).filter(Boolean);
         if (options.excludeDirectories.length === 0) throw new Error("--exclude-directories must contain at least one directory name.");
       } else options[key.slice(2)] = value;
-      index += 1;
-    } else throw new Error(`Unknown argument: ${key}`);
+      if (inlineValue === null) index += 1;
+    } else throw new Error(`Unknown argument: ${argument}`);
   }
   if (!options.edition || !options.path) throw new Error("Usage: node scripts/check-edition-size.mjs --edition lite|standard|full --path <directory> [--extensions .deb,.AppImage]");
   return options;
