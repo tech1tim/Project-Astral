@@ -1,11 +1,11 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { createEditionBuildManifest } from "./scripts/edition-build-metadata.mjs";
 
 const editions = ["lite", "standard", "full"] as const;
 type Edition = (typeof editions)[number];
 function editionForMode(mode: string): Edition { return editions.includes(mode as Edition) ? mode as Edition : "standard"; }
-function editionManifestPlugin(edition: Edition) {
-  return { name: "astral-edition-build-manifest", generateBundle(_options: unknown, bundle: Record<string, any>) {
+function editionManifestPlugin(edition: Edition): Plugin {
+  return { name: "astral-edition-build-manifest", generateBundle(_options, bundle) {
     const manifest = createEditionBuildManifest(edition, bundle);
     this.emitFile({ type: "asset", fileName: "astral-edition-manifest.json", source: JSON.stringify(manifest, null, 2) + "\n" });
   }};
