@@ -12,6 +12,20 @@ permissions:
   contents: read
 
 jobs:
+  workflow-lint:
+    name: Validate GitHub Actions workflow syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Lint workflow files
+        uses: reviewdog/actionlint@v1
+        with:
+          reporter: github-check
+          filter_mode: nofilter
+          fail_on_error: true
+
   edition-policy:
     name: Edition budgets and build-boundary tests
     runs-on: ubuntu-latest
