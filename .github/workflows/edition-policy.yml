@@ -19,12 +19,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Lint workflow files
-        uses: reviewdog/actionlint@v1
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          reporter: github-check
-          filter_mode: nofilter
-          fail_on_error: true
+          go-version: '1.24.0'
+          cache: false
+      - name: Run pinned actionlint release
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
 
   edition-policy:
     name: Edition budgets and build-boundary tests
